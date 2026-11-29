@@ -4,7 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -69,7 +74,7 @@ class ExtensionDiscovery(
         val previewDesc = serviceInfo.metaData
             ?.getString(ParaboxExtensionConstants.META_PREVIEW_DESC)
         val previewIcon = runCatching {
-            resolveInfo.loadIcon(pm)?.toBitmapOrNull()?.asImageBitmap()
+            resolveInfo.loadIcon(pm)?.toUnmaskedBitmapOrNull()?.asImageBitmap()
         }.getOrNull()
 
         val pkgInfo = try {
@@ -242,6 +247,24 @@ class ExtensionDiscovery(
                 )
             )
         }
+    }
+
+    private fun Drawable.toUnmaskedBitmapOrNull(defaultSizePx: Int = 192): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && this is AdaptiveIconDrawable) {
+            val size = maxOf(intrinsicWidth, intrinsicHeight, defaultSizePx).coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val extraInset = (size * AdaptiveIconDrawable.getExtraInsetFraction()).toInt()
+            val layerBounds = Rect(-extraInset, -extraInset, size + extraInset, size + extraInset)
+            listOfNotNull(background, foreground).forEach { layer ->
+                val prevBounds = Rect(layer.bounds)
+                layer.bounds = layerBounds
+                layer.draw(canvas)
+                layer.bounds = prevBounds
+            }
+            return bitmap
+        }
+        return toBitmapOrNull()
     }
 
     companion object {

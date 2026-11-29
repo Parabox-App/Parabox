@@ -464,12 +464,12 @@ fun AccountStatusPanelOverlay(
                                             )
                                         },
                                     )
-                                    if (index < connections.lastIndex) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                            color = MaterialTheme.colorScheme.outlineVariant,
-                                        )
-                                    }
+//                                    if (index < connections.lastIndex) {
+//                                        HorizontalDivider(
+//                                            modifier = Modifier.padding(horizontal = 16.dp),
+//                                            color = MaterialTheme.colorScheme.outlineVariant,
+//                                        )
+//                                    }
                                 }
                             }
                         }

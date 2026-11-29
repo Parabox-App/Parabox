@@ -130,20 +130,32 @@ class MainRepositoryImpl @Inject constructor(
                         originalChatName = originalChat?.name
                         originalChatAvatar = originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
                         originalChatType = originalChat?.type ?: msg.chat.type
+                        val chatNameNeedsRefresh = originalChat?.name.isMissingOrPlaceholderName()
                         val chatAvatarNeedsRefresh = originalChat == null ||
                             originalChat.avatar is ParaboxResourceInfo.ParaboxEmptyInfo ||
                             ExtensionResourceUri.isExpiredTdlibFileProviderUri(originalChat.avatar)
+                        val incomingChatName = msg.chat.basicInfo.name
+                            ?.takeIf { !it.isMissingOrPlaceholderName() }
                         val incomingChatAvatar = msg.chat.basicInfo.avatar
                             .takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
-                        if (chatAvatarNeedsRefresh && incomingChatAvatar != null && originalChat?.name?.isNotEmpty() == true) {
+                        if ((chatNameNeedsRefresh && incomingChatName != null) ||
+                            (chatAvatarNeedsRefresh && incomingChatAvatar != null && !chatNameNeedsRefresh)
+                        ) {
                             db.chatDao.updateBasicInfo(
                                 ChatBasicInfoUpdate(
                                     chatId = resolvedChatId,
-                                    name = originalChat.name,
-                                    avatar = incomingChatAvatar,
+                                    name = if (chatNameNeedsRefresh) incomingChatName else originalChat?.name,
+                                    avatar = if (chatAvatarNeedsRefresh && incomingChatAvatar != null) {
+                                        incomingChatAvatar
+                                    } else {
+                                        originalChatAvatar
+                                    },
                                 )
                             )
-                        } else if (originalChat?.name?.isNotEmpty() != true || chatAvatarNeedsRefresh) {
+                            if (chatAvatarNeedsRefresh && incomingChatAvatar == null) {
+                                needChatInfoRefresh = true
+                            }
+                        } else if (chatNameNeedsRefresh || chatAvatarNeedsRefresh) {
                             needChatInfoRefresh = true
                         }
 
@@ -171,20 +183,32 @@ class MainRepositoryImpl @Inject constructor(
                         val originalContact = db.contactDao.getContactById(resolvedContactId)
                         originalContactName = originalContact?.name
                         originalContactAvatar = originalContact?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
+                        val contactNameNeedsRefresh = originalContact?.name.isMissingOrPlaceholderName()
                         val contactAvatarNeedsRefresh = originalContact == null ||
                             originalContact.avatar is ParaboxResourceInfo.ParaboxEmptyInfo ||
                             ExtensionResourceUri.isExpiredTdlibFileProviderUri(originalContact.avatar)
+                        val incomingContactName = msg.sender.basicInfo.name
+                            ?.takeIf { !it.isMissingOrPlaceholderName() }
                         val incomingContactAvatar = msg.sender.basicInfo.avatar
                             .takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
-                        if (contactAvatarNeedsRefresh && incomingContactAvatar != null && originalContact?.name?.isNotEmpty() == true) {
+                        if ((contactNameNeedsRefresh && incomingContactName != null) ||
+                            (contactAvatarNeedsRefresh && incomingContactAvatar != null && !contactNameNeedsRefresh)
+                        ) {
                             db.contactDao.updateBasicInfo(
                                 ContactBasicInfoUpdate(
                                     contactId = resolvedContactId,
-                                    name = originalContact.name,
-                                    avatar = incomingContactAvatar,
+                                    name = if (contactNameNeedsRefresh) incomingContactName else originalContact?.name,
+                                    avatar = if (contactAvatarNeedsRefresh && incomingContactAvatar != null) {
+                                        incomingContactAvatar
+                                    } else {
+                                        originalContactAvatar
+                                    },
                                 )
                             )
-                        } else if (originalContact?.name?.isNotEmpty() != true || contactAvatarNeedsRefresh) {
+                            if (contactAvatarNeedsRefresh && incomingContactAvatar == null) {
+                                needContactInfoRefresh = true
+                            }
+                        } else if (contactNameNeedsRefresh || contactAvatarNeedsRefresh) {
                             needContactInfoRefresh = true
                         }
                     }
@@ -377,22 +401,37 @@ class MainRepositoryImpl @Inject constructor(
                                 db.chatDao.updateBasicInfo(
                                     ChatBasicInfoUpdate(
                                         chatId = resolvedChatId,
-                                        name = originalChat.name,
+                                        name = if (originalChat?.name.isMissingOrPlaceholderName()) {
+                                            msg.chat.basicInfo.name?.takeIf { !it.isMissingOrPlaceholderName() } ?: originalChat?.name
+                                        } else {
+                                            originalChat?.name
+                                        },
                                         avatar = incomingChatAvatar,
                                     )
                                 )
-                            } else if (originalChat?.name?.isNotEmpty() != true || chatAvatarNeedsRefresh) {
-                                val chatType = originalChat?.type ?: msg.chat.type
-                                val lookupId = if (chatType == ParaboxChat.TYPE_PRIVATE) {
-                                    msg.chat.uid.ifBlank { msg.sender.uid }
+                            } else if (originalChat?.name.isMissingOrPlaceholderName() || chatAvatarNeedsRefresh) {
+                                val incomingChatName = msg.chat.basicInfo.name?.takeIf { !it.isMissingOrPlaceholderName() }
+                                if (originalChat?.name.isMissingOrPlaceholderName() && incomingChatName != null) {
+                                    db.chatDao.updateBasicInfo(
+                                        ChatBasicInfoUpdate(
+                                            chatId = resolvedChatId,
+                                            name = incomingChatName,
+                                            avatar = incomingChatAvatar ?: (originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo),
+                                        )
+                                    )
                                 } else {
-                                    msg.chat.uid
+                                    val chatType = originalChat?.type ?: msg.chat.type
+                                    val lookupId = if (chatType == ParaboxChat.TYPE_PRIVATE) {
+                                        msg.chat.uid.ifBlank { msg.sender.uid }
+                                    } else {
+                                        msg.chat.uid
+                                    }
+                                    chatsToRefresh[resolvedChatId] = Triple(
+                                        chatType to lookupId,
+                                        originalChat?.name,
+                                        originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo,
+                                    )
                                 }
-                                chatsToRefresh[resolvedChatId] = Triple(
-                                    chatType to lookupId,
-                                    originalChat?.name,
-                                    originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo,
-                                )
                             }
                         }
                     }
@@ -636,5 +675,10 @@ class MainRepositoryImpl @Inject constructor(
 
     override suspend fun deleteRecentQuery(id: Long): Boolean {
         return db.recentQueryDao.deleteRecentQueryById(id) == 1
+    }
+
+    private fun String?.isMissingOrPlaceholderName(): Boolean {
+        val trimmed = this?.trim().orEmpty()
+        return trimmed.isEmpty() || trimmed.equals("null", ignoreCase = true)
     }
 }
