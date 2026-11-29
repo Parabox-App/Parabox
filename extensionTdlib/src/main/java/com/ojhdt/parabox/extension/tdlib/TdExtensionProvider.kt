@@ -65,6 +65,9 @@ class TdExtensionProvider(
         if (!accumulatedExtra.has(KEY_SUPERGROUP_PERIODIC_SYNC)) {
             accumulatedExtra.put(KEY_SUPERGROUP_PERIODIC_SYNC, true)
         }
+        if (!accumulatedExtra.has(KEY_FCM_PUSH_ENABLED)) {
+            accumulatedExtra.put(KEY_FCM_PUSH_ENABLED, true)
+        }
 
         val currentSteps = buildSteps(accumulatedExtra, wizardPasswordHints[wizardSessionId])
         if (currentStepIndex < 0) {
@@ -575,8 +578,14 @@ class TdExtensionProvider(
             ParaboxConfigItem.Category("cat_sync", "消息同步", "调整超级群与频道的增量同步策略"),
             ParaboxConfigItem.SwitchConfigItem(
                 key = KEY_SUPERGROUP_PERIODIC_SYNC,
-                title = "轮转超级群/频道增量同步",
-                description = "前台运行时定期低频探测未打开的超级群与频道（后台自动暂停以降低耗电）",
+                title = "超级群与频道探测",
+                description = "定期低频探测超级群与频道以同步可能错过的信息",
+                defaultValue = true,
+            ),
+            ParaboxConfigItem.SwitchConfigItem(
+                key = KEY_FCM_PUSH_ENABLED,
+                title = "FCM 推送模式",
+                description = "后台自动休眠长连接并由 Firebase Cloud Messaging (FCM) 唤醒接收消息",
                 defaultValue = true,
             ),
             ParaboxConfigItem.Category("cat_proxy", "网络代理", "修改代理后保存将自动重启当前账号连接"),
@@ -733,6 +742,7 @@ class TdExtensionProvider(
         const val KEY_AUTO_DOWNLOAD_MEDIA = "auto_download_media"
         const val KEY_MAX_DOWNLOAD_MB = "max_download_mb"
         const val KEY_SUPERGROUP_PERIODIC_SYNC = "supergroup_periodic_sync"
+        const val KEY_FCM_PUSH_ENABLED = "fcm_push_enabled"
         const val DEFAULT_MAX_DOWNLOAD_MB = 20
 
         const val ACTION_CLEAR_CACHE = "clear_cache"

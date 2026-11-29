@@ -244,8 +244,12 @@ class ExtensionSessionClient(
                                     when (frame.payloadCase) {
                                         ExtensionSessionFrame.PayloadCase.STATUS_CHANGED -> {
                                             val nextStatus = frame.statusChanged.toDomain()
-                                            if (nextStatus is ParaboxConnectionStatus.Active) {
+                                            if (nextStatus is ParaboxConnectionStatus.Active ||
+                                                nextStatus is ParaboxConnectionStatus.Standby
+                                            ) {
                                                 attempt = 0
+                                            }
+                                            if (nextStatus is ParaboxConnectionStatus.Active) {
                                                 activeFocusedChatUid?.let { focusedUid ->
                                                     outbound.trySend(
                                                         HostSessionFrame.newBuilder()
@@ -438,6 +442,7 @@ class ExtensionSessionClient(
     companion object {
         private const val SEND_MESSAGE_TIMEOUT_SECONDS = 60L
         private const val STREAM_RESOURCE_TIMEOUT_SECONDS = 30L
+        private const val PUSH_PROCESS_TIMEOUT_SECONDS = 25L
         private const val SYNC_CHAT_TIMEOUT_SECONDS = 20L
     }
 
@@ -554,6 +559,32 @@ class ExtensionSessionClient(
             )
             if (resp.found && resp.hasNode()) resp.node.toDomain() else null
         }.getOrNull()
+    }
+
+    suspend fun registerPushToken(fcmToken: String): ParaboxResult {
+        return try {
+            unaryStub().registerPushToken(
+                com.ojhdtapp.parabox.protocol.v2.RegisterPushTokenRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setFcmToken(fcmToken)
+                    .build()
+            ).toDomain()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
+        }
+    }
+
+    suspend fun processPushPayload(payloadJson: String): ParaboxResult {
+        return try {
+            unaryStub(timeoutSeconds = PUSH_PROCESS_TIMEOUT_SECONDS).processPushPayload(
+                com.ojhdtapp.parabox.protocol.v2.ProcessPushPayloadRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setPayloadJson(payloadJson)
+                    .build()
+            ).toDomain()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
+        }
     }
 
     fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> {

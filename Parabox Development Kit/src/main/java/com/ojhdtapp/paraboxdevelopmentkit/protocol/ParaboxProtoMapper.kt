@@ -100,6 +100,10 @@ object ParaboxProtoMapper {
             is ParaboxConnectionStatus.Pending -> builder.setState(ConnectionStateProto.CONNECTION_STATE_PENDING)
             is ParaboxConnectionStatus.Initializing -> builder.setState(ConnectionStateProto.CONNECTION_STATE_INITIALIZING)
             is ParaboxConnectionStatus.Active -> builder.setState(ConnectionStateProto.CONNECTION_STATE_ACTIVE)
+            is ParaboxConnectionStatus.Standby -> {
+                builder.setState(ConnectionStateProto.CONNECTION_STATE_STANDBY)
+                builder.setMessage(message)
+            }
             is ParaboxConnectionStatus.Reconnecting -> {
                 builder.setState(ConnectionStateProto.CONNECTION_STATE_RECONNECTING)
                 builder.setRetryAttempt(attempt)
@@ -117,6 +121,7 @@ object ParaboxProtoMapper {
         ConnectionStateProto.CONNECTION_STATE_PENDING -> ParaboxConnectionStatus.Pending
         ConnectionStateProto.CONNECTION_STATE_INITIALIZING -> ParaboxConnectionStatus.Initializing
         ConnectionStateProto.CONNECTION_STATE_ACTIVE -> ParaboxConnectionStatus.Active
+        ConnectionStateProto.CONNECTION_STATE_STANDBY -> ParaboxConnectionStatus.Standby(message)
         ConnectionStateProto.CONNECTION_STATE_RECONNECTING -> ParaboxConnectionStatus.Reconnecting(retryAttempt, message)
         ConnectionStateProto.CONNECTION_STATE_ERROR, ConnectionStateProto.UNRECOGNIZED ->
             ParaboxConnectionStatus.Error(message.ifEmpty { "Unknown error" })

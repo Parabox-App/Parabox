@@ -399,6 +399,26 @@ class ParaboxExtensionGrpcEngine(
             .build()
     }
 
+    override suspend fun registerPushToken(request: com.ojhdtapp.parabox.protocol.v2.RegisterPushTokenRequest): ActionResult {
+        val holder = activeSessions[request.sessionId]
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, "Session not found").toProto()
+        return try {
+            holder.session.onRegisterPushToken(request.fcmToken).toProto()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto()
+        }
+    }
+
+    override suspend fun processPushPayload(request: com.ojhdtapp.parabox.protocol.v2.ProcessPushPayloadRequest): ActionResult {
+        val holder = activeSessions[request.sessionId]
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, "Session not found").toProto()
+        return try {
+            holder.session.onProcessPushPayload(request.payloadJson).toProto()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto()
+        }
+    }
+
     override fun streamResource(request: ResourceStreamRequest): Flow<ResourceChunk> {
         val holder = activeSessions[request.sessionId] ?: return emptyFlow()
         return holder.session.onStreamResource(request.resourceId, request.offset)

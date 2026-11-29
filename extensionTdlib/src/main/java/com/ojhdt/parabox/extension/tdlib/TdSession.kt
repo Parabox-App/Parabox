@@ -59,6 +59,8 @@ class TdSession(
     private val periodicSyncForegroundIntervalMs: Long = DEFAULT_PERIODIC_SYNC_FOREGROUND_MS,
     private val periodicSyncBackgroundIntervalMs: Long = DEFAULT_PERIODIC_SYNC_BACKGROUND_MS,
     private val periodicSyncProbePacingMs: Long = DEFAULT_PERIODIC_SYNC_PROBE_PACING_MS,
+    private val backgroundHibernateGraceMs: Long = DEFAULT_BACKGROUND_HIBERNATE_GRACE_MS,
+    private val pushWakeWindowMs: Long = DEFAULT_PUSH_WAKE_WINDOW_MS,
 ) : ParaboxSession(sessionId, extra, hostPackageName) {
 
     private sealed interface SendAck {
@@ -70,6 +72,8 @@ class TdSession(
     private val autoDownloadMedia: Boolean = extra.optBoolean(TdExtensionProvider.KEY_AUTO_DOWNLOAD_MEDIA, true)
     private val supergroupPeriodicSyncEnabled: Boolean =
         extra.optBoolean(TdExtensionProvider.KEY_SUPERGROUP_PERIODIC_SYNC, true)
+    private val fcmPushEnabled: Boolean =
+        extra.optBoolean(TdExtensionProvider.KEY_FCM_PUSH_ENABLED, true)
     private val maxDownloadBytes: Long = (extra.optString(TdExtensionProvider.KEY_MAX_DOWNLOAD_MB)
         .toLongOrNull() ?: TdExtensionProvider.DEFAULT_MAX_DOWNLOAD_MB.toLong())
         .coerceIn(1L, 500L) * 1024L * 1024L
@@ -117,6 +121,21 @@ class TdSession(
     private var periodicRotateOffset: Int = 0
     private var periodicSyncJob: Job? = null
 
+    @Volatile
+    private var pendingFcmToken: String? = null
+    @Volatile
+    private var registeredFcmToken: String? = null
+    @Volatile
+    private var isFcmRegistered: Boolean = false
+    @Volatile
+    private var pushReceiverId: Long = 0L
+    @Volatile
+    private var isHibernated: Boolean = false
+    private var backgroundHibernateJob: Job? = null
+    private var pushWakeJob: Job? = null
+    @Volatile
+    private var pendingPushPreview: CompletableDeferred<String>? = null
+
     override suspend fun onInitialize(): Boolean {
         if (accountId.isBlank()) {
             updateStatus(ParaboxConnectionStatus.Error("缺少账号标识 account_id，请删除后重新新建连接"))
@@ -163,6 +182,8 @@ class TdSession(
         // (Parabox does not use FCM push notifications).
         runCatching {
             tdClient.send<TdApi.Ok>(TdApi.SetOption("online", TdApi.OptionValueBoolean(true)))
+            tdClient.send<TdApi.Ok>(TdApi.SetOption("notification_group_count_max", TdApi.OptionValueInteger(5)))
+            tdClient.send<TdApi.Ok>(TdApi.SetOption("notification_group_size_max", TdApi.OptionValueInteger(10)))
         }
 
         // Refresh saved metadata for account manager UI
@@ -184,6 +205,9 @@ class TdSession(
         observeTdUpdates(tdClient)
         updateStatus(ParaboxConnectionStatus.Active)
         sessionScope.launch {
+            pendingFcmToken?.let { token ->
+                registerFcmTokenInternal(tdClient, token)
+            }
             warmUpAndCatchUp(tdClient, reason = "startup")
             startPeriodicSupergroupSync(tdClient)
         }
@@ -202,6 +226,15 @@ class TdSession(
                             is TdApi.UpdateUser -> userCache[update.user.id] = update.user
                             is TdApi.UpdateNewChat -> chatCache[update.chat.id] = update.chat
                             is TdApi.UpdateChatLastMessage -> handleChatLastMessageUpdate(tdClient, update)
+                            is TdApi.UpdateNotificationGroup -> {
+                                sessionScope.launch {
+                                    runCatching {
+                                        handleNotificationGroupUpdate(tdClient, update)
+                                    }.onFailure { err ->
+                                        Log.w(TAG, "[$accountId] handleNotificationGroupUpdate failed: ${err.message}")
+                                    }
+                                }
+                            }
                             is TdApi.UpdateNewMessage -> {
                                 // Launch on sessionScope (SupervisorJob) so a failure on one message
                                 // can NEVER cancel the parent updates.collect loop.
@@ -273,7 +306,10 @@ class TdSession(
     }
 
     private fun handleConnectionUpdate(tdClient: TdClientApi, state: TdApi.ConnectionState) {
-        Log.i(TAG, "[$accountId] ConnectionState -> ${state.javaClass.simpleName}")
+        Log.i(TAG, "[$accountId] ConnectionState -> ${state.javaClass.simpleName} (hibernated=$isHibernated)")
+        if (isHibernated) {
+            return
+        }
         when (state) {
             is TdApi.ConnectionStateReady -> {
                 updateStatus(ParaboxConnectionStatus.Active)
@@ -630,7 +666,7 @@ class TdSession(
 
             val previousActiveMs = store.lastActiveMs()
             val newChatCutoffMs = (previousActiveMs - NEW_CHAT_GRACE_MS).coerceAtLeast(0L)
-            val emitAsBackfill = reason == "startup"
+            val emitAsBackfill = reason == "startup" || reason == "foreground_resume"
             var backfilledCount = 0
             for (chatId in chats.chatIds) {
                 val chat = fetchFreshChat(tdClient, chatId) ?: continue
@@ -1328,10 +1364,18 @@ class TdSession(
                 } else {
                     0L
                 }
+                val wasHibernated = isHibernated
                 isHostForeground = true
                 hostForegroundFlow.value = true
                 lastBackgroundedAtMs = 0L
-                // Keep existing healthy MTProto sockets (do NOT call setNetworkType here).
+                backgroundHibernateJob?.cancel()
+                backgroundHibernateJob = null
+                pushWakeJob?.cancel()
+                pushWakeJob = null
+                if (wasHibernated) {
+                    isHibernated = false
+                    restoreActiveNetworkType(tdClient)
+                }
                 runCatching {
                     tdClient.send<TdApi.Ok>(TdApi.SetOption("online", TdApi.OptionValueBoolean(true)))
                 }
@@ -1339,7 +1383,7 @@ class TdSession(
                     runCatching { tdClient.send<TdApi.Ok>(TdApi.OpenChat(openId)) }
                 }
                 val now = System.currentTimeMillis()
-                if (bgDurationMs >= FOREGROUND_RESUME_CATCH_UP_THRESHOLD_MS &&
+                if ((wasHibernated || bgDurationMs >= FOREGROUND_RESUME_CATCH_UP_THRESHOLD_MS) &&
                     now - lastCatchUpAtMs >= CATCH_UP_MIN_INTERVAL_MS
                 ) {
                     sessionScope.launch {
@@ -1358,8 +1402,268 @@ class TdSession(
                     tdClient.send<TdApi.Ok>(TdApi.SetOption("online", TdApi.OptionValueBoolean(false)))
                 }
                 syncState?.flushNow()
+                scheduleBackgroundHibernationIfEligible(tdClient)
             }
             else -> Unit
+        }
+    }
+
+    override suspend fun onRegisterPushToken(fcmToken: String): ParaboxResult {
+        val trimmed = fcmToken.trim()
+        pendingFcmToken = trimmed.ifEmpty { null }
+        val tdClient = client ?: return ParaboxResult(ParaboxResult.SUCCESS, "Deferred until TDLib ready")
+        if (!fcmPushEnabled) {
+            if (isFcmRegistered) {
+                runCatching {
+                    tdClient.send<TdApi.PushReceiverId>(
+                        TdApi.RegisterDevice(TdApi.DeviceTokenFirebaseCloudMessaging("", true), longArrayOf())
+                    )
+                }
+            }
+            isFcmRegistered = false
+            registeredFcmToken = null
+            pushReceiverId = 0L
+            return ParaboxResult(ParaboxResult.SUCCESS, "FCM push disabled by config")
+        }
+        if (trimmed.isEmpty()) {
+            isFcmRegistered = false
+            registeredFcmToken = null
+            pushReceiverId = 0L
+            return ParaboxResult(ParaboxResult.SUCCESS, "Empty FCM token ignored")
+        }
+        return registerFcmTokenInternal(tdClient, trimmed)
+    }
+
+    override suspend fun onProcessPushPayload(payloadJson: String): ParaboxResult {
+        val tdClient = client
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, "TDLib client not ready")
+        if (payloadJson.isBlank()) {
+            return ParaboxResult(ParaboxResult.SUCCESS, "Empty push payload ignored")
+        }
+
+        // Route push to matching account in multi-account setups
+        val targetReceiverId = runCatching {
+            tdClient.send<TdApi.PushReceiverId>(TdApi.GetPushReceiverId(payloadJson)).id
+        }.getOrNull()
+        if (pushReceiverId != 0L && targetReceiverId != null && targetReceiverId != 0L && targetReceiverId != pushReceiverId) {
+            Log.d(TAG, "[$accountId] Ignoring push for different receiverId=$targetReceiverId (mine=$pushReceiverId)")
+            return ParaboxResult(ParaboxResult.SUCCESS, "Push belongs to another account")
+        }
+
+        val previewDeferred = CompletableDeferred<String>()
+        pendingPushPreview = previewDeferred
+        val processResult = runCatching {
+            tdClient.send<TdApi.Ok>(TdApi.ProcessPushNotification(payloadJson))
+        }
+        if (processResult.isFailure) {
+            pendingPushPreview = null
+            Log.i(
+                TAG,
+                "[$accountId] ProcessPushNotification offline unsupported (${processResult.exceptionOrNull()?.message}); staying hibernated until foreground"
+            )
+            // Stay hibernated (do NOT reconnect); surface a generic notification preview
+            val fallbackPreview = buildPushPreviewJson(
+                chatUid = "",
+                title = "Telegram",
+                body = "收到一条新消息，点击打开查看",
+                timestamp = System.currentTimeMillis(),
+            )
+            return ParaboxResult(ParaboxResult.SUCCESS, fallbackPreview)
+        }
+
+        // Wait briefly for TDLib's synchronous/local UpdateNotificationGroup emission
+        val previewOrHandled = withTimeoutOrNull(PUSH_OFFLINE_PARSE_WAIT_MS) {
+            previewDeferred.await()
+        }
+        if (pendingPushPreview === previewDeferred) {
+            pendingPushPreview = null
+        }
+        return ParaboxResult(
+            ParaboxResult.SUCCESS,
+            previewOrHandled?.takeIf { it.isNotBlank() } ?: ParaboxResult.SUCCESS_MSG,
+        )
+    }
+
+    private suspend fun handleNotificationGroupUpdate(
+        tdClient: TdClientApi,
+        update: TdApi.UpdateNotificationGroup,
+    ) {
+        if (isHostForeground) return
+        val added = update.addedNotifications ?: return
+        if (added.isEmpty()) return
+
+        for (notification in added) {
+            val push = notification.type as? TdApi.NotificationTypeNewPushMessage ?: continue
+            if (push.isOutgoing) continue
+            val chatId = update.chatId
+            val msgId = push.messageId
+            if (msgId > 0L && wasRecentlyEmitted(chatId, msgId)) continue
+
+            val timestampMs = if (notification.date > 0) notification.date.toLong() * 1000L else System.currentTimeMillis()
+            val cachedChat = chatCache[chatId] ?: runCatching {
+                tdClient.send<TdApi.Chat>(TdApi.GetChat(chatId))
+            }.getOrNull()?.also { chatCache[chatId] = it }
+
+            val content = push.content
+            if (content is TdApi.PushMessageContentText && content.text.isNotBlank()) {
+                // Plan A: plain text push is complete -> emit directly into Room + standard notification
+                val senderUid = when (val s = push.senderId) {
+                    is TdApi.MessageSenderUser -> s.userId.toString()
+                    is TdApi.MessageSenderChat -> s.chatId.toString()
+                    else -> chatId.toString()
+                }
+                val senderName = push.senderName?.takeIf { it.isNotBlank() } ?: cachedChat?.title?.takeIf { it.isNotBlank() } ?: senderUid
+                val chatTitle = cachedChat?.title?.takeIf { it.isNotBlank() } ?: senderName
+                val chatType = cachedChat?.let { TdMessageMapper.mapChatType(it.type) } ?: ParaboxChat.TYPE_PRIVATE
+                val chatAvatar = if (cachedChat?.photo?.small != null) {
+                    TdResourceUri.chatAvatar(sessionId, chatId)
+                } else {
+                    ParaboxResourceInfo.ParaboxEmptyInfo
+                }
+                val receiveMsg = ReceiveMessage(
+                    contents = listOf(ParaboxPlainText(content.text)),
+                    sender = ParaboxContact(
+                        basicInfo = ParaboxBasicInfo(name = senderName, avatar = ParaboxResourceInfo.ParaboxEmptyInfo),
+                        uid = senderUid,
+                    ),
+                    chat = ParaboxChat(
+                        basicInfo = ParaboxBasicInfo(name = chatTitle, avatar = chatAvatar),
+                        type = chatType,
+                        uid = chatId.toString(),
+                    ),
+                    timestamp = timestampMs,
+                    uuid = TdMessageMapper.formatMessageUuid(chatId, msgId),
+                    sentByMe = false,
+                )
+                if (msgId > 0L) {
+                    recordEmitted(chatId, msgId)
+                }
+                // Do NOT advance syncState watermark so foreground catch-up can still reconcile full metadata
+                val ack = emitMessage(receiveMsg, isBackfill = false)
+                Log.i(TAG, "[$accountId] Offline FCM text emitted chat=$chatId msg=$msgId ack=${ack.code}")
+                pendingPushPreview?.complete("")
+            } else {
+                // Plan A: media / non-text push -> notify only without inserting placeholder into Room
+                val senderName = push.senderName?.takeIf { it.isNotBlank() }
+                val chatTitle = cachedChat?.title?.takeIf { it.isNotBlank() } ?: senderName ?: "Telegram"
+                val previewBody = formatPushContentPreview(content)
+                val fullBody = if (senderName != null && senderName != chatTitle) {
+                    "$senderName: $previewBody"
+                } else {
+                    previewBody
+                }
+                Log.i(TAG, "[$accountId] Offline FCM media preview chat=$chatId msg=$msgId body=$fullBody")
+                pendingPushPreview?.complete(
+                    buildPushPreviewJson(
+                        chatUid = chatId.toString(),
+                        title = chatTitle,
+                        body = fullBody,
+                        timestamp = timestampMs,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun formatPushContentPreview(content: TdApi.PushMessageContent?): String = when (content) {
+        is TdApi.PushMessageContentText -> content.text.ifBlank { "收到一条新消息" }
+        is TdApi.PushMessageContentPhoto -> if (content.caption.isNullOrBlank()) "[图片]" else "[图片] ${content.caption}"
+        is TdApi.PushMessageContentVideo -> if (content.caption.isNullOrBlank()) "[视频]" else "[视频] ${content.caption}"
+        is TdApi.PushMessageContentVoiceNote -> "[语音]"
+        is TdApi.PushMessageContentVideoNote -> "[视频消息]"
+        is TdApi.PushMessageContentAudio -> "[音频]"
+        is TdApi.PushMessageContentAnimation -> if (content.caption.isNullOrBlank()) "[动图]" else "[动图] ${content.caption}"
+        is TdApi.PushMessageContentSticker -> if (content.emoji.isNullOrBlank()) "[贴纸]" else "[贴纸] ${content.emoji}"
+        is TdApi.PushMessageContentDocument -> "[文件]"
+        is TdApi.PushMessageContentLocation -> "[位置]"
+        is TdApi.PushMessageContentContact -> "[联系人]"
+        is TdApi.PushMessageContentPoll -> "[投票]"
+        is TdApi.PushMessageContentHidden -> "收到一条新消息"
+        else -> "收到一条新消息"
+    }
+
+    private fun buildPushPreviewJson(
+        chatUid: String,
+        title: String,
+        body: String,
+        timestamp: Long,
+    ): String = JSONObject()
+        .put(PUSH_PREVIEW_MARKER_KEY, true)
+        .put("chatUid", chatUid)
+        .put("title", title)
+        .put("body", body)
+        .put("timestamp", timestamp)
+        .toString()
+
+    private suspend fun registerFcmTokenInternal(tdClient: TdClientApi, token: String): ParaboxResult {
+        if (isFcmRegistered && registeredFcmToken == token) {
+            return ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+        }
+        return try {
+            val receiver = tdClient.send<TdApi.PushReceiverId>(
+                TdApi.RegisterDevice(
+                    TdApi.DeviceTokenFirebaseCloudMessaging(token, true),
+                    longArrayOf(),
+                )
+            )
+            pushReceiverId = receiver.id
+            registeredFcmToken = token
+            isFcmRegistered = true
+            Log.i(TAG, "[$accountId] Registered FCM push device, pushReceiverId=${receiver.id}")
+            if (!isHostForeground) {
+                scheduleBackgroundHibernationIfEligible(tdClient)
+            }
+            ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+        } catch (e: Exception) {
+            isFcmRegistered = false
+            registeredFcmToken = null
+            val msg = e.message ?: "RegisterDevice failed"
+            if (msg.contains("APP_PUSH_APIKEY_MISSING", ignoreCase = true)) {
+                Log.w(
+                    TAG,
+                    "[$accountId] FCM registration failed (APP_PUSH_APIKEY_MISSING): upload Firebase Service Account JSON to my.telegram.org; falling back to low-power socket mode"
+                )
+            } else {
+                Log.w(TAG, "[$accountId] FCM registration failed: $msg")
+            }
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, msg)
+        }
+    }
+
+    private suspend fun restoreActiveNetworkType(tdClient: TdClientApi) {
+        val netType = coordinator.currentNetworkType()
+            ?.takeIf { it !is TdApi.NetworkTypeNone }
+            ?: TdApi.NetworkTypeOther()
+        runCatching { tdClient.setNetworkType(netType) }
+    }
+
+    private fun scheduleBackgroundHibernationIfEligible(tdClient: TdClientApi) {
+        if (!fcmPushEnabled || !isFcmRegistered || isHostForeground) return
+        backgroundHibernateJob?.cancel()
+        backgroundHibernateJob = sessionScope.launch {
+            if (backgroundHibernateGraceMs > 0L) {
+                delay(backgroundHibernateGraceMs)
+            }
+            if (client !== tdClient || isHostForeground || !isFcmRegistered || !fcmPushEnabled) return@launch
+            isHibernated = true
+            updateStatus(ParaboxConnectionStatus.Standby())
+            Log.i(TAG, "[$accountId] Hibernating TDLib network in background (FCM push active)")
+            runCatching { tdClient.setNetworkType(TdApi.NetworkTypeNone()) }
+        }
+    }
+
+    private fun schedulePushRehibernate(tdClient: TdClientApi) {
+        if (!fcmPushEnabled || !isFcmRegistered || isHostForeground) return
+        pushWakeJob?.cancel()
+        pushWakeJob = sessionScope.launch {
+            if (pushWakeWindowMs > 0L) {
+                delay(pushWakeWindowMs)
+            }
+            if (client !== tdClient || isHostForeground || !isFcmRegistered || !fcmPushEnabled) return@launch
+            isHibernated = true
+            updateStatus(ParaboxConnectionStatus.Standby())
+            Log.i(TAG, "[$accountId] Re-hibernating TDLib network after FCM push wake window")
+            runCatching { tdClient.setNetworkType(TdApi.NetworkTypeNone()) }
         }
     }
 
@@ -1536,6 +1840,10 @@ class TdSession(
     override suspend fun onClose() {
         periodicSyncJob?.cancel()
         periodicSyncJob = null
+        backgroundHibernateJob?.cancel()
+        backgroundHibernateJob = null
+        pushWakeJob?.cancel()
+        pushWakeJob = null
         lastMessageFallbackJobs.values.forEach { it.cancel() }
         lastMessageFallbackJobs.clear()
         val active = client
@@ -1603,6 +1911,10 @@ class TdSession(
         private const val DEFAULT_PERIODIC_SYNC_FOREGROUND_MS = 45_000L
         private const val DEFAULT_PERIODIC_SYNC_BACKGROUND_MS = 0L
         private const val FOREGROUND_RESUME_CATCH_UP_THRESHOLD_MS = 60_000L
+        private const val DEFAULT_BACKGROUND_HIBERNATE_GRACE_MS = 30_000L
+        private const val DEFAULT_PUSH_WAKE_WINDOW_MS = 15_000L
+        private const val PUSH_OFFLINE_PARSE_WAIT_MS = 1_500L
+        private const val PUSH_PREVIEW_MARKER_KEY = "__parabox_push_preview__"
         private const val DEFAULT_PERIODIC_SYNC_PROBE_PACING_MS = 350L
         private const val PERIODIC_PRIORITY_COUNT = 10
         private const val PERIODIC_ROTATING_COUNT = 10

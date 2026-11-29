@@ -65,6 +65,7 @@ class ExtensionManager @Inject constructor(
     @ApplicationContext val context: Context,
     val mainRepository: MainRepository,
     val connectionInfoRepository: ConnectionInfoRepository,
+    private val notificationUtil: com.ojhdtapp.parabox.core.util.NotificationUtil,
     private val transport: ExtensionTransport,
     private val trustStore: ExtensionTrustStore,
     private val discovery: ExtensionDiscovery,
@@ -90,6 +91,7 @@ class ExtensionManager @Inject constructor(
     val initActionStateFlow = _initActionStateFlow.asStateFlow()
 
     private var awaitInitActionResJob: Job? = null
+    private val currentFcmToken = MutableStateFlow<String?>(null)
 
     private val extensionPackageActionReceiver: ExtensionPackageActionReceiver by lazy {
         ExtensionPackageActionReceiver()
@@ -103,6 +105,7 @@ class ExtensionManager @Inject constructor(
         extensionPackageActionReceiver.register()
         manageLifecycleOfExtensions(owner.lifecycle)
         reloadExtension()
+        refreshFcmTokenAsync()
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
@@ -124,6 +127,74 @@ class ExtensionManager @Inject constructor(
             .forEach { conn ->
                 conn.sendLifecycleEvent(event)
             }
+    }
+
+    fun updateFcmToken(token: String) {
+        val trimmed = token.trim()
+        if (trimmed.isEmpty()) return
+        currentFcmToken.value = trimmed
+        managerScope.launch {
+            _connectionFlow.value
+                .filterIsInstance<Connection.ConnectionSuccess>()
+                .forEach { conn ->
+                    launch {
+                        runCatching { conn.registerPushToken(trimmed) }
+                            .onFailure { Log.w(TAG, "registerPushToken failed for ${conn.alias}: ${it.message}") }
+                    }
+                }
+        }
+    }
+
+    suspend fun dispatchPushPayload(payloadJson: String) {
+        if (payloadJson.isBlank()) return
+        val targets = _connectionFlow.value.filterIsInstance<Connection.ConnectionSuccess>().ifEmpty {
+            kotlinx.coroutines.withTimeoutOrNull(PUSH_WAKE_CONNECTION_WAIT_MS) {
+                connectionFlow.filter { list -> list.any { it is Connection.ConnectionSuccess } }
+                    .firstOrNull()
+                    ?.filterIsInstance<Connection.ConnectionSuccess>()
+            }.orEmpty()
+        }
+        if (targets.isEmpty()) {
+            Log.w(TAG, "dispatchPushPayload: no active extension connections available")
+            return
+        }
+        kotlinx.coroutines.coroutineScope {
+            targets.forEach { conn ->
+                launch {
+                    runCatching {
+                        val res = conn.processPushPayload(payloadJson)
+                        if (res.code == ParaboxResult.SUCCESS && res.message.startsWith("{")) {
+                            val json = runCatching { JSONObject(res.message) }.getOrNull()
+                            if (json?.optBoolean(PUSH_PREVIEW_MARKER_KEY, false) == true) {
+                                notificationUtil.sendPushPreviewNotification(
+                                    connectionInfo = conn.toExtensionInfo(),
+                                    chatUid = json.optString("chatUid"),
+                                    title = json.optString("title"),
+                                    body = json.optString("body"),
+                                    timestamp = json.optLong("timestamp", System.currentTimeMillis()),
+                                )
+                            }
+                        }
+                    }.onFailure { Log.w(TAG, "processPushPayload failed for ${conn.alias}: ${it.message}") }
+                }
+            }
+        }
+    }
+
+    private fun refreshFcmTokenAsync() {
+        runCatching {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    if (!token.isNullOrBlank()) {
+                        updateFcmToken(token)
+                    }
+                }
+                .addOnFailureListener { err ->
+                    Log.w(TAG, "Unable to fetch FCM token (GMS may be unavailable): ${err.message}")
+                }
+        }.onFailure { err ->
+            Log.w(TAG, "FirebaseMessaging unavailable: ${err.message}")
+        }
     }
 
     fun reloadExtension() {
@@ -574,6 +645,17 @@ class ExtensionManager @Inject constructor(
         connectionSuccess = pending.toSuccess(sessionClient, updatedExtra)
         lifecycle.addObserver(connectionSuccess)
         sessionClient.start()
+        managerScope.launch {
+            sessionClient.status.collect { status ->
+                if (status is com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxConnectionStatus.Active) {
+                    val token = currentFcmToken.value
+                    if (!token.isNullOrBlank()) {
+                        runCatching { connectionSuccess.registerPushToken(token) }
+                            .onFailure { Log.w(TAG, "Auto registerPushToken failed for ${connectionSuccess.alias}: ${it.message}") }
+                    }
+                }
+            }
+        }
         return connectionSuccess
     }
 
@@ -697,6 +779,8 @@ class ExtensionManager @Inject constructor(
         private const val ALIAS_KEY = "alias"
         private const val RPC_TIMEOUT_SECONDS = 12L
         private const val WIZARD_RPC_TIMEOUT_SECONDS = 45L
+        private const val PUSH_WAKE_CONNECTION_WAIT_MS = 8_000L
+        private const val PUSH_PREVIEW_MARKER_KEY = "__parabox_push_preview__"
 
         private val aliasAction = ParaboxInitAction.TextInputAction(
             key = ALIAS_KEY,

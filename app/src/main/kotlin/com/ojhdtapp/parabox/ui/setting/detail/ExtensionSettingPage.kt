@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.NavigateNext
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -316,6 +317,15 @@ private fun Content(
                                     is ParaboxConnectionStatus.Active -> {
                                         status = "运行中"
                                         statusIcon = Icons.Outlined.CheckCircle
+                                    }
+
+                                    is ParaboxConnectionStatus.Standby -> {
+                                        status = if (connStatus.message.isNotBlank()) {
+                                            "低功耗休眠（${connStatus.message}）"
+                                        } else {
+                                            "低功耗休眠"
+                                        }
+                                        statusIcon = Icons.Outlined.Bedtime
                                     }
 
                                     is ParaboxConnectionStatus.Reconnecting -> {

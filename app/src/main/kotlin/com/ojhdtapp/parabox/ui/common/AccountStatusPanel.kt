@@ -219,7 +219,10 @@ fun AccountStatusPanelOverlay(
             ?.toString()
             .orEmpty()
         val connections = mainSharedState.accountPanel.connections
-        val activeCount = connections.count { it.status == MainSharedState.ConnectionStatusKind.ACTIVE }
+        val activeCount = connections.count {
+            it.status == MainSharedState.ConnectionStatusKind.ACTIVE ||
+                it.status == MainSharedState.ConnectionStatusKind.STANDBY
+        }
         val summaryText = when {
             connections.isEmpty() -> "暂无已配置的扩展连接"
             else -> "$activeCount / ${connections.size} 个扩展连接在线"
@@ -521,6 +524,8 @@ private fun ConnectionAccountRow(
     val (badgeBg, badgeFg) = when (item.status) {
         MainSharedState.ConnectionStatusKind.ACTIVE ->
             MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        MainSharedState.ConnectionStatusKind.STANDBY ->
+            MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         MainSharedState.ConnectionStatusKind.CONNECTING,
         MainSharedState.ConnectionStatusKind.RECONNECTING ->
             MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer

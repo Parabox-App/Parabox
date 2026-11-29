@@ -36,6 +36,8 @@ service ParaboxExtensionService {
   rpc GetGroupBasicInfo(BasicInfoRequest) returns (BasicInfoResponse);
   rpc GetUserBasicInfo(BasicInfoRequest) returns (BasicInfoResponse);
   rpc QueryForwardNode(ForwardNodeRequest) returns (ForwardNodeResponse);
+  rpc RegisterPushToken(RegisterPushTokenRequest) returns (ActionResult);
+  rpc ProcessPushPayload(ProcessPushPayloadRequest) returns (ActionResult);
 
   // 5. Large media streaming fallback (remote bridges or payloads exceeding URI transfer)
   rpc StreamResource(ResourceStreamRequest) returns (stream ResourceChunk);
@@ -241,6 +243,7 @@ enum ConnectionStateProto {
   CONNECTION_STATE_ACTIVE = 2;
   CONNECTION_STATE_RECONNECTING = 3;
   CONNECTION_STATE_ERROR = 4;
+  CONNECTION_STATE_STANDBY = 5;
 }
 
 enum LifecycleEventProto {
@@ -535,6 +538,16 @@ message ForwardNodeRequest {
 message ForwardNodeResponse {
   bool found = 1;
   ForwardNodeProto node = 2;
+}
+
+message RegisterPushTokenRequest {
+  string session_id = 1;
+  string fcm_token = 2;
+}
+
+message ProcessPushPayloadRequest {
+  string session_id = 1;
+  string payload_json = 2;
 }
 
 // ============================================================================

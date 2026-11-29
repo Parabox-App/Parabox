@@ -527,12 +527,15 @@
     <string name="notification_service_state_title_all_connected">%1$d extension(s) connected</string>
     <string name="notification_service_state_title_partial_connected">%1$d/%2$d extensions connected</string>
     <string name="notification_service_state_all_normal">All running normally</string>
+    <string name="notification_service_state_all_standby">Low-power sleep</string>
     <string name="notification_service_state_status_active">Running</string>
+    <string name="notification_service_state_status_standby">Low-power sleep</string>
     <string name="notification_service_state_status_connecting">Connecting</string>
     <string name="notification_service_state_status_reconnecting">Reconnecting</string>
     <string name="notification_service_state_status_reconnecting_attempt">Reconnecting (attempt %1$d)</string>
     <string name="notification_service_state_status_error">Disconnected</string>
     <string name="notification_service_state_bucket_active">Running %1$d</string>
+    <string name="notification_service_state_bucket_standby">Low-power sleep %1$d</string>
     <string name="notification_service_state_bucket_connecting">Connecting %1$d</string>
     <string name="notification_service_state_bucket_reconnecting">Reconnecting %1$d</string>
     <string name="notification_service_state_bucket_error">Disconnected %1$d</string>

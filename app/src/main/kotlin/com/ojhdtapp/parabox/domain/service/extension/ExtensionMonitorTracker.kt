@@ -6,6 +6,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxConnectionStatus
 sealed interface ExtensionConnectionState {
     data object Connecting : ExtensionConnectionState
     data object Active : ExtensionConnectionState
+    data class Standby(val reason: String = "") : ExtensionConnectionState
     data class Reconnecting(val attempt: Int, val reason: String) : ExtensionConnectionState
     data class Error(val reason: String) : ExtensionConnectionState
 }
@@ -44,6 +45,10 @@ data class ExtensionConnectionSnapshot(
 
                 is ParaboxConnectionStatus.Active -> ExtensionConnectionState.Active
 
+                is ParaboxConnectionStatus.Standby -> ExtensionConnectionState.Standby(
+                    reason = status.message.trim(),
+                )
+
                 is ParaboxConnectionStatus.Reconnecting -> ExtensionConnectionState.Reconnecting(
                     attempt = status.attempt.coerceAtLeast(1),
                     reason = status.message.trim(),
@@ -66,11 +71,15 @@ data class ExtensionConnectionSnapshot(
 data class ExtensionMonitorSummary(
     val totalCount: Int,
     val activeCount: Int,
+    val standbyCount: Int = 0,
     val connectingCount: Int,
     val reconnectingCount: Int,
     val errorCount: Int,
     val items: List<ExtensionConnectionSnapshot>,
-)
+) {
+    val connectedCount: Int
+        get() = activeCount + standbyCount
+}
 
 data class DisconnectAlert(
     val connectionId: Long,
@@ -110,7 +119,8 @@ class ExtensionMonitorTracker {
             currentIds.add(snapshot.connectionId)
             val prev = tracked[snapshot.connectionId]
             val normalizedState = when (val state = snapshot.state) {
-                is ExtensionConnectionState.Active -> {
+                is ExtensionConnectionState.Active,
+                is ExtensionConnectionState.Standby -> {
                     if (prev?.alertActive == true) {
                         clearedAlertIds.add(snapshot.connectionId)
                     }
@@ -207,12 +217,14 @@ class ExtensionMonitorTracker {
         }
 
         var activeCount = 0
+        var standbyCount = 0
         var connectingCount = 0
         var reconnectingCount = 0
         var errorCount = 0
         for (item in normalizedSnapshots) {
             when (item.state) {
                 is ExtensionConnectionState.Active -> activeCount++
+                is ExtensionConnectionState.Standby -> standbyCount++
                 is ExtensionConnectionState.Connecting -> connectingCount++
                 is ExtensionConnectionState.Reconnecting -> reconnectingCount++
                 is ExtensionConnectionState.Error -> errorCount++
@@ -223,6 +235,7 @@ class ExtensionMonitorTracker {
             summary = ExtensionMonitorSummary(
                 totalCount = normalizedSnapshots.size,
                 activeCount = activeCount,
+                standbyCount = standbyCount,
                 connectingCount = connectingCount,
                 reconnectingCount = reconnectingCount,
                 errorCount = errorCount,

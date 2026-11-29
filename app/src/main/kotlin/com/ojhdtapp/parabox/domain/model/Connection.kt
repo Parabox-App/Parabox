@@ -309,6 +309,10 @@ sealed interface Connection {
 
         suspend fun queryForwardNode(nodeId: String): ParaboxForward.ForwardNode? = sessionClient.queryForwardNode(nodeId)
 
+        suspend fun registerPushToken(fcmToken: String): ParaboxResult = sessionClient.registerPushToken(fcmToken)
+
+        suspend fun processPushPayload(payloadJson: String): ParaboxResult = sessionClient.processPushPayload(payloadJson)
+
         fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> =
             sessionClient.streamResource(resourceId, offset)
 

@@ -113,6 +113,7 @@ data class MainSharedState(
 
     enum class ConnectionStatusKind {
         ACTIVE,
+        STANDBY,
         CONNECTING,
         RECONNECTING,
         ERROR,

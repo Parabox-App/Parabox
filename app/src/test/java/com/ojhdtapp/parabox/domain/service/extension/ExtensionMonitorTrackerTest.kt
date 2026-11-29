@@ -185,4 +185,39 @@ class ExtensionMonitorTrackerTest {
         assertEquals(1, oneRecovers.summary.activeCount)
         assertEquals(1, oneRecovers.summary.errorCount)
     }
+
+    @Test
+    fun standbyCountsAsConnectedWithoutDisconnectAlertAndClearsPriorAlert() {
+        val tracker = ExtensionMonitorTracker()
+
+        val initial = tracker.onSnapshotsUpdated(
+            listOf(snap(1, state = ExtensionConnectionState.Active))
+        )
+        assertTrue(initial.disconnectAlerts.isEmpty())
+
+        // Transitioning Active -> Standby (low-power sleep) must not alert and stays connected
+        val hibernated = tracker.onSnapshotsUpdated(
+            listOf(snap(1, state = ExtensionConnectionState.Standby()))
+        )
+        assertTrue(hibernated.disconnectAlerts.isEmpty())
+        assertTrue(hibernated.clearedAlertConnectionIds.isEmpty())
+        assertEquals(1, hibernated.summary.totalCount)
+        assertEquals(0, hibernated.summary.activeCount)
+        assertEquals(1, hibernated.summary.standbyCount)
+        assertEquals(1, hibernated.summary.connectedCount)
+
+        // Transitioning from Reconnecting -> Standby clears any previous disconnect alert
+        val dropped = tracker.onSnapshotsUpdated(
+            listOf(snap(1, state = ExtensionConnectionState.Reconnecting(1, "等待网络恢复")))
+        )
+        assertEquals(1, dropped.disconnectAlerts.size)
+
+        val standbyRecovery = tracker.onSnapshotsUpdated(
+            listOf(snap(1, state = ExtensionConnectionState.Standby()))
+        )
+        assertTrue(standbyRecovery.disconnectAlerts.isEmpty())
+        assertEquals(listOf(1L), standbyRecovery.clearedAlertConnectionIds)
+        assertEquals(1, standbyRecovery.summary.standbyCount)
+        assertEquals(1, standbyRecovery.summary.connectedCount)
+    }
 }

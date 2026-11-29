@@ -915,6 +915,8 @@ class MainSharedViewModel @Inject constructor(
         val (statusKind, statusMsg) = when (conn) {
             is Connection.ConnectionSuccess -> when (val s = conn.getStatus().value) {
                 is ParaboxConnectionStatus.Active -> MainSharedState.ConnectionStatusKind.ACTIVE to "已连接"
+                is ParaboxConnectionStatus.Standby -> MainSharedState.ConnectionStatusKind.STANDBY to
+                    (s.message.ifBlank { "低功耗休眠" })
                 is ParaboxConnectionStatus.Initializing -> MainSharedState.ConnectionStatusKind.CONNECTING to "初始化中"
                 is ParaboxConnectionStatus.Pending -> MainSharedState.ConnectionStatusKind.CONNECTING to "连接中"
                 is ParaboxConnectionStatus.Reconnecting -> MainSharedState.ConnectionStatusKind.RECONNECTING to

@@ -49,9 +49,13 @@ class TdSessionSyncAndBackfillTest {
         override val authorizationState = MutableStateFlow<TdApi.AuthorizationState?>(TdApi.AuthorizationStateReady())
         override val connectionState = MutableStateFlow<TdApi.ConnectionState?>(TdApi.ConnectionStateReady())
         val recordedFunctions = CopyOnWriteArrayList<TdApi.Function<*>>()
+        val recordedNetworkTypes = CopyOnWriteArrayList<TdApi.NetworkType>()
 
         override suspend fun sendRaw(function: TdApi.Function<*>): TdApi.Object {
             recordedFunctions.add(function)
+            if (function is TdApi.SetNetworkType) {
+                recordedNetworkTypes.add(function.type)
+            }
             return when (function) {
                 is TdApi.GetMe -> TdApi.User().apply {
                     id = 100L
@@ -114,6 +118,7 @@ class TdSessionSyncAndBackfillTest {
     private fun attachSession(
         session: TdSession,
         emitted: MutableList<Pair<ReceiveMessage, Boolean>>,
+        statuses: MutableList<ParaboxConnectionStatus>? = null,
         ackProvider: (ReceiveMessage, Boolean) -> ParaboxResult = { _, _ ->
             ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
         },
@@ -128,7 +133,9 @@ class TdSessionSyncAndBackfillTest {
             override suspend fun emitRecall(messageUuid: String): ParaboxResult =
                 ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
 
-            override fun emitStatus(status: ParaboxConnectionStatus) = Unit
+            override fun emitStatus(status: ParaboxConnectionStatus) {
+                statuses?.add(status)
+            }
         }
         val attachMethod = ParaboxSession::class.java.getDeclaredMethod(
             "attach\$Parabox_Development_Kit_debug",
@@ -701,6 +708,289 @@ class TdSessionSyncAndBackfillTest {
             assertTrue(
                 "No OpenChat probe should be sent when periodic sync is disabled",
                 client.recordedFunctions.none { it is TdApi.OpenChat }
+            )
+        } finally {
+            session.onClose()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun fcmPushProcessesOfflineWithoutReconnectingNetwork() = runBlocking {
+        lateinit var client: ChannelBackedFakeTdClient
+        var pushMode = "text"
+        client = ChannelBackedFakeTdClient { fn ->
+            when (fn) {
+                is TdApi.LoadChats -> throw TdErrorException(404, "Not Found")
+                is TdApi.GetChats -> TdApi.Chats(0, longArrayOf())
+                is TdApi.GetChat -> makeChat(fn.chatId)
+                is TdApi.RegisterDevice -> TdApi.PushReceiverId(998877L)
+                is TdApi.GetPushReceiverId -> TdApi.PushReceiverId(998877L)
+                is TdApi.ProcessPushNotification -> {
+                    when (pushMode) {
+                        "text" -> {
+                            val notif = TdApi.Notification().apply {
+                                id = 1
+                                date = 1700001000
+                                isSilent = false
+                                type = TdApi.NotificationTypeNewPushMessage(
+                                    555L,
+                                    TdApi.MessageSenderUser(200L),
+                                    "Alice",
+                                    false,
+                                    TdApi.PushMessageContentText("Hello offline FCM", false),
+                                )
+                            }
+                            client.updateChannel.trySend(
+                                TdApi.UpdateNotificationGroup(
+                                    1,
+                                    TdApi.NotificationGroupTypeMessages(),
+                                    200L,
+                                    200L,
+                                    0L,
+                                    1,
+                                    arrayOf(notif),
+                                    intArrayOf(),
+                                )
+                            )
+                            TdApi.Ok()
+                        }
+                        "media" -> {
+                            val notif = TdApi.Notification().apply {
+                                id = 2
+                                date = 1700001005
+                                isSilent = false
+                                type = TdApi.NotificationTypeNewPushMessage(
+                                    556L,
+                                    TdApi.MessageSenderUser(200L),
+                                    "Alice",
+                                    false,
+                                    TdApi.PushMessageContentPhoto(null, "sunset", false, false),
+                                )
+                            }
+                            client.updateChannel.trySend(
+                                TdApi.UpdateNotificationGroup(
+                                    1,
+                                    TdApi.NotificationGroupTypeMessages(),
+                                    200L,
+                                    200L,
+                                    0L,
+                                    2,
+                                    arrayOf(notif),
+                                    intArrayOf(),
+                                )
+                            )
+                            TdApi.Ok()
+                        }
+                        else -> throw TdErrorException(406, "Not Acceptable")
+                    }
+                }
+                else -> TdApi.Ok()
+            }
+        }
+
+        val root = Files.createTempDirectory("td_fcm_push_").toFile()
+        val storage = TdAccountStorage(root)
+        val factory = object : TdClientFactory {
+            override fun create(
+                accountId: String,
+                directories: TdAccountDirectories,
+                apiId: Int,
+                apiHash: String,
+                proxyConfig: TdProxyConfig,
+            ): TdClientApi = client
+        }
+        val coordinator = TdClientCoordinator(storage, factory, 12345, "hash")
+        val session = TdSession(
+            sessionId = "s-fcm",
+            extra = JSONObject()
+                .put(TdExtensionProvider.KEY_ACCOUNT_ID, client.accountId)
+                .put(TdExtensionProvider.KEY_FCM_PUSH_ENABLED, true),
+            hostPackageName = "com.ojhdtapp.parabox",
+            coordinator = coordinator,
+            mediaBridge = stubMediaBridge,
+            periodicSyncForegroundIntervalMs = 0L,
+            periodicSyncBackgroundIntervalMs = 0L,
+            backgroundHibernateGraceMs = 30L,
+        )
+        val emitted = CopyOnWriteArrayList<Pair<ReceiveMessage, Boolean>>()
+        val scope = attachSession(session, emitted)
+        try {
+            assertTrue(session.onInitialize())
+
+            val regRes = session.onRegisterPushToken("fcm-token-abc")
+            assertEquals(ParaboxResult.SUCCESS, regRes.code)
+
+            // Pause triggers background hibernation (NetworkTypeNone)
+            session.onLifecycleEvent(LifecycleEventProto.LIFECYCLE_PAUSE)
+            delay(80)
+            val netCountAfterHibernate = client.recordedNetworkTypes.size
+            assertTrue(
+                "Expected TDLib network to hibernate to NetworkTypeNone in background",
+                client.recordedNetworkTypes.lastOrNull() is TdApi.NetworkTypeNone,
+            )
+
+            // 1. Plain text push -> emitted directly to host without reconnecting network
+            pushMode = "text"
+            val textRes = session.onProcessPushPayload("""{"p":"text"}""")
+            assertEquals(ParaboxResult.SUCCESS, textRes.code)
+            assertEquals(1, emitted.size)
+            assertEquals("200:555", emitted.first().first.uuid)
+            assertEquals(netCountAfterHibernate, client.recordedNetworkTypes.size)
+
+            // 2. Media push -> returns preview JSON without inserting placeholder or reconnecting
+            pushMode = "media"
+            val mediaRes = session.onProcessPushPayload("""{"p":"photo"}""")
+            assertEquals(ParaboxResult.SUCCESS, mediaRes.code)
+            assertEquals(1, emitted.size)
+            val mediaJson = JSONObject(mediaRes.message)
+            assertTrue(mediaJson.getBoolean("__parabox_push_preview__"))
+            assertTrue(mediaJson.getString("body").contains("[图片] sunset"))
+            assertEquals(netCountAfterHibernate, client.recordedNetworkTypes.size)
+
+            // 3. Unsupported 406 push -> returns generic preview without reconnecting
+            pushMode = "unsupported"
+            val fallbackRes = session.onProcessPushPayload("""{"p":"unknown"}""")
+            assertEquals(ParaboxResult.SUCCESS, fallbackRes.code)
+            assertTrue(JSONObject(fallbackRes.message).getBoolean("__parabox_push_preview__"))
+            assertEquals(netCountAfterHibernate, client.recordedNetworkTypes.size)
+
+            // 4. Returning to foreground restores network
+            session.onLifecycleEvent(LifecycleEventProto.LIFECYCLE_RESUME)
+            assertTrue(
+                "Expected network restored on LIFECYCLE_RESUME",
+                client.recordedNetworkTypes.lastOrNull() !is TdApi.NetworkTypeNone,
+            )
+        } finally {
+            session.onClose()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun fcmRegistrationMissingApiKeyFallsBackWithoutHibernating() = runBlocking {
+        val client = ChannelBackedFakeTdClient { fn ->
+            when (fn) {
+                is TdApi.LoadChats -> throw TdErrorException(404, "Not Found")
+                is TdApi.GetChats -> TdApi.Chats(0, longArrayOf())
+                is TdApi.RegisterDevice -> throw TdErrorException(400, "APP_PUSH_APIKEY_MISSING")
+                else -> TdApi.Ok()
+            }
+        }
+
+        val root = Files.createTempDirectory("td_fcm_fallback_").toFile()
+        val storage = TdAccountStorage(root)
+        val factory = object : TdClientFactory {
+            override fun create(
+                accountId: String,
+                directories: TdAccountDirectories,
+                apiId: Int,
+                apiHash: String,
+                proxyConfig: TdProxyConfig,
+            ): TdClientApi = client
+        }
+        val coordinator = TdClientCoordinator(storage, factory, 12345, "hash")
+        val session = TdSession(
+            sessionId = "s-fcm-fb",
+            extra = JSONObject()
+                .put(TdExtensionProvider.KEY_ACCOUNT_ID, client.accountId)
+                .put(TdExtensionProvider.KEY_FCM_PUSH_ENABLED, true),
+            hostPackageName = "com.ojhdtapp.parabox",
+            coordinator = coordinator,
+            mediaBridge = stubMediaBridge,
+            periodicSyncForegroundIntervalMs = 0L,
+            periodicSyncBackgroundIntervalMs = 0L,
+            backgroundHibernateGraceMs = 20L,
+        )
+        val emitted = CopyOnWriteArrayList<Pair<ReceiveMessage, Boolean>>()
+        val scope = attachSession(session, emitted)
+        try {
+            assertTrue(session.onInitialize())
+            val regRes = session.onRegisterPushToken("fcm-token-abc")
+            assertTrue(regRes.message.contains("APP_PUSH_APIKEY_MISSING"))
+
+            // Must NOT hibernate to NetworkTypeNone when FCM registration failed
+            session.onLifecycleEvent(LifecycleEventProto.LIFECYCLE_PAUSE)
+            delay(60)
+            assertFalse(
+                "Must not hibernate when FCM registration failed",
+                client.recordedNetworkTypes.any { it is TdApi.NetworkTypeNone },
+            )
+        } finally {
+            session.onClose()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun backgroundHibernationReportsStandbyAndSuppressesWaitingForNetworkReconnect() = runBlocking {
+        val client = ChannelBackedFakeTdClient { fn ->
+            when (fn) {
+                is TdApi.LoadChats -> throw TdErrorException(404, "Not Found")
+                is TdApi.GetChats -> TdApi.Chats(0, longArrayOf())
+                is TdApi.RegisterDevice -> TdApi.PushReceiverId(999L)
+                else -> TdApi.Ok()
+            }
+        }
+        val storage = TdAccountStorage(Files.createTempDirectory("td_standby_status_").toFile())
+        val factory = object : TdClientFactory {
+            override fun create(
+                accountId: String,
+                directories: TdAccountDirectories,
+                apiId: Int,
+                apiHash: String,
+                proxyConfig: TdProxyConfig,
+            ): TdClientApi = client
+        }
+        val coordinator = TdClientCoordinator(storage, factory, 12345, "hash")
+        val session = TdSession(
+            sessionId = "s-standby",
+            extra = JSONObject()
+                .put(TdExtensionProvider.KEY_ACCOUNT_ID, client.accountId)
+                .put(TdExtensionProvider.KEY_FCM_PUSH_ENABLED, true),
+            hostPackageName = "com.ojhdtapp.parabox",
+            coordinator = coordinator,
+            mediaBridge = stubMediaBridge,
+            periodicSyncForegroundIntervalMs = 0L,
+            periodicSyncBackgroundIntervalMs = 0L,
+            backgroundHibernateGraceMs = 20L,
+        )
+        val emitted = CopyOnWriteArrayList<Pair<ReceiveMessage, Boolean>>()
+        val statuses = CopyOnWriteArrayList<ParaboxConnectionStatus>()
+        val scope = attachSession(session, emitted, statuses = statuses)
+        try {
+            assertTrue(session.onInitialize())
+            val regRes = session.onRegisterPushToken("fcm-token-standby")
+            assertEquals(ParaboxResult.SUCCESS, regRes.code)
+            statuses.clear()
+
+            // Enter background -> hibernate -> TDLib emits ConnectionStateWaitingForNetwork
+            session.onLifecycleEvent(LifecycleEventProto.LIFECYCLE_PAUSE)
+            delay(60)
+            assertTrue(
+                "Expected Standby status upon hibernation, got: $statuses",
+                statuses.lastOrNull() is ParaboxConnectionStatus.Standby,
+            )
+
+            // Simulate TDLib emitting WaitingForNetwork after NetworkTypeNone
+            client.updateChannel.trySend(TdApi.UpdateConnectionState(TdApi.ConnectionStateWaitingForNetwork()))
+            delay(30)
+            assertFalse(
+                "Must not emit Reconnecting while hibernated, got: $statuses",
+                statuses.any { it is ParaboxConnectionStatus.Reconnecting },
+            )
+            assertTrue(
+                "Status must remain Standby while hibernated, got: $statuses",
+                statuses.lastOrNull() is ParaboxConnectionStatus.Standby,
+            )
+
+            // Resume foreground -> restore network -> ConnectionStateReady transitions back to Active
+            session.onLifecycleEvent(LifecycleEventProto.LIFECYCLE_RESUME)
+            client.updateChannel.trySend(TdApi.UpdateConnectionState(TdApi.ConnectionStateReady()))
+            delay(30)
+            assertTrue(
+                "Expected Active status after foreground resume, got: $statuses",
+                statuses.lastOrNull() is ParaboxConnectionStatus.Active,
             )
         } finally {
             session.onClose()

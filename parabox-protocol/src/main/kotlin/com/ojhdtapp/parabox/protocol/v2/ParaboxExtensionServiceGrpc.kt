@@ -86,6 +86,12 @@ object ParaboxExtensionServiceGrpc {
     val queryForwardNodeMethod: MethodDescriptor<ForwardNodeRequest, ForwardNodeResponse> =
         unaryMethod("QueryForwardNode", ForwardNodeRequest.getDefaultInstance(), ForwardNodeResponse.getDefaultInstance())
 
+    val registerPushTokenMethod: MethodDescriptor<RegisterPushTokenRequest, ActionResult> =
+        unaryMethod("RegisterPushToken", RegisterPushTokenRequest.getDefaultInstance(), ActionResult.getDefaultInstance())
+
+    val processPushPayloadMethod: MethodDescriptor<ProcessPushPayloadRequest, ActionResult> =
+        unaryMethod("ProcessPushPayload", ProcessPushPayloadRequest.getDefaultInstance(), ActionResult.getDefaultInstance())
+
     val streamResourceMethod: MethodDescriptor<ResourceStreamRequest, ResourceChunk> =
         MethodDescriptor.newBuilder<ResourceStreamRequest, ResourceChunk>()
             .setType(MethodDescriptor.MethodType.SERVER_STREAMING)
@@ -111,6 +117,8 @@ object ParaboxExtensionServiceGrpc {
         .addMethod(getGroupBasicInfoMethod)
         .addMethod(getUserBasicInfoMethod)
         .addMethod(queryForwardNodeMethod)
+        .addMethod(registerPushTokenMethod)
+        .addMethod(processPushPayloadMethod)
         .addMethod(streamResourceMethod)
         .build()
 }
@@ -233,6 +241,20 @@ object ParaboxExtensionServiceGrpcKt {
             channel, ParaboxExtensionServiceGrpc.queryForwardNodeMethod, request, callOptions, headers
         )
 
+        suspend fun registerPushToken(
+            request: RegisterPushTokenRequest,
+            headers: Metadata = Metadata(),
+        ): ActionResult = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.registerPushTokenMethod, request, callOptions, headers
+        )
+
+        suspend fun processPushPayload(
+            request: ProcessPushPayloadRequest,
+            headers: Metadata = Metadata(),
+        ): ActionResult = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.processPushPayloadMethod, request, callOptions, headers
+        )
+
         fun streamResource(
             request: ResourceStreamRequest,
             headers: Metadata = Metadata(),
@@ -289,6 +311,12 @@ object ParaboxExtensionServiceGrpcKt {
 
         open suspend fun queryForwardNode(request: ForwardNodeRequest): ForwardNodeResponse =
             throw UnsupportedOperationException("Method QueryForwardNode is unimplemented")
+
+        open suspend fun registerPushToken(request: RegisterPushTokenRequest): ActionResult =
+            throw UnsupportedOperationException("Method RegisterPushToken is unimplemented")
+
+        open suspend fun processPushPayload(request: ProcessPushPayloadRequest): ActionResult =
+            throw UnsupportedOperationException("Method ProcessPushPayload is unimplemented")
 
         open fun streamResource(request: ResourceStreamRequest): Flow<ResourceChunk> =
             throw UnsupportedOperationException("Method StreamResource is unimplemented")
@@ -398,6 +426,20 @@ object ParaboxExtensionServiceGrpcKt {
                         context = this.context,
                         descriptor = ParaboxExtensionServiceGrpc.queryForwardNodeMethod,
                         implementation = ::queryForwardNode,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.registerPushTokenMethod,
+                        implementation = ::registerPushToken,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.processPushPayloadMethod,
+                        implementation = ::processPushPayload,
                     )
                 )
                 .addMethod(

@@ -77,6 +77,7 @@ class NotificationUtil @Inject constructor(
 
         const val EXTENSION_DISCONNECT_CHANNEL_ID = "extension_disconnect_channel"
         private const val EXTENSION_DISCONNECT_NOTIFICATION_BASE_ID = 20000
+        private const val PUSH_PREVIEW_NOTIFICATION_BASE_ID = 30000
         private const val MAX_SERVICE_STATE_INBOX_LINES = 6
 
         const val KEY_TEXT_REPLY = "key_text_reply"
@@ -777,17 +778,18 @@ class NotificationUtil @Inject constructor(
 
     fun updateForegroundServiceNotification(summary: ExtensionMonitorSummary) {
         ensureServiceStateChannel()
+        val connectedCount = summary.connectedCount
         val title = when {
             summary.totalCount == 0 ->
                 context.getString(R.string.notification_service_state_title)
 
-            summary.activeCount == summary.totalCount ->
-                context.getString(R.string.notification_service_state_title_all_connected, summary.activeCount)
+            connectedCount == summary.totalCount ->
+                context.getString(R.string.notification_service_state_title_all_connected, connectedCount)
 
             else ->
                 context.getString(
                     R.string.notification_service_state_title_partial_connected,
-                    summary.activeCount,
+                    connectedCount,
                     summary.totalCount,
                 )
         }
@@ -799,9 +801,15 @@ class NotificationUtil @Inject constructor(
             summary.activeCount == summary.totalCount ->
                 context.getString(R.string.notification_service_state_all_normal)
 
+            summary.standbyCount == summary.totalCount ->
+                context.getString(R.string.notification_service_state_all_standby)
+
             else -> buildList {
                 if (summary.activeCount > 0) {
                     add(context.getString(R.string.notification_service_state_bucket_active, summary.activeCount))
+                }
+                if (summary.standbyCount > 0) {
+                    add(context.getString(R.string.notification_service_state_bucket_standby, summary.standbyCount))
                 }
                 if (summary.connectingCount > 0) {
                     add(context.getString(R.string.notification_service_state_bucket_connecting, summary.connectingCount))
@@ -865,6 +873,35 @@ class NotificationUtil @Inject constructor(
         notificationManager.cancel(disconnectNotificationId(connectionId))
     }
 
+    fun sendPushPreviewNotification(
+        connectionInfo: ConnectionInfo,
+        chatUid: String,
+        title: String,
+        body: String,
+        timestamp: Long,
+    ) {
+        val channelId = "${connectionInfo.pkg}_${connectionInfo.connectionId}_${connectionInfo.alias}"
+        createNotificationChannel(
+            channelId = channelId,
+            channelName = connectionInfo.alias,
+            channelDescription = "来自${connectionInfo.name}扩展，${connectionInfo.alias}连接的消息"
+        )
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_name)
+            .setContentTitle(title.ifBlank { connectionInfo.alias })
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(createMainLauncherPendingIntent())
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setShowWhen(true)
+            .setWhen(if (timestamp > 0L) timestamp else System.currentTimeMillis())
+            .build()
+        val notifId = PUSH_PREVIEW_NOTIFICATION_BASE_ID +
+            ((connectionInfo.connectionId.toString() + ":" + chatUid).hashCode() and 0x7FFF)
+        notificationManager.notify(notifId, notification)
+    }
+
     private fun disconnectNotificationId(connectionId: Long): Int =
         EXTENSION_DISCONNECT_NOTIFICATION_BASE_ID + (connectionId.toInt() and 0xFFFF)
 
@@ -881,6 +918,11 @@ class NotificationUtil @Inject constructor(
         val statusText = when (val state = item.state) {
             is ExtensionConnectionState.Active ->
                 context.getString(R.string.notification_service_state_status_active)
+
+            is ExtensionConnectionState.Standby -> {
+                val base = context.getString(R.string.notification_service_state_status_standby)
+                if (state.reason.isNotBlank()) "$base - ${state.reason}" else base
+            }
 
             is ExtensionConnectionState.Connecting ->
                 context.getString(R.string.notification_service_state_status_connecting)

@@ -94,6 +94,14 @@ abstract class ParaboxSession(
 
     open suspend fun onLifecycleEvent(event: LifecycleEventProto) {}
 
+    open suspend fun onRegisterPushToken(fcmToken: String): ParaboxResult {
+        return ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+    }
+
+    open suspend fun onProcessPushPayload(payloadJson: String): ParaboxResult {
+        return ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+    }
+
     open suspend fun onClose() {}
 
     companion object {
