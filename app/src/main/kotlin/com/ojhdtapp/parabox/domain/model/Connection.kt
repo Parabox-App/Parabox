@@ -296,6 +296,9 @@ sealed interface Connection {
 
         suspend fun queryMessageHistory(uuid: String): List<ReceiveMessage> = sessionClient.queryMessageHistory(uuid)
 
+        suspend fun queryMessageHistoryOrThrow(uuid: String): List<ReceiveMessage> =
+            sessionClient.queryMessageHistoryOrThrow(uuid)
+
         suspend fun syncChatLatestMessages(chatUid: String, limit: Int = 30): List<ReceiveMessage> =
             sessionClient.syncChatLatestMessages(chatUid, limit)
 

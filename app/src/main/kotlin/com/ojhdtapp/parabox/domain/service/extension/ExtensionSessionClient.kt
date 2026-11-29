@@ -502,14 +502,16 @@ class ExtensionSessionClient(
     }
 
     suspend fun queryMessageHistory(uuid: String): List<ReceiveMessage> {
-        return runCatching {
-            unaryStub().queryMessageHistory(
-                QueryHistoryRequest.newBuilder()
-                    .setSessionId(sessionId)
-                    .setMessageUuid(uuid)
-                    .build()
-            ).messagesList.map { it.toDomain() }
-        }.getOrDefault(emptyList())
+        return runCatching { queryMessageHistoryOrThrow(uuid) }.getOrDefault(emptyList())
+    }
+
+    suspend fun queryMessageHistoryOrThrow(uuid: String): List<ReceiveMessage> {
+        return unaryStub(timeoutSeconds = SYNC_CHAT_TIMEOUT_SECONDS).queryMessageHistory(
+            QueryHistoryRequest.newBuilder()
+                .setSessionId(sessionId)
+                .setMessageUuid(uuid)
+                .build()
+        ).messagesList.map { it.toDomain() }
     }
 
     suspend fun syncChatLatestMessages(chatUid: String, limit: Int = 30): List<ReceiveMessage> {

@@ -585,7 +585,7 @@ class TdExtensionProvider(
             ParaboxConfigItem.SwitchConfigItem(
                 key = KEY_FCM_PUSH_ENABLED,
                 title = "FCM 推送模式",
-                description = "后台自动休眠长连接并由 Firebase Cloud Messaging (FCM) 唤醒接收消息",
+                description = "后台自动休眠长连接并经由 Firebase Cloud Messaging (FCM) 接收消息",
                 defaultValue = true,
             ),
             ParaboxConfigItem.Category("cat_proxy", "网络代理", "修改代理后保存将自动重启当前账号连接"),

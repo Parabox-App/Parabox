@@ -351,8 +351,19 @@ class ParaboxExtensionGrpcEngine(
     }
 
     override suspend fun queryMessageHistory(request: QueryHistoryRequest): MessageListResponse {
-        val holder = activeSessions[request.sessionId] ?: return MessageListResponse.getDefaultInstance()
-        val messages = runCatching { holder.session.onQueryMessageHistory(request.messageUuid) }.getOrDefault(emptyList())
+        val holder = activeSessions[request.sessionId]
+            ?: throw StatusException(
+                Status.FAILED_PRECONDITION.withDescription("Session not initialized: ${request.sessionId}")
+            )
+        val messages = try {
+            holder.session.onQueryMessageHistory(request.messageUuid)
+        } catch (e: StatusException) {
+            throw e
+        } catch (e: Exception) {
+            throw StatusException(
+                Status.INTERNAL.withDescription(e.message ?: "queryMessageHistory failed").withCause(e)
+            )
+        }
         return MessageListResponse.newBuilder()
             .addAllMessages(messages.map { it.toProto() })
             .build()

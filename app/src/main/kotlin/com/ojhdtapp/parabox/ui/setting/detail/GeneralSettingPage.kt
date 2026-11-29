@@ -168,7 +168,7 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "详情页")
+            SettingHeader(text = "对话窗口")
         }
         item {
             SettingItem(title = "使用回车键发送消息",
@@ -204,8 +204,8 @@ private fun Content(
         }
         item {
             SettingItem(
-                title = "浏览历史时自动补全漏消息",
-                subTitle = "向上滑动浏览聊天记录时，后台检查并补齐缺失的历史消息",
+                title = "历史消息补全",
+                subTitle = "向上滑动浏览聊天记录时，后台检查并尝试补齐缺失的历史消息",
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {

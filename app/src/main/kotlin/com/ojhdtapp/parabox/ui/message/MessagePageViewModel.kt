@@ -163,7 +163,7 @@ class MessagePageViewModel @Inject constructor(
                 )
             )
             runCatching {
-                val fetched = connection.queryMessageHistory(oldest.uid)
+                val fetched = connection.queryMessageHistoryOrThrow(oldest.uid)
                 val inserted = if (fetched.isNotEmpty()) {
                     mainRepository.syncChatMessages(
                         messages = fetched,
@@ -185,7 +185,12 @@ class MessagePageViewModel @Inject constructor(
                     minReturnedTimestamp = fetched.minOfOrNull { it.timestamp },
                     newOldestUid = newOldest?.uid,
                 )
+                Log.d(
+                    "parabox",
+                    "loadOlderHistory chat=${chat.chatId} anchor=${oldest.uid} fetched=${fetched.size} inserted=$inserted status=$nextStatus"
+                )
                 sendEvent(MessagePageEvent.UpdateHistorySyncState(chat.chatId, nextStatus))
+                drainPendingGapHeal(chat)
             }.onFailure { err ->
                 Log.w("parabox", "loadOlderHistory failed for chat ${chat.chatId}: ${err.message}")
                 val nextStatus = historySyncController.onFailure(
@@ -197,7 +202,13 @@ class MessagePageViewModel @Inject constructor(
         }
     }
 
-    fun healHistoryGapAt(chat: Chat, anchorUid: String, anchorTimestamp: Long) {
+    fun healHistoryGapAt(
+        chat: Chat,
+        anchorUid: String,
+        anchorTimestamp: Long,
+        targetOlderUid: String? = null,
+        targetOlderTimestamp: Long? = null,
+    ) {
         if (anchorUid.isBlank()) return
         val connection = findConnectionSuccess(chat.extensionId) ?: return
         val allowed = historySyncController.tryBegin(
@@ -205,39 +216,98 @@ class MessagePageViewModel @Inject constructor(
             trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.GAP_HEAL,
             anchorUid = anchorUid,
             anchorTimestamp = anchorTimestamp,
+            targetOlderUid = targetOlderUid,
+            targetOlderTimestamp = targetOlderTimestamp,
         )
-        if (!allowed) return
+        if (!allowed) {
+            Log.d("parabox", "healHistoryGapAt skipped/queued chat=${chat.chatId} anchor=$anchorUid ts=$anchorTimestamp")
+            return
+        }
         historySyncJobs[chat.chatId] = viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val fetched = connection.queryMessageHistory(anchorUid)
-                val inserted = if (fetched.isNotEmpty()) {
-                    mainRepository.syncChatMessages(
-                        messages = fetched,
-                        ext = connection,
-                        suppressNotification = true,
-                        incrementUnread = false,
+                var currentAnchorUid = anchorUid
+                var currentAnchorTs = anchorTimestamp
+                var totalFetched = 0
+                var totalInserted = 0
+                var overallMinTs: Long? = null
+
+                for (round in 0 until MAX_GAP_HEAL_CHAIN_ROUNDS) {
+                    val fetched = connection.queryMessageHistoryOrThrow(currentAnchorUid)
+                    totalFetched += fetched.size
+                    val inserted = if (fetched.isNotEmpty()) {
+                        mainRepository.syncChatMessages(
+                            messages = fetched,
+                            ext = connection,
+                            suppressNotification = true,
+                            incrementUnread = false,
+                        )
+                    } else {
+                        0
+                    }
+                    totalInserted += inserted
+
+                    val oldestReturned = fetched.minWithOrNull(
+                        compareBy<com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage> { it.timestamp }
+                            .thenBy { it.uuid }
                     )
-                } else {
-                    0
+                    if (oldestReturned != null) {
+                        overallMinTs = overallMinTs?.let { minOf(it, oldestReturned.timestamp) }
+                            ?: oldestReturned.timestamp
+                    }
+
+                    // Continue chaining when a single page inserted new messages yet hasn't bridged
+                    // down to the older visible neighbor across a large gap.
+                    val shouldChain = inserted > 0 &&
+                        fetched.size >= GAP_HEAL_CHAIN_MIN_BATCH &&
+                        oldestReturned != null &&
+                        oldestReturned.uuid.isNotBlank() &&
+                        oldestReturned.uuid != currentAnchorUid &&
+                        targetOlderUid != null &&
+                        targetOlderTimestamp != null &&
+                        oldestReturned.uuid != targetOlderUid &&
+                        oldestReturned.timestamp > targetOlderTimestamp &&
+                        fetched.none { it.uuid == targetOlderUid }
+
+                    if (!shouldChain) break
+                    currentAnchorUid = oldestReturned!!.uuid
+                    currentAnchorTs = oldestReturned.timestamp
                 }
+
                 historySyncController.onSuccess(
                     chatId = chat.chatId,
                     trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.GAP_HEAL,
                     anchorUid = anchorUid,
                     anchorTimestamp = anchorTimestamp,
-                    returnedCount = fetched.size,
-                    insertedCount = inserted,
-                    minReturnedTimestamp = fetched.minOfOrNull { it.timestamp },
+                    returnedCount = totalFetched,
+                    insertedCount = totalInserted,
+                    minReturnedTimestamp = overallMinTs,
                     newOldestUid = null,
                 )
+                Log.d(
+                    "parabox",
+                    "healHistoryGapAt chat=${chat.chatId} anchor=$anchorUid targetOlder=$targetOlderUid fetched=$totalFetched inserted=$totalInserted minTs=$overallMinTs"
+                )
+                drainPendingGapHeal(chat)
             }.onFailure { err ->
-                Log.w("parabox", "healHistoryGapAt failed for chat ${chat.chatId}: ${err.message}")
+                Log.w("parabox", "healHistoryGapAt failed for chat ${chat.chatId} anchor=$anchorUid: ${err.message}")
                 historySyncController.onFailure(
                     chatId = chat.chatId,
                     trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.GAP_HEAL,
                 )
             }
         }
+    }
+
+    private fun drainPendingGapHeal(chat: Chat) {
+        val pending = historySyncController.consumePendingGapHeal(chat.chatId) ?: return
+        Log.d("parabox", "drainPendingGapHeal chat=${chat.chatId} anchor=${pending.anchorUid}")
+        healHistoryGapAt(
+            chat = chat,
+            anchorUid = pending.anchorUid,
+            anchorTimestamp = pending.anchorTimestamp,
+            targetOlderUid = pending.targetOlderUid,
+            targetOlderTimestamp = pending.targetOlderTimestamp,
+        )
     }
 
     private fun findConnectionSuccess(extensionId: Long?): Connection.ConnectionSuccess? {
@@ -252,12 +322,16 @@ class MessagePageViewModel @Inject constructor(
         }
         activeFocusedChat = null
         chatSyncJob?.cancel()
+        historySyncJobs.values.forEach { it.cancel() }
+        historySyncJobs.clear()
         super.onCleared()
     }
 
     companion object {
         private const val DEFAULT_CHAT_ENTRY_SYNC_LIMIT = 30
         private const val CHAT_ENTRY_SYNC_DEBOUNCE_MS = 3_000L
+        private const val MAX_GAP_HEAL_CHAIN_ROUNDS = 3
+        private const val GAP_HEAL_CHAIN_MIN_BATCH = 15
     }
 
     override fun initialState(): MessagePageState {

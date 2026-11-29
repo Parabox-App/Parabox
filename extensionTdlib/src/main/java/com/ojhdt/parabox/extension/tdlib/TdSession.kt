@@ -782,6 +782,7 @@ class TdSession(
         limit: Int,
         stopAtMessageId: Long = 0L,
         maxRounds: Int = HISTORY_LOOP_MAX_ROUNDS,
+        throwOnFirstError: Boolean = false,
     ): List<TdApi.Message> {
         val target = limit.coerceIn(1, MAX_SYNC_LATEST_LIMIT)
         val collected = ArrayList<TdApi.Message>(target)
@@ -791,11 +792,19 @@ class TdSession(
         for (round in 0 until maxRounds) {
             val remaining = target - collected.size
             if (remaining <= 0) break
-            val response = runCatching {
+            val response = try {
                 tdClient.send<TdApi.Messages>(
                     TdApi.GetChatHistory(chatId, cursorId, 0, remaining, false)
                 )
-            }.getOrNull() ?: break
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (throwOnFirstError && collected.isEmpty()) {
+                    throw e
+                }
+                Log.w(TAG, "[$accountId] GetChatHistory round=$round chat=$chatId cursor=$cursorId failed: ${e.message}")
+                break
+            }
 
             val batch = response.messages?.filterNotNull().orEmpty()
             if (batch.isEmpty()) break
@@ -1291,17 +1300,21 @@ class TdSession(
     }
 
     override suspend fun onQueryMessageHistory(uuid: String): List<ReceiveMessage> {
-        val tdClient = client ?: return emptyList()
+        val tdClient = client
+            ?: throw IllegalStateException("TDLib session not initialized")
         val (chatId, fromMsgId) = TdMessageMapper.parseMessageUuid(uuid) ?: return emptyList()
         val history = fetchChatHistoryLoop(
             tdClient = tdClient,
             chatId = chatId,
             fromMessageId = fromMsgId,
-            limit = 20,
+            limit = HISTORY_QUERY_LIMIT,
+            throwOnFirstError = true,
         )
-        return history
+        val mapped = history
             .filter { it.sendingState == null }
             .mapNotNull { msg -> buildReceiveMessage(tdClient, msg) }
+        Log.i(TAG, "[$accountId] onQueryMessageHistory uuid=$uuid -> returned=${mapped.size}")
+        return mapped
     }
 
     override suspend fun onSyncChatLatestMessages(chatUid: String, limit: Int): List<ReceiveMessage> {
@@ -1907,6 +1920,7 @@ class TdSession(
         private const val FALLBACK_GAP_LIMIT = 20
         private const val LOAD_CHATS_MAX_ROUNDS = 3
         private const val HISTORY_LOOP_MAX_ROUNDS = 6
+        private const val HISTORY_QUERY_LIMIT = 30
         private const val MAX_SYNC_LATEST_LIMIT = 100
         private const val DEFAULT_PERIODIC_SYNC_FOREGROUND_MS = 45_000L
         private const val DEFAULT_PERIODIC_SYNC_BACKGROUND_MS = 0L

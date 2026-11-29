@@ -366,7 +366,7 @@ fun NormalChatPage(
         }
     }
 
-    // Trigger B: optional sliding-window gap healing while scrolling up through history
+    // Trigger B: optional sliding-window gap healing while scrolling through history
     val enableHistoryGapHeal = mainSharedState.datastore.enableHistoryGapHeal
     LaunchedEffect(chatId, lazyListState, enableHistoryGapHeal) {
         val chat = currentChat ?: return@LaunchedEffect
@@ -374,34 +374,79 @@ fun NormalChatPage(
         var lastHealedIndex = 0
         var settleJob: kotlinx.coroutines.Job? = null
 
-        fun triggerGapHealAt(visibleTailIndex: Int) {
+        fun resolveViewportTarget(firstVisible: Int, lastVisible: Int): PendingGapHealRequest? {
             val snapshot = messageLazyPagingItems.itemSnapshotList
-            var idx = visibleTailIndex.coerceAtMost(snapshot.lastIndex)
-            while (idx >= 0) {
-                val entry = snapshot[idx]
-                if (entry is ChatPageUiModel.MessageWithSender && entry.message.uid.isNotBlank()) {
-                    viewModel.healHistoryGapAt(chat, entry.message.uid, entry.message.timestamp)
-                    return
-                }
-                idx -= 1
+            if (snapshot.isEmpty()) return null
+            val start = firstVisible.coerceIn(0, snapshot.lastIndex)
+            val end = lastVisible.coerceIn(start, snapshot.lastIndex)
+            val visibleAnchors = ArrayList<VisibleMessageAnchor>(end - start + 1)
+            for (i in start..end) {
+                val entry = snapshot[i] as? ChatPageUiModel.MessageWithSender ?: continue
+                visibleAnchors.add(
+                    VisibleMessageAnchor(
+                        uid = entry.message.uid,
+                        timestamp = entry.message.timestamp,
+                        verified = entry.message.verified,
+                    )
+                )
             }
+            return HistoryGapAnchorSelector.select(visibleAnchors)
         }
 
+        fun dispatchGapHeal(target: PendingGapHealRequest) {
+            viewModel.healHistoryGapAt(
+                chat = chat,
+                anchorUid = target.anchorUid,
+                anchorTimestamp = target.anchorTimestamp,
+                targetOlderUid = target.targetOlderUid,
+                targetOlderTimestamp = target.targetOlderTimestamp,
+            )
+        }
+
+        data class GapHealViewportState(
+            val firstVisible: Int,
+            val lastVisible: Int,
+            val isScrolling: Boolean,
+            val target: PendingGapHealRequest?,
+        )
+
         snapshotFlow {
-            val lastVisibleIndex = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            Triple(lastVisibleIndex, lazyListState.isScrollInProgress, messageLazyPagingItems.itemCount)
-        }.collect { (lastVisibleIndex, isScrolling, totalItems) ->
-            if (totalItems <= 0 || lastVisibleIndex <= 0) return@collect
-            if (lastVisibleIndex - lastHealedIndex >= 15) {
+            val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
+            val firstVisible = visibleItems.firstOrNull()?.index ?: -1
+            val lastVisible = visibleItems.lastOrNull()?.index ?: -1
+            // Read itemSnapshotList inside snapshotFlow so replacing Paging placeholders
+            // at the stopped viewport automatically re-triggers gap heal with real items.
+            val target = if (firstVisible >= 0 && lastVisible >= firstVisible) {
+                resolveViewportTarget(firstVisible, lastVisible)
+            } else {
+                null
+            }
+            GapHealViewportState(
+                firstVisible = firstVisible,
+                lastVisible = lastVisible,
+                isScrolling = lazyListState.isScrollInProgress,
+                target = target,
+            )
+        }.collect { vp ->
+            // Skip at the very bottom (index 0) where onChatFocusEnter already syncs the latest 30 messages
+            if (vp.firstVisible <= 0 && vp.lastVisible <= 12) {
                 settleJob?.cancel()
-                lastHealedIndex = lastVisibleIndex
-                triggerGapHealAt(lastVisibleIndex)
-            } else if (!isScrolling) {
+                return@collect
+            }
+            val target = vp.target ?: run {
+                settleJob?.cancel()
+                return@collect
+            }
+            if (kotlin.math.abs(vp.lastVisible - lastHealedIndex) >= 15) {
+                settleJob?.cancel()
+                lastHealedIndex = vp.lastVisible
+                dispatchGapHeal(target)
+            } else if (!vp.isScrolling) {
                 settleJob?.cancel()
                 settleJob = launch {
                     delay(300L)
-                    lastHealedIndex = lastVisibleIndex
-                    triggerGapHealAt(lastVisibleIndex)
+                    lastHealedIndex = vp.lastVisible
+                    dispatchGapHeal(target)
                 }
             } else {
                 settleJob?.cancel()

@@ -449,7 +449,7 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "详情页")
+            SettingHeader(text = "对话窗口")
         }
         item {
             SettingItem(

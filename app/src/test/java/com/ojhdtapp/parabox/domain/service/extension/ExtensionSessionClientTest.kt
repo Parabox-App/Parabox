@@ -388,4 +388,85 @@ class ExtensionSessionClientTest {
             server.shutdownNow()
         }
     }
+
+    @Test
+    fun queryMessageHistoryOrThrowPropagatesRemoteErrors() = runBlocking {
+        val serverName = InProcessServerBuilder.generateName()
+        val provider = object : ParaboxExtensionProvider {
+            override val descriptor = ParaboxExtensionDescriptor(
+                key = "history_error_test",
+                name = "History Error Test",
+            )
+
+            override suspend fun onInitStep(
+                wizardSessionId: String,
+                currentStepIndex: Int,
+                submittedKey: String?,
+                submittedValue: Any?,
+                accumulatedExtra: JSONObject,
+            ): ParaboxInitStepResult = ParaboxInitStepResult(emptyList(), 0, completed = true, updatedExtra = accumulatedExtra)
+
+            override fun createSession(
+                sessionId: String,
+                extra: JSONObject,
+                hostPackageName: String,
+            ): ParaboxSession = object : ParaboxSession(sessionId, extra, hostPackageName) {
+                override suspend fun onInitialize(): Boolean {
+                    updateStatus(ParaboxConnectionStatus.Active)
+                    return true
+                }
+
+                override suspend fun onSendMessage(message: SendMessage): ParaboxResult =
+                    ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+
+                override suspend fun onQueryMessageHistory(uuid: String): List<ReceiveMessage> {
+                    throw IllegalStateException("TDLib network error")
+                }
+            }
+        }
+
+        val server = startServer(serverName, provider)
+        val inProcTransport = InProcessExtensionTransport()
+        val transport = object : ExtensionTransport {
+            override fun acquireChannel(endpoint: ExtensionEndpoint): ManagedChannel =
+                inProcTransport.acquireChannel(endpoint as ExtensionEndpoint.InProcess)
+            override fun invalidateChannel(endpoint: ExtensionEndpoint) =
+                inProcTransport.invalidateChannel(endpoint as ExtensionEndpoint.InProcess)
+            override fun invalidatePackage(packageName: String) = Unit
+            override fun shutdownAll() = inProcTransport.shutdownAll()
+        }
+
+        val client = ExtensionSessionClient(
+            sessionId = "conn-history-err",
+            endpoint = ExtensionEndpoint.InProcess(serverName, "history_error_test"),
+            extra = JSONObject(),
+            hostPackageName = "com.ojhdtapp.parabox",
+            transport = transport,
+            inboundHandler = object : SessionInboundHandler {
+                override suspend fun onReceiveMessage(message: ReceiveMessage, isBackfill: Boolean) =
+                    ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+                override suspend fun onRecallMessage(messageUuid: String) =
+                    ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+            },
+            ioDispatcher = Dispatchers.IO,
+        )
+
+        try {
+            client.start()
+            withTimeout(5_000) {
+                client.status.first { it is ParaboxConnectionStatus.Active }
+            }
+            var threw = false
+            try {
+                client.queryMessageHistoryOrThrow("200:100")
+            } catch (e: io.grpc.StatusException) {
+                threw = true
+            }
+            assertTrue("Expected queryMessageHistoryOrThrow to propagate gRPC StatusException", threw)
+        } finally {
+            client.close()
+            transport.shutdownAll()
+            server.shutdownNow()
+        }
+    }
 }
