@@ -1781,6 +1781,46 @@ class TdSession(
         )
     }
 
+    override suspend fun onCreateChat(
+        memberUids: List<String>,
+        groupName: String?,
+    ): Pair<ParaboxResult, ParaboxChat?> {
+        val tdClient = client
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG) to null
+        val userIds = memberUids.mapNotNull { it.trim().toLongOrNull() }.distinct()
+        if (userIds.isEmpty()) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "请选择有效的联系人") to null
+        }
+        return try {
+            val createdChat: TdApi.Chat = if (userIds.size == 1) {
+                tdClient.send(TdApi.CreatePrivateChat(userIds.first(), false))
+            } else {
+                val title = groupName?.trim().takeIf { !it.isNullOrBlank() } ?: "新建群组"
+                val created = tdClient.send<TdApi.CreatedBasicGroupChat>(
+                    TdApi.CreateNewBasicGroupChat(userIds.toLongArray(), title, 0)
+                )
+                tdClient.send(TdApi.GetChat(created.chatId))
+            }
+            chatCache[createdChat.id] = createdChat
+            val avatar = if (createdChat.photo?.small != null) {
+                TdResourceUri.chatAvatar(sessionId, createdChat.id)
+            } else {
+                ParaboxResourceInfo.ParaboxEmptyInfo
+            }
+            val paraboxChat = ParaboxChat(
+                basicInfo = ParaboxBasicInfo(
+                    name = createdChat.title.ifBlank { null },
+                    avatar = avatar,
+                ),
+                type = TdMessageMapper.mapChatType(createdChat.type),
+                uid = createdChat.id.toString(),
+            )
+            ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG) to paraboxChat
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "新建会话失败") to null
+        }
+    }
+
     override fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = flow {
         val tdClient = client ?: return@flow
         val isAvatar = resourceId.startsWith(TdResourceUri.PREFIX_AVATAR_USER) ||

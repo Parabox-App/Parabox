@@ -23,6 +23,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
@@ -45,7 +47,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +68,9 @@ import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.SwitchAccount
+import com.ojhdtapp.parabox.ui.common.CommonAvatar
+import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +79,7 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,6 +94,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -163,6 +172,92 @@ fun EditArea(
     val controlPadding = if (compact) 0.dp else 8.dp
     val audioPermissionState =
         rememberPermissionState(permission = Manifest.permission.RECORD_AUDIO)
+    if (state.showSubChatRoleDialog && state.availableSubChats.isNotEmpty()) {
+        ParaboxAlertDialog(
+            onDismissRequest = {
+                onEvent(MessagePageEvent.ShowSubChatRoleDialog(false))
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.SwitchAccount,
+                    contentDescription = null,
+                )
+            },
+            title = {
+                Text(text = "选择发送角色")
+            },
+            text = {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(
+                        items = state.availableSubChats,
+                        key = { it.chatId },
+                    ) { subChat ->
+                        val isSelected = state.selectedSubChat?.chatId == subChat.chatId
+                        val extName = state.subChatExtensionNames[subChat.chatId].orEmpty()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onEvent(MessagePageEvent.SelectSubChatRole(subChat))
+                                }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CommonAvatar(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape),
+                                model = CommonAvatarModel(
+                                    model = subChat.avatar.getModel(),
+                                    name = subChat.name,
+                                ),
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = subChat.name.ifBlank { subChat.uid },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (extName.isNotBlank()) {
+                                    Text(
+                                        text = extName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    onEvent(MessagePageEvent.SelectSubChatRole(subChat))
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onEvent(MessagePageEvent.ShowSubChatRoleDialog(false))
+                    }
+                ) {
+                    Text(text = stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
     if (state.showVoicePermissionDeniedDialog) {
         ParaboxAlertDialog(
             onDismissRequest = {
@@ -569,6 +664,7 @@ fun EditArea(
                                                     minWidth = TextFieldDefaults.MinWidth,
                                                     minHeight = if (compact) 48.dp else TextFieldDefaults.MinHeight
                                                 )
+                                                .padding(end = if (state.availableSubChats.isNotEmpty()) 48.dp else 0.dp)
                                                 .focusRequester(editorRequester)
                                                 .onFocusChanged { focus ->
                                                     onEditorFocusChanged(focus.isFocused)
@@ -642,30 +738,63 @@ fun EditArea(
                         }
                     }
                 }
-                Crossfade(targetState = state, label = "audio/text switch btn") {
-                    if (it.mode == EditAreaMode.NORMAL && it.input.text.isEmpty() && it.chosenImageList.isEmpty() && it.chosenQuoteReply == null) {
-                        IconButton(onClick = {
-                            if (audioPermissionState.status.isGranted) {
-                                onEvent(MessagePageEvent.UpdateEditAreaMode(EditAreaMode.AUDIO_RECORDER))
-                                onEvent(MessagePageEvent.OpenEditArea(false))
-                            } else {
-                                onEvent(MessagePageEvent.ShowVoicePermissionDeniedDialog(true))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.availableSubChats.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                onEvent(MessagePageEvent.ShowSubChatRoleDialog(true))
                             }
-                        }) {
-                            Icon(
-                                imageVector = Icons.Outlined.KeyboardVoice,
-                                contentDescription = "voice"
-                            )
+                        ) {
+                            val selected = state.selectedSubChat
+                            if (selected != null) {
+                                CommonAvatar(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = 1.5.dp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            shape = CircleShape,
+                                        ),
+                                    model = CommonAvatarModel(
+                                        model = selected.avatar.getModel(),
+                                        name = selected.name,
+                                    ),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.SwitchAccount,
+                                    contentDescription = "选择发送角色",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
-                    } else if (it.mode == EditAreaMode.AUDIO_RECORDER && state.audioRecorderState is AudioRecorderState.Ready) {
-                        IconButton(onClick = {
-                            onEvent(MessagePageEvent.UpdateEditAreaMode(EditAreaMode.NORMAL))
-                        }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Keyboard,
-                                contentDescription = "keyboard",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                    }
+                    Crossfade(targetState = state, label = "audio/text switch btn") {
+                        if (it.mode == EditAreaMode.NORMAL && it.input.text.isEmpty() && it.chosenImageList.isEmpty() && it.chosenQuoteReply == null) {
+                            IconButton(onClick = {
+                                if (audioPermissionState.status.isGranted) {
+                                    onEvent(MessagePageEvent.UpdateEditAreaMode(EditAreaMode.AUDIO_RECORDER))
+                                    onEvent(MessagePageEvent.OpenEditArea(false))
+                                } else {
+                                    onEvent(MessagePageEvent.ShowVoicePermissionDeniedDialog(true))
+                                }
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardVoice,
+                                    contentDescription = "voice"
+                                )
+                            }
+                        } else if (it.mode == EditAreaMode.AUDIO_RECORDER && state.audioRecorderState is AudioRecorderState.Ready) {
+                            IconButton(onClick = {
+                                onEvent(MessagePageEvent.UpdateEditAreaMode(EditAreaMode.NORMAL))
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Keyboard,
+                                    contentDescription = "keyboard",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }

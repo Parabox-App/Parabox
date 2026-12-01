@@ -364,6 +364,32 @@ class OneBot11Connection(
         }.getOrNull()
     }
 
+    override suspend fun onCreateChat(
+        memberUids: List<String>,
+        groupName: String?,
+    ): Pair<ParaboxResult, ParaboxChat?> {
+        if (appWebSocketConnection?.isConnected != true) {
+            return ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "OneBot11 未连接") to null
+        }
+        val uids = memberUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (uids.isEmpty()) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "请选择有效的联系人") to null
+        }
+        if (uids.size > 1) {
+            return ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "OneBot11 扩展不支持新建群组") to null
+        }
+        val uid = uids.first()
+        val basicInfo = onGetUserBasicInfo(uid) ?: ParaboxBasicInfo(
+            name = uid,
+            avatar = ParaboxResourceInfo.ParaboxEmptyInfo,
+        )
+        return ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG) to ParaboxChat(
+            basicInfo = basicInfo,
+            type = ParaboxChat.TYPE_PRIVATE,
+            uid = uid,
+        )
+    }
+
     override suspend fun onQueryForwardNode(id: String): ParaboxForward.ForwardNode? {
         val msg = id.toIntOrNull()?.let { appWebSocketConnection?.getMessage(it) }
         val content = appWebSocketConnection?.getForwardMessage(id)

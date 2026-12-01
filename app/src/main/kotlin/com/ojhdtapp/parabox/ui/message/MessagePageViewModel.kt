@@ -328,6 +328,7 @@ class MessagePageViewModel @Inject constructor(
         activeFocusedChat = null
         chatSyncJob?.cancel()
         chatSearchJob?.cancel()
+        subChatsLoadJob?.cancel()
         historySyncJobs.values.forEach { it.cancel() }
         historySyncJobs.clear()
         super.onCleared()
@@ -538,6 +539,7 @@ class MessagePageViewModel @Inject constructor(
                 }
                 chatSearchJob?.cancel()
                 chatSearchJob = null
+                loadSubChatsForCompiledChat(event.chat)
                 event.scrollToMessageId?.let { targetMsgId ->
                     viewModelScope.launch(Dispatchers.IO) {
                         val msgRes = getMessage.byId(targetMsgId)
@@ -614,8 +616,14 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.UpdateInfoAreaRealTimeChat -> {
+                val currentChat = state.chatDetail.chat
+                val shouldUpdateDetailChat = event.chat != null && currentChat != null && event.chat.chatId == currentChat.chatId
+                if (shouldUpdateDetailChat && event.chat!!.subChatIds != currentChat!!.subChatIds) {
+                    loadSubChatsForCompiledChat(event.chat)
+                }
                 state.copy(
                     chatDetail = state.chatDetail.copy(
+                        chat = if (shouldUpdateDetailChat) event.chat else currentChat,
                         infoAreaState = state.chatDetail.infoAreaState.copy(
                             realTimeChat = event.chat,
                             loadState = event.loadState
@@ -851,6 +859,42 @@ class MessagePageViewModel @Inject constructor(
                 )
             }
 
+            is MessagePageEvent.UpdateAvailableSubChats -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            availableSubChats = event.subChats,
+                            subChatExtensionNames = event.extensionNames,
+                            selectedSubChat = event.defaultSelected,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.SelectSubChatRole -> {
+                state.chatDetail.chat?.chatId?.let { compiledChatId ->
+                    selectedSubChatByCompiledChat[compiledChatId] = event.subChat.chatId
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            selectedSubChat = event.subChat,
+                            showSubChatRoleDialog = false,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.ShowSubChatRoleDialog -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            showSubChatRoleDialog = event.show,
+                        )
+                    )
+                )
+            }
+
             is MessagePageEvent.UpdateIconShrink -> {
                 state.copy(
                     chatDetail = state.chatDetail.copy(
@@ -862,8 +906,20 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.SendMessage -> {
-                val sendMessage = buildParaboxSendMessage()
-                if (sendMessage == null) {
+                val currentChat = state.chatDetail.chat
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
+                val targetChat = resolveSendTargetChat(state)
+                val sendMessage = if (targetChat != null) buildParaboxSendMessage(targetChat) else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("消息内容为空或不可用"))
                     return state
                 }
@@ -871,7 +927,7 @@ class MessagePageViewModel @Inject constructor(
                 state.chatDetail.editAreaState.input.edit {
                     delete(0, length)
                 }
-                dispatchSendMessage(sendMessage = sendMessage, existingMessageId = null)
+                dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state.copy(
                     chatDetail = state.chatDetail.copy(
                         editAreaState = state.chatDetail.editAreaState.copy(
@@ -891,6 +947,17 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.SendAudioMessage -> {
+                val currentChat = state.chatDetail.chat
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
                 val uri = fileUtil.getUriForFile(event.audioFile)
                 if (uri == null || !event.audioFile.exists() || event.audioFile.length() <= 0L) {
                     sendEffect(MessagePageEffect.ShowSnackBar("发送失败：录音文件不可读"))
@@ -903,12 +970,13 @@ class MessagePageViewModel @Inject constructor(
                     fileSize = event.audioFile.length(),
                     resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(uri),
                 )
-                val sendMessage = buildSendMessageWithElements(listOf(audioElement))
-                if (sendMessage == null) {
+                val targetChat = resolveSendTargetChat(state)
+                val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(audioElement), targetChat) else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
                     return state
                 }
-                dispatchSendMessage(sendMessage = sendMessage, existingMessageId = null)
+                dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state.copy(
                     chatDetail = state.chatDetail.copy(
                         editAreaState = state.chatDetail.editAreaState.copy(
@@ -921,6 +989,17 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.SendMemeMessage -> {
+                val currentChat = state.chatDetail.chat
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
                 val shareableUri = if (event.imageUri.scheme == "file") {
                     event.imageUri.path?.let { path -> fileUtil.getUriForFile(java.io.File(path)) } ?: event.imageUri
                 } else {
@@ -930,16 +1009,28 @@ class MessagePageViewModel @Inject constructor(
                     fileName = fileUtil.getFileName(event.imageUri),
                     resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(shareableUri),
                 )
-                val sendMessage = buildSendMessageWithElements(listOf(imageElement))
-                if (sendMessage == null) {
+                val targetChat = resolveSendTargetChat(state)
+                val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(imageElement), targetChat) else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
                     return state
                 }
-                dispatchSendMessage(sendMessage = sendMessage, existingMessageId = null)
+                dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state
             }
 
             is MessagePageEvent.SendFileMessage -> {
+                val currentChat = state.chatDetail.chat
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
                 val ext = event.name.substringAfterLast('.', "")
                 val mimeType = runCatching { context.contentResolver.getType(event.fileUri) }.getOrNull().orEmpty()
                 val element: ParaboxMessageElement = when {
@@ -961,26 +1052,49 @@ class MessagePageViewModel @Inject constructor(
                         resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(event.fileUri),
                     )
                 }
-                val sendMessage = buildSendMessageWithElements(listOf(element))
-                if (sendMessage == null) {
+                val targetChat = resolveSendTargetChat(state)
+                val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(element), targetChat) else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
                     return state
                 }
-                dispatchSendMessage(sendMessage = sendMessage, existingMessageId = null)
+                dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state
             }
 
             is MessagePageEvent.RetrySendMessage -> {
-                val sendMessage = buildSendMessageWithElements(
-                    contents = event.message.contents,
-                    uuid = event.message.uid.ifBlank { UUID.randomUUID().toString() },
-                )
-                if (sendMessage == null) {
+                val currentChat = state.chatDetail.chat
+                val targetChat = when {
+                    currentChat == null -> null
+                    currentChat.subChatIds.isEmpty() -> currentChat
+                    else -> state.chatDetail.editAreaState.availableSubChats.firstOrNull {
+                        it.chatId == event.message.chatId
+                    } ?: state.chatDetail.editAreaState.selectedSubChat
+                }
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && targetChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
+                val sendMessage = if (targetChat != null) {
+                    buildSendMessageWithElements(
+                        contents = event.message.contents,
+                        targetChat = targetChat,
+                        uuid = event.message.uid.ifBlank { UUID.randomUUID().toString() },
+                    )
+                } else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("重发失败：当前会话无效"))
                     return state
                 }
                 dispatchSendMessage(
                     sendMessage = sendMessage,
+                    targetChat = targetChat,
                     existingMessageId = event.message.messageId,
                 )
                 state
@@ -1470,6 +1584,45 @@ class MessagePageViewModel @Inject constructor(
         }
     }
 
+    private val selectedSubChatByCompiledChat = mutableMapOf<Long, Long>()
+    private var subChatsLoadJob: Job? = null
+
+    private fun loadSubChatsForCompiledChat(chat: Chat) {
+        subChatsLoadJob?.cancel()
+        if (chat.subChatIds.isEmpty()) {
+            sendEvent(MessagePageEvent.UpdateAvailableSubChats(emptyList(), emptyMap(), null))
+            return
+        }
+        subChatsLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            val loaded = runCatching { getChat.byIds(chat.subChatIds) }.getOrDefault(emptyList())
+            val byId = loaded.associateBy { it.chatId }
+            val ordered = chat.subChatIds.mapNotNull { byId[it] }
+            val connById = extensionManager.connectionFlow.value.associateBy { it.connectionId }
+            val extensionNames = ordered.associate { sub ->
+                val extId = sub.extensionId
+                val label = extId?.let { id ->
+                    connById[id]?.let { conn -> conn.alias.ifBlank { conn.name } } ?: "扩展 #$id"
+                } ?: ""
+                sub.chatId to label
+            }
+            val savedId = selectedSubChatByCompiledChat[chat.chatId]
+            val defaultSelected = savedId?.let { id -> ordered.firstOrNull { it.chatId == id } }
+            sendEvent(
+                MessagePageEvent.UpdateAvailableSubChats(
+                    subChats = ordered,
+                    extensionNames = extensionNames,
+                    defaultSelected = defaultSelected,
+                )
+            )
+        }
+    }
+
+    private fun resolveSendTargetChat(state: MessagePageState): Chat? {
+        val currentChat = state.chatDetail.chat ?: return null
+        if (currentChat.subChatIds.isEmpty()) return currentChat
+        return state.chatDetail.editAreaState.selectedSubChat
+    }
+
     private var realTimeChatCollectionJob: Job? = null
     private fun beginRealTimeChatCollection(chatId: Long) {
         realTimeChatCollectionJob?.cancel()
@@ -1493,7 +1646,7 @@ class MessagePageViewModel @Inject constructor(
         realTimeChatCollectionJob?.cancel()
     }
 
-    fun buildParaboxSendMessage(): SendMessage? {
+    fun buildParaboxSendMessage(targetChat: Chat): SendMessage? {
         val editState = uiState.value.chatDetail.editAreaState
         val contents = when (editState.mode) {
             EditAreaMode.LOCATION_PICKER -> {
@@ -1565,41 +1718,37 @@ class MessagePageViewModel @Inject constructor(
                 }
             }
         }
-        return buildSendMessageWithElements(contents)
+        return buildSendMessageWithElements(contents, targetChat)
     }
 
     private fun buildSendMessageWithElements(
         contents: List<ParaboxMessageElement>,
+        targetChat: Chat,
         uuid: String = UUID.randomUUID().toString(),
     ): SendMessage? {
         if (contents.isEmpty()) return null
-        return uiState.value.chatDetail.chat?.let { currentChat ->
-            SendMessage(
-                contents = contents,
-                chat = ParaboxChat(
-                    basicInfo = ParaboxBasicInfo(
-                        name = currentChat.name,
-                        avatar = currentChat.avatar
-                    ),
-                    type = currentChat.type,
-                    uid = currentChat.uid
+        return SendMessage(
+            contents = contents,
+            chat = ParaboxChat(
+                basicInfo = ParaboxBasicInfo(
+                    name = targetChat.name,
+                    avatar = targetChat.avatar
                 ),
-                timestamp = System.currentTimeMillis(),
-                uuid = uuid,
-            )
-        }
+                type = targetChat.type,
+                uid = targetChat.uid
+            ),
+            timestamp = System.currentTimeMillis(),
+            uuid = uuid,
+        )
     }
 
     private fun dispatchSendMessage(
         sendMessage: SendMessage,
+        targetChat: Chat,
         existingMessageId: Long?,
     ) {
-        val currentChat = uiState.value.chatDetail.chat ?: run {
-            sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
-            return
-        }
-        val extensionId = currentChat.extensionId ?: run {
-            sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话未关联扩展"))
+        val extensionId = targetChat.extensionId ?: run {
+            sendEffect(MessagePageEffect.ShowSnackBar("发送失败：目标会话未关联扩展"))
             return
         }
         viewModelScope.launch {
@@ -1609,9 +1758,9 @@ class MessagePageViewModel @Inject constructor(
             } else {
                 mainRepository.insertOutgoingMessage(
                     msg = sendMessage,
-                    pkg = currentChat.pkg,
+                    pkg = targetChat.pkg,
                     extensionId = extensionId,
-                    chatId = currentChat.chatId,
+                    chatId = targetChat.chatId,
                 )
             }
 
@@ -1628,7 +1777,7 @@ class MessagePageViewModel @Inject constructor(
             )
 
             val connection = extensionManager.connectionFlow.value
-                .firstOrNull { it.connectionId == currentChat.extensionId }
+                .firstOrNull { it.connectionId == targetChat.extensionId }
 
             val result: ParaboxResult = when (connection) {
                 is Connection.ConnectionSuccess -> {
@@ -1672,11 +1821,11 @@ class MessagePageViewModel @Inject constructor(
                     contentTypes = 0,
                     contentString = sendMessage.contents.joinToString(" ") { it.contentToString() },
                     senderId = 0L,
-                    chatId = currentChat.chatId,
+                    chatId = targetChat.chatId,
                     timestamp = sendMessage.timestamp,
                     sentByMe = true,
                     verified = false,
-                    pkg = currentChat.pkg,
+                    pkg = targetChat.pkg,
                     uid = sendMessage.uuid,
                     extensionId = extensionId,
                     messageId = localMessageId,

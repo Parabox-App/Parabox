@@ -6,6 +6,8 @@ import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatWithLatestMessageEntity
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
+import com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import kotlinx.coroutines.flow.Flow
 
 interface ChatRepository {
@@ -24,4 +26,16 @@ interface ChatRepository {
     fun containsContact(contactId: Long) : Flow<Resource<List<Chat>>>
     fun withCustomTag(customTagChatFilter: ChatFilter.Tag) : Flow<Resource<List<Chat>>>
     suspend fun getChatsByIds(ids: List<Long>): List<Chat>
+    suspend fun getAllChatsSnapshot(): List<Chat>
+    suspend fun createOrGetChatFromExtension(
+        paraboxChat: ParaboxChat,
+        pkg: String,
+        extensionId: Long,
+    ): Chat?
+    suspend fun saveCompiledChat(
+        name: String,
+        avatar: ParaboxResourceInfo,
+        subChatIds: List<Long>,
+        editingChatId: Long? = null,
+    ): Chat?
 }

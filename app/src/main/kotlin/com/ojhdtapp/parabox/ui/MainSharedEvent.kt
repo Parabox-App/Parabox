@@ -35,6 +35,34 @@ sealed interface MainSharedEvent : UiEvent {
     data class ApplyConnectionProfile(val name: String?, val avatarUri: String?) : MainSharedEvent
     data class PickCustomAvatar(val sourceUri: Uri) : MainSharedEvent
     data class UpdateLocalName(val name: String) : MainSharedEvent
+    data class OpenNewChatSheet(
+        val initialTab: MainSharedState.NewChatSheetTab = MainSharedState.NewChatSheetTab.START_CHAT,
+        val editingChat: Chat? = null,
+    ) : MainSharedEvent
+    data object DismissNewChatSheet : MainSharedEvent
+    data class UpdateNewChatSheetData(
+        val contacts: List<Contact>,
+        val chats: List<Chat>,
+        val extensionNameMap: Map<Long, String>,
+    ) : MainSharedEvent
+    data class SubmitStartChat(
+        val contacts: List<Contact>,
+        val groupName: String?,
+        val onSuccess: (Chat) -> Unit,
+    ) : MainSharedEvent
+    data class SubmitCompiledChat(
+        val name: String,
+        val customAvatarSourceUri: Uri?,
+        val existingAvatar: com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo?,
+        val subChatIds: List<Long>,
+        val editingChatId: Long?,
+        val onSuccess: (Chat) -> Unit,
+    ) : MainSharedEvent
+    data class UpdateNewChatSheetSubmission(
+        val isSubmitting: Boolean,
+        val errorMessage: String? = null,
+        val dismiss: Boolean = false,
+    ) : MainSharedEvent
     data class UpdateSearchDoneChatFilter(val filter: ChatFilter) : MainSharedEvent
     data class UpdateSearchDoneMessageFilter(val filter: MessageFilter) : MainSharedEvent
     data class PickChat(val onDone: (Chat?) -> Unit) : MainSharedEvent

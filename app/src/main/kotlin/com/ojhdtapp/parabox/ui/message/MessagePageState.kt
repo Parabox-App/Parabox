@@ -65,7 +65,11 @@ data class MessagePageState(
         val locationPickerState: LocationPickerState = LocationPickerState(),
         val toolbarState: ToolbarState = ToolbarState.Tools,
         val iconShrink: Boolean = false,
-        val mode: EditAreaMode = EditAreaMode.NORMAL
+        val mode: EditAreaMode = EditAreaMode.NORMAL,
+        val availableSubChats: List<Chat> = emptyList(),
+        val selectedSubChat: Chat? = null,
+        val showSubChatRoleDialog: Boolean = false,
+        val subChatExtensionNames: Map<Long, String> = emptyMap(),
     )
 
     data class InfoAreaState(

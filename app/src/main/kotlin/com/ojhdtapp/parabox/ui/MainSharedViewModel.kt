@@ -46,7 +46,9 @@ class MainSharedViewModel @Inject constructor(
     val extensionManager: ExtensionManager,
     val gson: Gson,
     val getChat: GetChat,
-    val getContact: GetContact
+    val getContact: GetContact,
+    val chatRepository: com.ojhdtapp.parabox.domain.repository.ChatRepository,
+    val appDatabase: com.ojhdtapp.parabox.data.local.AppDatabase,
 ) : BaseViewModel<MainSharedState, MainSharedEvent, UiEffect>() {
 
     override fun initialState(): MainSharedState {
@@ -293,6 +295,189 @@ class MainSharedViewModel @Inject constructor(
                     editDataStore(DataStoreKeys.USER_NAME, trimmed)
                 }
                 return state
+            }
+
+            is MainSharedEvent.OpenNewChatSheet -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val contacts = appDatabase.contactDao.getContactWithLimit(500)
+                        .map { it.toContact() }
+                        .filter { it.uid != "__parabox_self__" }
+                        .sortedBy { it.name.lowercase() }
+                    val chats = chatRepository.getAllChatsSnapshot()
+                    val extMap = extensionManager.connectionFlow.value.associate { conn ->
+                        conn.connectionId to conn.alias.ifBlank { conn.name }
+                    }
+                    sendEvent(MainSharedEvent.UpdateNewChatSheetData(contacts, chats, extMap))
+                }
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        visible = true,
+                        initialTab = if (event.editingChat != null) {
+                            MainSharedState.NewChatSheetTab.COMPILE_CHAT
+                        } else {
+                            event.initialTab
+                        },
+                        editingChat = event.editingChat,
+                        isSubmitting = false,
+                        errorMessage = null,
+                    )
+                )
+            }
+
+            is MainSharedEvent.DismissNewChatSheet -> {
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        visible = false,
+                        editingChat = null,
+                        isSubmitting = false,
+                        errorMessage = null,
+                    )
+                )
+            }
+
+            is MainSharedEvent.UpdateNewChatSheetData -> {
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        contacts = event.contacts,
+                        chats = event.chats,
+                        extensionNameMap = event.extensionNameMap,
+                    )
+                )
+            }
+
+            is MainSharedEvent.UpdateNewChatSheetSubmission -> {
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        visible = if (event.dismiss) false else state.newChatSheet.visible,
+                        editingChat = if (event.dismiss) null else state.newChatSheet.editingChat,
+                        isSubmitting = event.isSubmitting,
+                        errorMessage = event.errorMessage,
+                    )
+                )
+            }
+
+            is MainSharedEvent.SubmitStartChat -> {
+                val distinctExts = event.contacts.map { it.pkg to it.connectionId }.distinct()
+                if (event.contacts.isEmpty()) {
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "请至少选择一个联系人"))
+                }
+                if (distinctExts.size > 1) {
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "所选联系人必须来自同一个扩展连接"))
+                }
+                val (pkg, connectionId) = distinctExts.first()
+                viewModelScope.launch(Dispatchers.IO) {
+                    val conn = extensionManager.connectionFlow.value
+                        .filterIsInstance<Connection.ConnectionSuccess>()
+                        .firstOrNull { it.connectionId == connectionId }
+                    if (conn == null) {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = "对应扩展连接未运行或已断开",
+                            )
+                        )
+                        return@launch
+                    }
+                    val (result, createdParaboxChat) = conn.createChat(
+                        memberUids = event.contacts.map { it.uid },
+                        groupName = event.groupName,
+                    )
+                    if (result.code != com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.SUCCESS || createdParaboxChat == null) {
+                        val errMsg = when (result.code) {
+                            com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.ERROR_UNSUPPORTED ->
+                                result.message.ifBlank { "当前扩展不支持新建私聊或群组" }
+                            else -> result.message.ifBlank { "创建会话失败 (${result.code})" }
+                        }
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = errMsg,
+                            )
+                        )
+                        return@launch
+                    }
+                    val localChat = chatRepository.createOrGetChatFromExtension(
+                        paraboxChat = createdParaboxChat,
+                        pkg = pkg,
+                        extensionId = connectionId,
+                    )
+                    if (localChat != null) {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = null,
+                                dismiss = true,
+                            )
+                        )
+                        withContext(Dispatchers.Main) {
+                            event.onSuccess(localChat)
+                        }
+                    } else {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = "本地写入会话失败",
+                            )
+                        )
+                    }
+                }
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        isSubmitting = true,
+                        errorMessage = null,
+                    )
+                )
+            }
+
+            is MainSharedEvent.SubmitCompiledChat -> {
+                if (event.subChatIds.isEmpty()) {
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "请至少选择一个子会话"))
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val avatarInfo = when {
+                        event.customAvatarSourceUri != null -> {
+                            val persisted = persistCompiledChatAvatar(event.customAvatarSourceUri)
+                            if (persisted != null) {
+                                com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(persisted)
+                            } else {
+                                event.existingAvatar ?: com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxEmptyInfo
+                            }
+                        }
+                        event.existingAvatar != null -> event.existingAvatar
+                        else -> com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxEmptyInfo
+                    }
+                    val savedChat = chatRepository.saveCompiledChat(
+                        name = event.name,
+                        avatar = avatarInfo,
+                        subChatIds = event.subChatIds,
+                        editingChatId = event.editingChatId,
+                    )
+                    if (savedChat != null) {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = null,
+                                dismiss = true,
+                            )
+                        )
+                        withContext(Dispatchers.Main) {
+                            event.onSuccess(savedChat)
+                        }
+                    } else {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = "保存编集会话失败",
+                            )
+                        )
+                    }
+                }
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        isSubmitting = true,
+                        errorMessage = null,
+                    )
+                )
             }
 
             is MainSharedEvent.UpdateSearchDoneChatFilter -> {
@@ -970,6 +1155,25 @@ class MainSharedViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun persistCompiledChatAvatar(sourceUri: Uri): Uri? {
+        return runCatching {
+            val dir = File(context.filesDir, "chat_avatars").apply { mkdirs() }
+            val destFile = File(dir, "compiled_avatar_${System.currentTimeMillis()}.jpg")
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            if (destFile.length() <= 0L) {
+                destFile.delete()
+                return null
+            }
+            destFile.toUri()
+        }.onFailure {
+            Log.e("parabox", "Failed to persist compiled chat avatar", it)
+        }.getOrNull()
     }
 
     private fun persistCustomAvatar(sourceUri: Uri): Uri? {

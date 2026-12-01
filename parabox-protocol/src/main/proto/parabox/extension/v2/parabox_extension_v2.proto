@@ -39,6 +39,7 @@ service ParaboxExtensionService {
   rpc QueryForwardNode(ForwardNodeRequest) returns (ForwardNodeResponse);
   rpc RegisterPushToken(RegisterPushTokenRequest) returns (ActionResult);
   rpc ProcessPushPayload(ProcessPushPayloadRequest) returns (ActionResult);
+  rpc CreateChat(CreateChatRequest) returns (CreateChatResponse);
 
   // 5. Large media streaming fallback (remote bridges or payloads exceeding URI transfer)
   rpc StreamResource(ResourceStreamRequest) returns (stream ResourceChunk);
@@ -561,6 +562,17 @@ message RegisterPushTokenRequest {
 message ProcessPushPayloadRequest {
   string session_id = 1;
   string payload_json = 2;
+}
+
+message CreateChatRequest {
+  string session_id = 1;
+  repeated string member_uids = 2;
+  string group_name = 3;
+}
+
+message CreateChatResponse {
+  ActionResult result = 1;
+  ChatProto chat = 2;
 }
 
 // ============================================================================

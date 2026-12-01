@@ -130,6 +130,11 @@ class MainRepositoryImpl @Inject constructor(
                                 )
                             )
                         }
+                        updateParentCompiledChats(
+                            subChatId = resolvedChatId,
+                            latestMessageId = targetLatestId,
+                            incrementUnread = !msg.sentByMe,
+                        )
                         originalChatName = originalChat?.name
                         originalChatAvatar = originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
                         originalChatType = originalChat?.type ?: msg.chat.type
@@ -588,8 +593,40 @@ class MainRepositoryImpl @Inject constructor(
                     latestMessageId = messageId,
                 )
             )
+            updateParentCompiledChats(
+                subChatId = chatId,
+                latestMessageId = messageId,
+                incrementUnread = false,
+            )
         }
         messageId
+    }
+
+    private suspend fun updateParentCompiledChats(
+        subChatId: Long,
+        latestMessageId: Long,
+        incrementUnread: Boolean,
+    ) {
+        if (subChatId <= 0L || latestMessageId <= 0L) return
+        val compiledChats = db.chatDao.getCompiledChats()
+        compiledChats.forEach { parent ->
+            if (subChatId in parent.subChatIds) {
+                db.chatDao.updateLatestMessageId(
+                    ChatLatestMessageIdUpdate(
+                        chatId = parent.chatId,
+                        latestMessageId = latestMessageId,
+                    )
+                )
+                if (incrementUnread) {
+                    db.chatDao.updateUnreadMessageNum(
+                        ChatUnreadMessagesNumUpdate(
+                            chatId = parent.chatId,
+                            unreadMessageNum = parent.unreadMessageNum + 1,
+                        )
+                    )
+                }
+            }
+        }
     }
 
     override suspend fun markMessageSendSuccess(messageId: Long, remoteUid: String?) = withContext(Dispatchers.IO) {

@@ -334,6 +334,11 @@ sealed interface Connection {
 
         suspend fun processPushPayload(payloadJson: String): ParaboxResult = sessionClient.processPushPayload(payloadJson)
 
+        suspend fun createChat(
+            memberUids: List<String>,
+            groupName: String? = null,
+        ): Pair<ParaboxResult, ParaboxChat?> = sessionClient.createChat(memberUids, groupName)
+
         fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> =
             sessionClient.streamResource(resourceId, offset)
 

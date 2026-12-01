@@ -92,6 +92,7 @@ import com.ojhdtapp.parabox.ui.common.FixedInsets
 import com.ojhdtapp.parabox.ui.common.AccountStatusPanelOverlay
 import com.ojhdtapp.parabox.ui.common.LocalAccountPanelSharedTransitionScope
 import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.common.NewChatBottomSheet
 import com.ojhdtapp.parabox.ui.common.LocalFixedInsets
 import com.ojhdtapp.parabox.ui.common.LocalSystemUiController
 import com.ojhdtapp.parabox.ui.common.SystemUiController
@@ -597,6 +598,16 @@ class MainActivity : AppCompatActivity() {
                                                 mainSharedState = mainSharedState,
                                                 onEvent = mainSharedViewModel::sendEvent,
                                                 onOpenExtensionSettings = { openSettings(com.ojhdtapp.parabox.ui.setting.Setting.ADDONS) },
+                                            )
+
+                                            // Material You New Chat / Compile Chat BottomSheet
+                                            NewChatBottomSheet(
+                                                state = mainSharedState.newChatSheet,
+                                                onEvent = mainSharedViewModel::sendEvent,
+                                                onChatReady = { chat ->
+                                                    messagePageViewModel.sendEvent(MessagePageEvent.LoadMessage(chat))
+                                                    openChatDetail()
+                                                },
                                             )
                                         }
                                     }

@@ -98,6 +98,12 @@ abstract class ParaboxSession(
 
     open suspend fun onGetUserBasicInfo(userId: String): ParaboxBasicInfo? = null
 
+    open suspend fun onCreateChat(
+        memberUids: List<String>,
+        groupName: String?,
+    ): Pair<ParaboxResult, ParaboxChat?> =
+        ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "当前扩展不支持新建私聊或群组") to null
+
     open suspend fun onQueryForwardNode(nodeId: String): ParaboxForward.ForwardNode? = null
 
     open fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = emptyFlow()

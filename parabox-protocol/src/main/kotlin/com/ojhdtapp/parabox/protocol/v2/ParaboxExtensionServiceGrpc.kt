@@ -95,6 +95,9 @@ object ParaboxExtensionServiceGrpc {
     val processPushPayloadMethod: MethodDescriptor<ProcessPushPayloadRequest, ActionResult> =
         unaryMethod("ProcessPushPayload", ProcessPushPayloadRequest.getDefaultInstance(), ActionResult.getDefaultInstance())
 
+    val createChatMethod: MethodDescriptor<CreateChatRequest, CreateChatResponse> =
+        unaryMethod("CreateChat", CreateChatRequest.getDefaultInstance(), CreateChatResponse.getDefaultInstance())
+
     val streamResourceMethod: MethodDescriptor<ResourceStreamRequest, ResourceChunk> =
         MethodDescriptor.newBuilder<ResourceStreamRequest, ResourceChunk>()
             .setType(MethodDescriptor.MethodType.SERVER_STREAMING)
@@ -123,6 +126,7 @@ object ParaboxExtensionServiceGrpc {
         .addMethod(queryForwardNodeMethod)
         .addMethod(registerPushTokenMethod)
         .addMethod(processPushPayloadMethod)
+        .addMethod(createChatMethod)
         .addMethod(streamResourceMethod)
         .build()
 }
@@ -266,6 +270,13 @@ object ParaboxExtensionServiceGrpcKt {
             channel, ParaboxExtensionServiceGrpc.processPushPayloadMethod, request, callOptions, headers
         )
 
+        suspend fun createChat(
+            request: CreateChatRequest,
+            headers: Metadata = Metadata(),
+        ): CreateChatResponse = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.createChatMethod, request, callOptions, headers
+        )
+
         fun streamResource(
             request: ResourceStreamRequest,
             headers: Metadata = Metadata(),
@@ -331,6 +342,9 @@ object ParaboxExtensionServiceGrpcKt {
 
         open suspend fun processPushPayload(request: ProcessPushPayloadRequest): ActionResult =
             throw UnsupportedOperationException("Method ProcessPushPayload is unimplemented")
+
+        open suspend fun createChat(request: CreateChatRequest): CreateChatResponse =
+            throw UnsupportedOperationException("Method CreateChat is unimplemented")
 
         open fun streamResource(request: ResourceStreamRequest): Flow<ResourceChunk> =
             throw UnsupportedOperationException("Method StreamResource is unimplemented")
@@ -461,6 +475,13 @@ object ParaboxExtensionServiceGrpcKt {
                         context = this.context,
                         descriptor = ParaboxExtensionServiceGrpc.processPushPayloadMethod,
                         implementation = ::processPushPayload,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.createChatMethod,
+                        implementation = ::createChat,
                     )
                 )
                 .addMethod(

@@ -145,7 +145,12 @@ fun NavigationSuite(
 
     val menuEventHandler: (event: MenuPageEvent) -> Unit = { event ->
         when (event) {
-            is MenuPageEvent.OnFABClicked -> Unit
+            is MenuPageEvent.OnFABClicked -> {
+                coroutineScope.launch {
+                    if (drawerState.isOpen) drawerState.close()
+                }
+                mainSharedViewModel.sendEvent(MainSharedEvent.OpenNewChatSheet())
+            }
             is MenuPageEvent.OnDrawerItemClicked -> {
                 if (!event.selfClicked) {
                     coroutineScope.launch { drawerState.close() }

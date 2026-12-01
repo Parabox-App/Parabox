@@ -218,4 +218,65 @@ class TdSessionStreamResourceTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun createChatWithSingleMemberCreatesPrivateChat() = runBlocking {
+        val client = FakeStreamTdClient("acct-1") { fn ->
+            when (fn) {
+                is TdApi.CreatePrivateChat -> TdApi.Chat().apply {
+                    id = fn.userId
+                    title = "Alice"
+                    type = TdApi.ChatTypePrivate(fn.userId)
+                }
+                else -> TdApi.Ok()
+            }
+        }
+        val (session, scope) = createSession(client)
+        try {
+            assertTrue(session.onInitialize())
+            val (result, chat) = session.onCreateChat(listOf("42"), null)
+            assertEquals(com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.SUCCESS, result.code)
+            assertEquals("42", chat?.uid)
+            assertEquals("Alice", chat?.basicInfo?.name)
+            assertEquals(com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat.TYPE_PRIVATE, chat?.type)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun createChatWithMultipleMembersCreatesBasicGroupChat() = runBlocking {
+        var capturedUserIds: LongArray? = null
+        var capturedTitle: String? = null
+        val client = FakeStreamTdClient("acct-1") { fn ->
+            when (fn) {
+                is TdApi.CreateNewBasicGroupChat -> {
+                    capturedUserIds = fn.userIds
+                    capturedTitle = fn.title
+                    TdApi.CreatedBasicGroupChat().apply {
+                        chatId = -9001L
+                    }
+                }
+                is TdApi.GetChat -> TdApi.Chat().apply {
+                    id = fn.chatId
+                    title = capturedTitle ?: "Team"
+                    type = TdApi.ChatTypeBasicGroup(9001L)
+                }
+                else -> TdApi.Ok()
+            }
+        }
+        val (session, scope) = createSession(client)
+        try {
+            assertTrue(session.onInitialize())
+            val (result, chat) = session.onCreateChat(listOf("42", "43"), "Team Chat")
+            assertEquals(com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.SUCCESS, result.code)
+            assertArrayEquals(longArrayOf(42L, 43L), capturedUserIds)
+            assertEquals("Team Chat", capturedTitle)
+            assertEquals("-9001", chat?.uid)
+            assertEquals("Team Chat", chat?.basicInfo?.name)
+            assertEquals(com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat.TYPE_GROUP, chat?.type)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

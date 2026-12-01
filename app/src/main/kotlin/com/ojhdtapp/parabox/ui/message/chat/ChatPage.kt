@@ -273,6 +273,7 @@ fun ChatInfoExtraPane(
                 },
                 onClose = onClose,
                 onEvent = onEvent,
+                onMainSharedEvent = onMainSharedEvent,
             )
         }
     }

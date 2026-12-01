@@ -21,6 +21,7 @@ data class MainSharedState(
     val openBottomSheet: OpenBottomSheet = OpenBottomSheet(),
     val openMainDialog: Boolean = false,
     val accountPanel: AccountPanelState = AccountPanelState(),
+    val newChatSheet: NewChatSheetState = NewChatSheetState(),
     val contactPicker: ContactPicker = ContactPicker(),
     val chatPicker: ChatPicker = ChatPicker(),
     val openDateRangePicker: Boolean = false,
@@ -134,5 +135,21 @@ data class MainSharedState(
 
     data class AccountPanelState(
         val connections: List<ConnectionAccountItem> = emptyList(),
+    )
+
+    enum class NewChatSheetTab {
+        START_CHAT,
+        COMPILE_CHAT,
+    }
+
+    data class NewChatSheetState(
+        val visible: Boolean = false,
+        val initialTab: NewChatSheetTab = NewChatSheetTab.START_CHAT,
+        val editingChat: Chat? = null,
+        val contacts: List<Contact> = emptyList(),
+        val chats: List<Chat> = emptyList(),
+        val extensionNameMap: Map<Long, String> = emptyMap(),
+        val isSubmitting: Boolean = false,
+        val errorMessage: String? = null,
     )
 }

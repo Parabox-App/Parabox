@@ -616,6 +616,41 @@ class ExtensionSessionClient(
         }
     }
 
+    suspend fun createChat(
+        memberUids: List<String>,
+        groupName: String? = null,
+    ): Pair<ParaboxResult, ParaboxChat?> {
+        return try {
+            val resp = unaryStub().createChat(
+                com.ojhdtapp.parabox.protocol.v2.CreateChatRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .addAllMemberUids(memberUids)
+                    .setGroupName(groupName.orEmpty())
+                    .build()
+            )
+            val result = if (resp.hasResult()) {
+                resp.result.toDomain()
+            } else {
+                ParaboxResult(ParaboxResult.ERROR_UNKNOWN, ParaboxResult.ERROR_UNKNOWN_MSG)
+            }
+            val chat = if (resp.hasChat()) resp.chat.toDomain() else null
+            result to chat
+        } catch (e: io.grpc.StatusException) {
+            when (e.status.code) {
+                io.grpc.Status.Code.UNIMPLEMENTED ->
+                    ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "当前扩展不支持新建私聊或群组") to null
+                io.grpc.Status.Code.UNAVAILABLE ->
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展服务连接已断开") to null
+                io.grpc.Status.Code.DEADLINE_EXCEEDED ->
+                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "创建会话超时") to null
+                else ->
+                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.status.description ?: e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG) to null
+            }
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG) to null
+        }
+    }
+
     fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> {
         return unaryStub(timeoutSeconds = STREAM_RESOURCE_TIMEOUT_SECONDS).streamResource(
             ResourceStreamRequest.newBuilder()

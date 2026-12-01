@@ -420,6 +420,31 @@ class ParaboxExtensionGrpcEngine(
             .build()
     }
 
+    override suspend fun createChat(request: com.ojhdtapp.parabox.protocol.v2.CreateChatRequest): com.ojhdtapp.parabox.protocol.v2.CreateChatResponse {
+        val holder = activeSessions[request.sessionId]
+            ?: return com.ojhdtapp.parabox.protocol.v2.CreateChatResponse.newBuilder()
+                .setResult(ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG).toProto())
+                .build()
+        return try {
+            val (result, chat) = holder.session.onCreateChat(
+                memberUids = request.memberUidsList,
+                groupName = request.groupName.ifBlank { null },
+            )
+            com.ojhdtapp.parabox.protocol.v2.CreateChatResponse.newBuilder()
+                .setResult(result.toProto())
+                .apply {
+                    if (chat != null) {
+                        setChat(chat.toProto())
+                    }
+                }
+                .build()
+        } catch (e: Exception) {
+            com.ojhdtapp.parabox.protocol.v2.CreateChatResponse.newBuilder()
+                .setResult(ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto())
+                .build()
+        }
+    }
+
     override suspend fun queryForwardNode(request: ForwardNodeRequest): ForwardNodeResponse {
         val holder = activeSessions[request.sessionId] ?: return ForwardNodeResponse.getDefaultInstance()
         val node = runCatching { holder.session.onQueryForwardNode(request.nodeId) }.getOrNull()

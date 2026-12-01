@@ -48,6 +48,13 @@ sealed interface MessagePageEvent : UiEvent {
     data class ChooseQuoteReply(val model: ChatPageUiModel.MessageWithSender?): MessagePageEvent
     data class ShowVoicePermissionDeniedDialog(val open: Boolean): MessagePageEvent
     data class ShowLocationPermissionDeniedDialog(val open: Boolean): MessagePageEvent
+    data class UpdateAvailableSubChats(
+        val subChats: List<Chat>,
+        val extensionNames: Map<Long, String>,
+        val defaultSelected: Chat?,
+    ) : MessagePageEvent
+    data class SelectSubChatRole(val subChat: Chat) : MessagePageEvent
+    data class ShowSubChatRoleDialog(val show: Boolean) : MessagePageEvent
     data class UpdateIconShrink(val shouldShrink: Boolean): MessagePageEvent
     data object SendMessage: MessagePageEvent
     data class SendAudioMessage(val audioFile: File, val durationMs: Long = 0L): MessagePageEvent
