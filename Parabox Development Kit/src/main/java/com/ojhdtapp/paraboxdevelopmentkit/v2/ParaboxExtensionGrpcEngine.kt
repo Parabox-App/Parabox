@@ -27,6 +27,7 @@ import com.ojhdtapp.parabox.protocol.v2.RecallMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.ReceiveMessageEventFrame
 import com.ojhdtapp.parabox.protocol.v2.ResourceChunk
 import com.ojhdtapp.parabox.protocol.v2.ResourceStreamRequest
+import com.ojhdtapp.parabox.protocol.v2.SearchMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.SendMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.SessionScopedRequest
 import com.ojhdtapp.parabox.protocol.v2.SyncChatLatestRequest
@@ -374,6 +375,25 @@ class ParaboxExtensionGrpcEngine(
         val limit = request.limit.takeIf { it > 0 } ?: 30
         val messages = runCatching {
             holder.session.onSyncChatLatestMessages(request.chatUid, limit)
+        }.getOrDefault(emptyList())
+        return MessageListResponse.newBuilder()
+            .addAllMessages(messages.map { it.toProto() })
+            .build()
+    }
+
+    override suspend fun searchMessages(request: SearchMessagesRequest): MessageListResponse {
+        val holder = activeSessions[request.sessionId] ?: return MessageListResponse.getDefaultInstance()
+        val limit = request.limit.takeIf { it > 0 } ?: 50
+        val messages = runCatching {
+            holder.session.onSearchMessages(
+                chatUid = request.chatUid,
+                query = request.query,
+                senderUid = request.senderUid.ifBlank { null },
+                minTimestamp = request.minTimestamp,
+                maxTimestamp = request.maxTimestamp,
+                contentType = request.contentType,
+                limit = limit,
+            )
         }.getOrDefault(emptyList())
         return MessageListResponse.newBuilder()
             .addAllMessages(messages.map { it.toProto() })

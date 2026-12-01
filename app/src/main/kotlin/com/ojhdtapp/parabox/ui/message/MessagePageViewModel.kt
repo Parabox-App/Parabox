@@ -25,6 +25,7 @@ import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.domain.model.ContactWithExtensionInfo
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
+import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.domain.repository.MainRepository
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
 import com.ojhdtapp.parabox.domain.use_case.GetChat
@@ -54,6 +55,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +64,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -90,6 +94,7 @@ class MessagePageViewModel @Inject constructor(
     @Volatile
     private var activeFocusedChat: Chat? = null
     private var chatSyncJob: Job? = null
+    private var chatSearchJob: Job? = null
     private val lastChatSyncAtMs = ConcurrentHashMap<Long, Long>()
     private val historySyncController = com.ojhdtapp.parabox.ui.message.chat.ChatHistorySyncController()
     private val historySyncJobs = ConcurrentHashMap<Long, Job>()
@@ -322,6 +327,7 @@ class MessagePageViewModel @Inject constructor(
         }
         activeFocusedChat = null
         chatSyncJob?.cancel()
+        chatSearchJob?.cancel()
         historySyncJobs.values.forEach { it.cancel() }
         historySyncJobs.clear()
         super.onCleared()
@@ -529,6 +535,31 @@ class MessagePageViewModel @Inject constructor(
             is MessagePageEvent.LoadMessage -> {
                 if (state.chatDetail.infoAreaState.expanded) {
                     cancelRealTimeChatCollection()
+                }
+                chatSearchJob?.cancel()
+                chatSearchJob = null
+                event.scrollToMessageId?.let { targetMsgId ->
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val msgRes = getMessage.byId(targetMsgId)
+                            .firstOrNull { it is Resource.Success || it is Resource.Error }
+                        val targetMsg = (msgRes as? Resource.Success)?.data ?: return@launch
+                        val chatIds = buildList {
+                            add(event.chat.chatId)
+                            addAll(event.chat.subChatIds)
+                        }.distinct()
+                        val estimatedIndex = getMessage.countNewerThan(
+                            chatIdList = chatIds,
+                            timestamp = targetMsg.timestamp,
+                            messageId = targetMsg.messageId,
+                        )
+                        sendEffect(
+                            MessagePageEffect.ScrollToMessage(
+                                messageId = targetMsg.messageId,
+                                uid = targetMsg.uid,
+                                estimatedIndex = estimatedIndex,
+                            )
+                        )
+                    }
                 }
                 return state.copy(
                     chatDetail = MessagePageState.ChatDetail(
@@ -1114,6 +1145,291 @@ class MessagePageViewModel @Inject constructor(
                     }
                 }
             }
+
+            is MessagePageEvent.ToggleChatSearch -> {
+                val currentChat = state.chatDetail.chat
+                if (!event.active) {
+                    chatSearchJob?.cancel()
+                    chatSearchJob = null
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            chatSearchState = MessagePageState.ChatSearchState(isActive = false),
+                        )
+                    )
+                } else {
+                    if (currentChat != null) {
+                        loadAvailableSearchExtensions(currentChat)
+                    }
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            chatSearchState = state.chatDetail.chatSearchState.copy(isActive = true),
+                        )
+                    )
+                }
+            }
+
+            is MessagePageEvent.UpdateChatSearchQuery -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(query = event.query)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 250L)
+                nextState
+            }
+
+            is MessagePageEvent.SubmitChatSearch -> {
+                triggerChatSearch(state.chatDetail.chat, state.chatDetail.chatSearchState, debounceMs = 0L)
+                state
+            }
+
+            is MessagePageEvent.UpdateChatSearchSenderFilter -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(senderFilter = event.filter)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 0L)
+                nextState
+            }
+
+            is MessagePageEvent.UpdateChatSearchDateFilter -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(dateFilter = event.filter)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 0L)
+                nextState
+            }
+
+            is MessagePageEvent.UpdateChatSearchContentTypeFilter -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(contentTypeFilter = event.filter)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 0L)
+                nextState
+            }
+
+            is MessagePageEvent.UpdateChatSearchExtensionFilter -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(extensionFilter = event.filter)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 0L)
+                nextState
+            }
+
+            is MessagePageEvent.UpdateChatSearchAvailableExtensions -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        chatSearchState = state.chatDetail.chatSearchState.copy(
+                            availableExtensions = event.extensions,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateChatSearchLocalResult -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        chatSearchState = state.chatDetail.chatSearchState.copy(
+                            localResults = event.results,
+                            localLoadState = event.loadState,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateChatSearchRemoteResult -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        chatSearchState = state.chatDetail.chatSearchState.copy(
+                            remoteResults = event.results,
+                            remoteLoadState = event.loadState,
+                            remoteErrorMessage = event.errorMessage,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.JumpToMessage -> {
+                val currentChat = state.chatDetail.chat
+                chatSearchJob?.cancel()
+                chatSearchJob = null
+                if (currentChat != null) {
+                    val chatIds = buildList {
+                        add(currentChat.chatId)
+                        addAll(currentChat.subChatIds)
+                    }.distinct()
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val estimatedIndex = getMessage.countNewerThan(
+                            chatIdList = chatIds,
+                            timestamp = event.timestamp,
+                            messageId = event.messageId,
+                        )
+                        sendEffect(
+                            MessagePageEffect.ScrollToMessage(
+                                messageId = event.messageId,
+                                uid = event.uid,
+                                estimatedIndex = estimatedIndex,
+                            )
+                        )
+                    }
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        chatSearchState = MessagePageState.ChatSearchState(isActive = false),
+                    )
+                )
+            }
+        }
+    }
+
+    private fun loadAvailableSearchExtensions(chat: Chat) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val allChatIds = buildList {
+                add(chat.chatId)
+                addAll(chat.subChatIds)
+            }.distinct()
+            val chats = runCatching { getChat.byIds(allChatIds) }.getOrDefault(listOf(chat))
+            val extIds = buildSet {
+                chat.extensionId?.let { add(it) }
+                chats.forEach { c -> c.extensionId?.let { add(it) } }
+            }
+            val connById = extensionManager.connectionFlow.value.associateBy { it.connectionId }
+            val resolved = extIds.map { extId ->
+                val conn = connById[extId]
+                val label = conn?.alias?.ifBlank { conn.name } ?: "扩展 #$extId"
+                extId to label
+            }
+            sendEvent(MessagePageEvent.UpdateChatSearchAvailableExtensions(resolved))
+        }
+    }
+
+    private fun triggerChatSearch(
+        chat: Chat?,
+        searchState: MessagePageState.ChatSearchState,
+        debounceMs: Long,
+    ) {
+        chatSearchJob?.cancel()
+        if (chat == null || !searchState.hasActiveCriteria) {
+            sendEvent(MessagePageEvent.UpdateChatSearchLocalResult(emptyList(), LoadState.SUCCESS))
+            sendEvent(MessagePageEvent.UpdateChatSearchRemoteResult(emptyList(), LoadState.SUCCESS, null))
+            return
+        }
+        val chatIds = buildList {
+            add(chat.chatId)
+            addAll(chat.subChatIds)
+        }.distinct()
+
+        chatSearchJob = viewModelScope.launch(Dispatchers.IO) {
+            if (debounceMs > 0L) delay(debounceMs)
+
+            sendEvent(MessagePageEvent.UpdateChatSearchLocalResult(emptyList(), LoadState.LOADING))
+            sendEvent(MessagePageEvent.UpdateChatSearchRemoteResult(emptyList(), LoadState.SUCCESS, null))
+
+            // 1. Local database search first
+            val localResults = runCatching {
+                getMessage.searchInChats(
+                    chatIdList = chatIds,
+                    query = searchState.query,
+                    senderFilter = searchState.senderFilter,
+                    dateFilter = searchState.dateFilter,
+                    contentTypeFilter = searchState.contentTypeFilter,
+                    extensionFilter = searchState.extensionFilter,
+                )
+            }.getOrElse { err ->
+                Log.w("parabox", "local chat search failed: ${err.message}")
+                emptyList()
+            }
+            sendEvent(MessagePageEvent.UpdateChatSearchLocalResult(localResults, LoadState.SUCCESS))
+
+            // 2. Remote extension search + persist to DB
+            val allChats = runCatching { getChat.byIds(chatIds) }.getOrDefault(listOf(chat))
+                .ifEmpty { listOf(chat) }
+            val targetChats = allChats.filter { target ->
+                val extId = target.extensionId ?: return@filter false
+                when (val extFilter = searchState.extensionFilter) {
+                    is MessageFilter.ExtensionFilter.All -> true
+                    is MessageFilter.ExtensionFilter.Custom -> extFilter.extensionId == extId
+                }
+            }
+            val targetsWithConn = targetChats.mapNotNull { target ->
+                val conn = findConnectionSuccess(target.extensionId) ?: return@mapNotNull null
+                target to conn
+            }.distinctBy { (target, conn) -> conn.connectionId to target.uid }
+
+            if (targetsWithConn.isEmpty()) {
+                return@launch
+            }
+
+            sendEvent(MessagePageEvent.UpdateChatSearchRemoteResult(emptyList(), LoadState.LOADING, null))
+
+            val (minTs, maxTs) = searchState.dateFilter.timeRangeMillis()
+            val senderUid = (searchState.senderFilter as? MessageFilter.SenderFilter.Custom)?.senderUid
+            val contentTypeOrdinal = searchState.contentTypeFilter.elementTypeOrdinal ?: -1
+            val trimmedQuery = searchState.query.trim()
+
+            val localIdSet = localResults.mapTo(HashSet()) { it.message.messageId }
+            val localKeySet = localResults.mapTo(HashSet()) {
+                Triple(it.message.pkg, it.message.extensionId, it.message.uid)
+            }
+
+            val remoteResolved = coroutineScope {
+                targetsWithConn.map { (targetChat, conn) ->
+                    async {
+                        runCatching {
+                            val fetched = conn.searchMessages(
+                                chatUid = targetChat.uid,
+                                query = trimmedQuery,
+                                senderUid = senderUid,
+                                minTimestamp = minTs ?: 0L,
+                                maxTimestamp = maxTs ?: 0L,
+                                contentType = contentTypeOrdinal,
+                                limit = 50,
+                            )
+                            if (fetched.isEmpty()) return@async emptyList<ChatPageUiModel.MessageWithSender>()
+                            mainRepository.syncChatMessages(
+                                messages = fetched,
+                                ext = conn,
+                                suppressNotification = true,
+                                incrementUnread = false,
+                            )
+                            val info = conn.toExtensionInfo()
+                            val uids = fetched.mapNotNull { it.uuid.takeIf(String::isNotBlank) }.distinct()
+                            if (uids.isEmpty()) return@async emptyList<ChatPageUiModel.MessageWithSender>()
+                            getMessage.byUidsWithSender(info.pkg, info.connectionId, uids)
+                        }.onFailure { err ->
+                            Log.w("parabox", "remote search failed for ext=${conn.connectionId}: ${err.message}")
+                        }.getOrDefault(emptyList())
+                    }
+                }.awaitAll().flatten()
+            }
+
+            val supplemental = remoteResolved
+                .filter { item ->
+                    val msg = item.message
+                    val key = Triple(msg.pkg, msg.extensionId, msg.uid)
+                    if (msg.messageId in localIdSet || (msg.uid.isNotBlank() && key in localKeySet)) {
+                        return@filter false
+                    }
+                    val matchesQuery = trimmedQuery.isEmpty() ||
+                        msg.contentString.contains(trimmedQuery, ignoreCase = true)
+                    val matchesSender = searchState.senderFilter.check(msg)
+                    val matchesDate = searchState.dateFilter.check(msg)
+                    val matchesType = searchState.contentTypeFilter.check(msg)
+                    val matchesExt = searchState.extensionFilter.check(msg)
+                    matchesQuery && matchesSender && matchesDate && matchesType && matchesExt
+                }
+                .distinctBy { it.message.messageId }
+                .sortedByDescending { it.message.timestamp }
+
+            sendEvent(
+                MessagePageEvent.UpdateChatSearchRemoteResult(
+                    results = supplemental,
+                    loadState = LoadState.SUCCESS,
+                    errorMessage = null,
+                )
+            )
         }
     }
 

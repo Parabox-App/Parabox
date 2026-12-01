@@ -1,26 +1,35 @@
 package com.ojhdtapp.parabox.ui.message.chat.top_bar
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.with
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,17 +40,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ojhdtapp.parabox.R
-import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.common.LayoutType
@@ -59,6 +70,17 @@ fun NormalChatTopBar(
     onToggleInfoArea: () -> Unit = { },
     onEvent: (MessagePageEvent) -> Unit,
 ) {
+    val searchState = chatDetail.chatSearchState
+    val isSearchActive = searchState.isActive
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(isSearchActive) {
+        if (isSearchActive) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
+
     val navigationIconPainter = rememberAnimatedVectorPainter(
         animatedImageVector = AnimatedImageVector.animatedVectorResource(
             id = R.drawable.avd_pathmorph_drawer_arrow_to_cross
@@ -69,74 +91,167 @@ fun NormalChatTopBar(
         modifier = modifier,
         title = {
             AnimatedContent(
-                modifier = Modifier.padding(start = 8.dp),
-                targetState = chatDetail.selectedMessageList.size,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                targetState = isSearchActive,
+                contentAlignment = Alignment.CenterStart,
                 transitionSpec = {
-                    // Compare the incoming number with the previous number.
-                    if (targetState > initialState) {
-                        // If the target number is larger, it slides up and fades in
-                        // while the initial (smaller) number slides up and fades out.
-                        (slideInVertically { height -> height } + fadeIn()).togetherWith(slideOutVertically { height -> -height } + fadeOut())
+                    val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(280, easing = FastOutSlowInEasing)
+                    val fadeSpec = tween<Float>(220, easing = FastOutSlowInEasing)
+                    if (targetState) {
+                        // Enter search: old elements slide left & fade out; new elements slide left (from right) & fade in.
+                        (slideInHorizontally(slideSpec) { it / 4 } + fadeIn(fadeSpec))
+                            .togetherWith(slideOutHorizontally(slideSpec) { -it / 4 } + fadeOut(fadeSpec))
                     } else {
-                        // If the target number is smaller, it slides down and fades in
-                        // while the initial number slides down and fades out.
-                        (slideInVertically { height -> -height } + fadeIn()).togetherWith(slideOutVertically { height -> height } + fadeOut())
-                    }.using(
-                        // Disable clipping since the faded slide-in/out should
-                        // be displayed out of bounds.
-                        SizeTransform(clip = false)
-                    )
-                }, label = ""
-            ) { num ->
-                if (num > 0) {
-                    Text(text = num.toString(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // Exit search: opposite direction (slide right).
+                        (slideInHorizontally(slideSpec) { -it / 4 } + fadeIn(fadeSpec))
+                            .togetherWith(slideOutHorizontally(slideSpec) { it / 4 } + fadeOut(fadeSpec))
+                    }.using(SizeTransform(clip = true))
+                },
+                label = "chat_topbar_search_morph",
+            ) { searching ->
+                if (searching) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .padding(end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            BasicTextField(
+                                value = searchState.query,
+                                onValueChange = { onEvent(MessagePageEvent.UpdateChatSearchQuery(it)) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(searchFocusRequester),
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        onEvent(MessagePageEvent.SubmitChatSearch)
+                                        keyboardController?.hide()
+                                    },
+                                ),
+                                decorationBox = { innerTextField ->
+                                    if (searchState.query.isEmpty()) {
+                                        Text(
+                                            text = "在当前会话中搜索",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
+                                },
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = searchState.query.isNotEmpty(),
+                            enter = fadeIn(tween(150)),
+                            exit = fadeOut(tween(150)),
+                        ) {
+                            IconButton(onClick = { onEvent(MessagePageEvent.UpdateChatSearchQuery("")) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "clear_search",
+                                )
+                            }
+                        }
+                    }
                 } else {
-                    Text(
-                        text = chatDetail.chat?.name ?: "",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .padding(end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AnimatedContent(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp),
+                            targetState = chatDetail.selectedMessageList.size,
+                            transitionSpec = {
+                                if (targetState > initialState) {
+                                    (slideInVertically { height -> height } + fadeIn())
+                                        .togetherWith(slideOutVertically { height -> -height } + fadeOut())
+                                } else {
+                                    (slideInVertically { height -> -height } + fadeIn())
+                                        .togetherWith(slideOutVertically { height -> height } + fadeOut())
+                                }.using(SizeTransform(clip = false))
+                            },
+                            label = "chat_topbar_title_selection",
+                        ) { num ->
+                            if (num > 0) {
+                                Text(text = num.toString(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            } else {
+                                Text(
+                                    text = chatDetail.chat?.name ?: "",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        IconButton(onClick = { onEvent(MessagePageEvent.ToggleChatSearch(true)) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = "search",
+                            )
+                        }
+                        IconButton(onClick = { onToggleInfoArea() }) {
+                            if (shouldDisplayAvatar) {
+                                CommonAvatar(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape),
+                                    model = CommonAvatarModel(
+                                        model = chatDetail.chat?.avatar?.getModel(),
+                                        name = chatDetail.chat?.name ?: "",
+                                    ),
+                                )
+                            } else {
+                                Icon(imageVector = Icons.Outlined.MoreVert, contentDescription = "more")
+                            }
+                        }
+                    }
                 }
             }
         },
         navigationIcon = {
-            if (layoutType == LayoutType.NORMAL) {
+            if (isSearchActive) {
+                IconButton(
+                    onClick = {
+                        keyboardController?.hide()
+                        onEvent(MessagePageEvent.ToggleChatSearch(false))
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "close_search",
+                    )
+                }
+            } else if (layoutType == LayoutType.NORMAL) {
                 IconButton(onClick = onNavigateBack) {
                     Icon(
                         modifier = Modifier.size(24.dp),
                         painter = navigationIconPainter,
-                        contentDescription = "navigation_icon"
+                        contentDescription = "navigation_icon",
                     )
-                }
-            }
-        },
-        actions = {
-            IconButton(onClick = { /*TODO*/ }) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = "search"
-                )
-            }
-            IconButton(onClick = {
-                onToggleInfoArea()
-            }) {
-                if (shouldDisplayAvatar) {
-                    CommonAvatar(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape),
-                        model = CommonAvatarModel(
-                            model = chatDetail.chat?.avatar?.getModel(),
-                            name = chatDetail.chat?.name ?: ""
-                        )
-                    )
-                } else {
-                    Icon(imageVector = Icons.Outlined.MoreVert, contentDescription = "more")
                 }
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        )
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
     )
 }

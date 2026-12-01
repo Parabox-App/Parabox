@@ -67,4 +67,8 @@ class GetChat @Inject constructor(
     fun notificationDisabled() : Flow<Resource<List<Chat>>> {
         return repository.getNotificationDisabledChat()
     }
+
+    suspend fun byIds(ids: List<Long>): List<Chat> {
+        return repository.getChatsByIds(ids)
+    }
 }

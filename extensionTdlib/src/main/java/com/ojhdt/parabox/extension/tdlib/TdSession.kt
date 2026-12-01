@@ -20,6 +20,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat
 import com.ojhdtapp.paraboxdevelopmentkit.model.contact.ParaboxContact
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxPlainText
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxQuoteReply
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
@@ -1343,6 +1344,64 @@ class TdSession(
             syncState?.advanceWatermark(chatId, highestId, scope = sessionScope)
         }
         Log.i(TAG, "[$accountId] onSyncChatLatestMessages chat=$chatId limit=$safeLimit returned=${mapped.size}")
+        return mapped
+    }
+
+    override suspend fun onSearchMessages(
+        chatUid: String,
+        query: String,
+        senderUid: String?,
+        minTimestamp: Long,
+        maxTimestamp: Long,
+        contentType: Int,
+        limit: Int,
+    ): List<ReceiveMessage> {
+        val tdClient = client ?: return emptyList()
+        val chatId = chatUid.toLongOrNull() ?: return emptyList()
+        val safeLimit = limit.coerceIn(1, 100)
+        getOrFetchChat(tdClient, chatId)
+
+        val senderId: TdApi.MessageSender? = senderUid
+            ?.takeIf { it.isNotBlank() }
+            ?.toLongOrNull()
+            ?.let { TdApi.MessageSenderUser(it) }
+
+        val filter: TdApi.SearchMessagesFilter? = when (contentType) {
+            ParaboxMessageElement.Companion.TYPE.IMAGE.ordinal -> TdApi.SearchMessagesFilterPhoto()
+            ParaboxMessageElement.Companion.TYPE.VIDEO.ordinal -> TdApi.SearchMessagesFilterVideo()
+            ParaboxMessageElement.Companion.TYPE.AUDIO.ordinal -> TdApi.SearchMessagesFilterVoiceNote()
+            ParaboxMessageElement.Companion.TYPE.FILE.ordinal -> TdApi.SearchMessagesFilterDocument()
+            else -> null
+        }
+
+        val found = runCatching {
+            tdClient.send<TdApi.FoundChatMessages>(
+                TdApi.SearchChatMessages(
+                    chatId,
+                    query,
+                    senderId,
+                    0L,
+                    0,
+                    safeLimit,
+                    filter,
+                    0L,
+                    0L,
+                )
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "[$accountId] onSearchMessages chat=$chatId query='$query' failed: ${err.message}")
+        }.getOrNull() ?: return emptyList()
+
+        val rawMessages = found.messages?.toList().orEmpty()
+        val filtered = rawMessages.filter { msg ->
+            if (msg.sendingState != null) return@filter false
+            val tsMs = msg.date.toLong() * 1000L
+            if (minTimestamp > 0L && tsMs < minTimestamp) return@filter false
+            if (maxTimestamp > 0L && tsMs > maxTimestamp) return@filter false
+            true
+        }
+        val mapped = filtered.mapNotNull { msg -> buildReceiveMessage(tdClient, msg) }
+        Log.i(TAG, "[$accountId] onSearchMessages chat=$chatId query='$query' returned=${mapped.size}")
         return mapped
     }
 

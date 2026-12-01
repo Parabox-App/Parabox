@@ -82,6 +82,16 @@ abstract class ParaboxSession(
 
     open suspend fun onSyncChatLatestMessages(chatUid: String, limit: Int): List<ReceiveMessage> = emptyList()
 
+    open suspend fun onSearchMessages(
+        chatUid: String,
+        query: String,
+        senderUid: String? = null,
+        minTimestamp: Long = 0L,
+        maxTimestamp: Long = 0L,
+        contentType: Int = -1,
+        limit: Int = 50,
+    ): List<ReceiveMessage> = emptyList()
+
     open suspend fun onChatFocusChanged(chatUid: String, opened: Boolean) {}
 
     open suspend fun onGetGroupBasicInfo(groupId: String): ParaboxBasicInfo? = null

@@ -7,4 +7,9 @@ sealed interface MessagePageEffect : UiEffect{
     data class ShowSnackBar(val message: String, val label: String? = null, val callback: (() -> Unit)? = null) :
         MessagePageEffect
     data class ImagePreviewerOpenTransform(val index: Int) : MessagePageEffect
+    data class ScrollToMessage(
+        val messageId: Long,
+        val uid: String,
+        val estimatedIndex: Int,
+    ) : MessagePageEffect
 }

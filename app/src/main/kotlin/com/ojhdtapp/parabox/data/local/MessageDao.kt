@@ -112,4 +112,31 @@ interface MessageDao {
                 "LIMIT :limit"
     )
     fun getMessageWithLimit(limit: Int): List<QueryMessageEntity>
+
+    @Transaction
+    @RawQuery(observedEntities = [MessageEntity::class, ContactEntity::class])
+    suspend fun searchMessagesWithSender(query: SupportSQLiteQuery): List<MessageWithSenderEntity>
+
+    @Transaction
+    @Query(
+        "SELECT * FROM message_entity " +
+                "WHERE pkg = :pkg AND extensionId = :extensionId AND uid IN (:uids) " +
+                "ORDER BY timestamp DESC, messageId DESC"
+    )
+    suspend fun getMessagesWithSenderByUids(
+        pkg: String,
+        extensionId: Long,
+        uids: List<String>,
+    ): List<MessageWithSenderEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM message_entity " +
+                "WHERE chatId IN (:chatIdList) " +
+                "AND (timestamp > :timestamp OR (timestamp = :timestamp AND messageId > :messageId))"
+    )
+    suspend fun countMessagesNewerThan(
+        chatIdList: List<Long>,
+        timestamp: Long,
+        messageId: Long,
+    ): Int
 }

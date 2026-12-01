@@ -33,6 +33,7 @@ service ParaboxExtensionService {
   rpc GetChats(SessionScopedRequest) returns (ChatListResponse);
   rpc QueryMessageHistory(QueryHistoryRequest) returns (MessageListResponse);
   rpc SyncChatLatestMessages(SyncChatLatestRequest) returns (MessageListResponse);
+  rpc SearchMessages(SearchMessagesRequest) returns (MessageListResponse);
   rpc GetGroupBasicInfo(BasicInfoRequest) returns (BasicInfoResponse);
   rpc GetUserBasicInfo(BasicInfoRequest) returns (BasicInfoResponse);
   rpc QueryForwardNode(ForwardNodeRequest) returns (ForwardNodeResponse);
@@ -59,6 +60,7 @@ enum ExtensionCapability {
   CAPABILITY_FORWARD_NODE = 3;
   CAPABILITY_EXTERNAL_AUTH = 4;
   CAPABILITY_STREAM_RESOURCE = 5;
+  CAPABILITY_SEARCH_MESSAGES = 6;
 }
 
 message ExtensionDescriptor {
@@ -514,6 +516,17 @@ message SyncChatLatestRequest {
   string session_id = 1;
   string chat_uid = 2;
   int32 limit = 3;
+}
+
+message SearchMessagesRequest {
+  string session_id = 1;
+  string chat_uid = 2;
+  string query = 3;
+  string sender_uid = 4;
+  int64 min_timestamp = 5;
+  int64 max_timestamp = 6;
+  int32 content_type = 7;
+  int32 limit = 8;
 }
 
 message MessageListResponse {

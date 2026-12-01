@@ -7,6 +7,7 @@ import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
+import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.ui.base.UiEvent
 import com.ojhdtapp.parabox.ui.message.chat.AudioRecorderState
 import com.ojhdtapp.parabox.ui.message.chat.EditAreaMode
@@ -77,4 +78,27 @@ sealed interface MessagePageEvent : UiEvent {
         override val lock: Boolean
             get() = true
     }
+
+    data class ToggleChatSearch(val active: Boolean) : MessagePageEvent
+    data class UpdateChatSearchQuery(val query: String) : MessagePageEvent
+    data object SubmitChatSearch : MessagePageEvent
+    data class UpdateChatSearchSenderFilter(val filter: MessageFilter.SenderFilter) : MessagePageEvent
+    data class UpdateChatSearchDateFilter(val filter: MessageFilter.DateFilter) : MessagePageEvent
+    data class UpdateChatSearchContentTypeFilter(val filter: MessageFilter.ContentTypeFilter) : MessagePageEvent
+    data class UpdateChatSearchExtensionFilter(val filter: MessageFilter.ExtensionFilter) : MessagePageEvent
+    data class UpdateChatSearchAvailableExtensions(val extensions: List<Pair<Long, String>>) : MessagePageEvent
+    data class UpdateChatSearchLocalResult(
+        val results: List<ChatPageUiModel.MessageWithSender>,
+        val loadState: LoadState,
+    ) : MessagePageEvent
+    data class UpdateChatSearchRemoteResult(
+        val results: List<ChatPageUiModel.MessageWithSender>,
+        val loadState: LoadState,
+        val errorMessage: String? = null,
+    ) : MessagePageEvent
+    data class JumpToMessage(
+        val messageId: Long,
+        val uid: String,
+        val timestamp: Long,
+    ) : MessagePageEvent
 }

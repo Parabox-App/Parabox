@@ -237,7 +237,10 @@
     <string name="msg_type_plain_text">Plain text</string>
     <string name="msg_type_image">Image</string>
     <string name="msg_type_audio">Audio</string>
+    <string name="msg_type_video">Video</string>
     <string name="msg_type_file">File</string>
+    <string name="msg_type_location">Location</string>
+    <string name="msg_type_forward">Forward</string>
     <string name="msg_type_at">At</string>
     <string name="msg_type_quote_reply">Quote reply</string>
     <string name="settings">Settings</string>
@@ -583,4 +586,5 @@
     <string name="message_filter_sender_all">来自联系人</string>
     <string name="message_filter_chat_all">所在会话</string>
     <string name="message_filter_type_all">类型</string>
+    <string name="message_filter_extension_all">来源扩展</string>
 </resources>

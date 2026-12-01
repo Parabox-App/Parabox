@@ -215,4 +215,9 @@ class ChatRepositoryImpl @Inject constructor(
             }
         }
     }
+
+    override suspend fun getChatsByIds(ids: List<Long>): List<Chat> {
+        if (ids.isEmpty()) return emptyList()
+        return db.chatDao.getChatsByIds(ids).map { it.toChat() }
+    }
 }

@@ -126,4 +126,82 @@ class MessageRepositoryImpl @Inject constructor(
         if (chatIdList.isEmpty()) return null
         return db.messageDao.getOldestMessageByChatIds(chatIdList)?.toMessage()
     }
+
+    override suspend fun searchMessagesInChats(
+        chatIdList: List<Long>,
+        query: String,
+        senderFilter: MessageFilter.SenderFilter,
+        dateFilter: MessageFilter.DateFilter,
+        contentTypeFilter: MessageFilter.ContentTypeFilter,
+        extensionFilter: MessageFilter.ExtensionFilter,
+        limit: Int,
+    ): List<MessageWithSenderEntity> {
+        if (chatIdList.isEmpty()) return emptyList()
+        val args = mutableListOf<Any>()
+        val sql = buildString {
+            append("SELECT message_entity.* FROM message_entity WHERE chatId IN (")
+            append(chatIdList.joinToString(",") { "?" })
+            args.addAll(chatIdList)
+            append(") ")
+
+            val trimmed = query.trim()
+            if (trimmed.isNotEmpty()) {
+                append("AND contentString LIKE ? ")
+                args.add("%$trimmed%")
+            }
+
+            if (senderFilter is MessageFilter.SenderFilter.Custom) {
+                if (senderFilter.sentByMeOnly) {
+                    append("AND sentByMe = 1 ")
+                } else {
+                    append("AND senderId = ? ")
+                    args.add(senderFilter.senderId)
+                }
+            }
+
+            val (minTs, maxTs) = dateFilter.timeRangeMillis()
+            if (minTs != null) {
+                append("AND timestamp >= ? ")
+                args.add(minTs)
+            }
+            if (maxTs != null) {
+                append("AND timestamp <= ? ")
+                args.add(maxTs)
+            }
+
+            if (contentTypeFilter !is MessageFilter.ContentTypeFilter.All && contentTypeFilter.andValue > 0) {
+                append("AND (contentTypes & ?) > 0 ")
+                args.add(contentTypeFilter.andValue)
+            }
+
+            if (extensionFilter is MessageFilter.ExtensionFilter.Custom) {
+                append("AND extensionId = ? ")
+                args.add(extensionFilter.extensionId)
+            }
+
+            append("ORDER BY timestamp DESC, messageId DESC LIMIT ?")
+            args.add(limit.coerceIn(1, 500))
+        }
+        return db.messageDao.searchMessagesWithSender(SimpleSQLiteQuery(sql, args.toTypedArray()))
+    }
+
+    override suspend fun getMessagesWithSenderByUids(
+        pkg: String,
+        extensionId: Long,
+        uids: List<String>,
+    ): List<MessageWithSenderEntity> {
+        if (uids.isEmpty()) return emptyList()
+        return uids.distinct().chunked(200).flatMap { chunk ->
+            db.messageDao.getMessagesWithSenderByUids(pkg, extensionId, chunk)
+        }
+    }
+
+    override suspend fun countMessagesNewerThan(
+        chatIdList: List<Long>,
+        timestamp: Long,
+        messageId: Long,
+    ): Int {
+        if (chatIdList.isEmpty()) return 0
+        return db.messageDao.countMessagesNewerThan(chatIdList, timestamp, messageId)
+    }
 }

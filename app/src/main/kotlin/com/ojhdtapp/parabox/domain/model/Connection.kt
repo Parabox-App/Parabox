@@ -302,6 +302,24 @@ sealed interface Connection {
         suspend fun syncChatLatestMessages(chatUid: String, limit: Int = 30): List<ReceiveMessage> =
             sessionClient.syncChatLatestMessages(chatUid, limit)
 
+        suspend fun searchMessages(
+            chatUid: String,
+            query: String,
+            senderUid: String? = null,
+            minTimestamp: Long = 0L,
+            maxTimestamp: Long = 0L,
+            contentType: Int = -1,
+            limit: Int = 50,
+        ): List<ReceiveMessage> = sessionClient.searchMessages(
+            chatUid = chatUid,
+            query = query,
+            senderUid = senderUid,
+            minTimestamp = minTimestamp,
+            maxTimestamp = maxTimestamp,
+            contentType = contentType,
+            limit = limit,
+        )
+
         fun notifyChatFocus(chatUid: String, opened: Boolean) = sessionClient.notifyChatFocus(chatUid, opened)
 
         fun sendLifecycleEvent(event: LifecycleEventProto) = sessionClient.sendLifecycleEvent(event)

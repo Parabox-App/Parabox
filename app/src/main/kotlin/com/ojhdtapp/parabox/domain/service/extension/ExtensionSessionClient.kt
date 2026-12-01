@@ -16,6 +16,7 @@ import com.ojhdtapp.parabox.protocol.v2.QueryHistoryRequest
 import com.ojhdtapp.parabox.protocol.v2.RecallMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.ResourceChunk
 import com.ojhdtapp.parabox.protocol.v2.ResourceStreamRequest
+import com.ojhdtapp.parabox.protocol.v2.SearchMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.SendMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.SessionInitFrame
 import com.ojhdtapp.parabox.protocol.v2.SessionScopedRequest
@@ -521,6 +522,32 @@ class ExtensionSessionClient(
                 SyncChatLatestRequest.newBuilder()
                     .setSessionId(sessionId)
                     .setChatUid(chatUid)
+                    .setLimit(limit.coerceIn(1, 100))
+                    .build()
+            ).messagesList.map { it.toDomain() }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun searchMessages(
+        chatUid: String,
+        query: String,
+        senderUid: String? = null,
+        minTimestamp: Long = 0L,
+        maxTimestamp: Long = 0L,
+        contentType: Int = -1,
+        limit: Int = 50,
+    ): List<ReceiveMessage> {
+        if (chatUid.isBlank()) return emptyList()
+        return runCatching {
+            unaryStub(timeoutSeconds = SYNC_CHAT_TIMEOUT_SECONDS).searchMessages(
+                SearchMessagesRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setChatUid(chatUid)
+                    .setQuery(query)
+                    .setSenderUid(senderUid.orEmpty())
+                    .setMinTimestamp(minTimestamp)
+                    .setMaxTimestamp(maxTimestamp)
+                    .setContentType(contentType)
                     .setLimit(limit.coerceIn(1, 100))
                     .build()
             ).messagesList.map { it.toDomain() }

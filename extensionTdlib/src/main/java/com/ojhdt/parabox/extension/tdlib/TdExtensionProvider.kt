@@ -41,6 +41,7 @@ class TdExtensionProvider(
             ExtensionCapability.CAPABILITY_RECALL_MESSAGE,
             ExtensionCapability.CAPABILITY_QUERY_HISTORY,
             ExtensionCapability.CAPABILITY_STREAM_RESOURCE,
+            ExtensionCapability.CAPABILITY_SEARCH_MESSAGES,
         ),
     )
 
