@@ -6,6 +6,7 @@ import com.ojhdtapp.parabox.domain.model.RecentQuery
 import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
+import com.ojhdtapp.paraboxdevelopmentkit.model.contact.ParaboxContact
 import kotlinx.coroutines.flow.Flow
 
 interface MainRepository {
@@ -40,4 +41,10 @@ interface MainRepository {
     suspend fun submitRecentQuery(value: String): Boolean
 
     suspend fun deleteRecentQuery(id: Long): Boolean
+
+    suspend fun syncFriendContacts(
+        pkg: String,
+        connectionId: Long,
+        friends: List<ParaboxContact>,
+    ): Int
 }

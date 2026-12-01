@@ -19,6 +19,8 @@ import com.ojhdtapp.parabox.data.local.entity.ChatUnreadMessagesNumUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactBasicInfoUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactChatCrossRef
 import com.ojhdtapp.parabox.data.local.entity.ContactEntity
+import com.ojhdtapp.parabox.data.local.entity.ContactFriendStatusUpdate
+import com.ojhdtapp.parabox.data.local.entity.ContactFriendSyncUpdate
 import com.ojhdtapp.parabox.data.local.entity.MessageSendResultUpdate
 import com.ojhdtapp.parabox.data.local.entity.MessageVerifyStateUpdate
 import com.ojhdtapp.parabox.data.local.entity.RecentQueryEntity
@@ -30,6 +32,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat
+import com.ojhdtapp.paraboxdevelopmentkit.model.contact.ParaboxContact
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -645,6 +648,81 @@ class MainRepositoryImpl @Inject constructor(
         private const val SELF_CONTACT_UID = "__parabox_self__"
         private const val BADGE_FLUSH_DEBOUNCE_MS = 500L
         private const val UID_QUERY_CHUNK_SIZE = 500
+
+        internal fun isMissingOrPlaceholderNameStatic(value: String?): Boolean {
+            val trimmed = value?.trim().orEmpty()
+            return trimmed.isEmpty() || trimmed.equals("null", ignoreCase = true)
+        }
+
+        internal fun planFriendContactSync(
+            pkg: String,
+            connectionId: Long,
+            existingContacts: List<ContactEntity>,
+            incomingFriends: List<ParaboxContact>,
+        ): FriendSyncPlan {
+            if (pkg.isBlank() || connectionId <= 0L || incomingFriends.isEmpty()) {
+                return FriendSyncPlan(emptyList(), emptyList(), emptyList())
+            }
+            val existingByUid = existingContacts.associateBy { it.uid }
+            val fetchedUids = HashSet<String>(incomingFriends.size)
+            val toInsert = mutableListOf<ContactEntity>()
+            val toUpdate = mutableListOf<ContactFriendSyncUpdate>()
+
+            for (friend in incomingFriends) {
+                val uid = friend.uid.trim()
+                if (uid.isEmpty() || uid == SELF_CONTACT_UID || !fetchedUids.add(uid)) continue
+
+                val incomingName = friend.basicInfo.name
+                    ?.trim()
+                    ?.takeIf { !isMissingOrPlaceholderNameStatic(it) }
+                val incomingAvatar = friend.basicInfo.avatar
+                    .takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+
+                val existing = existingByUid[uid]
+                if (existing != null) {
+                    val targetName = incomingName ?: existing.name
+                    val targetAvatar = incomingAvatar ?: existing.avatar
+                    if (!existing.isFriend ||
+                        targetName != existing.name ||
+                        targetAvatar != existing.avatar
+                    ) {
+                        toUpdate.add(
+                            ContactFriendSyncUpdate(
+                                contactId = existing.contactId,
+                                name = targetName,
+                                avatar = targetAvatar,
+                                isFriend = true,
+                            )
+                        )
+                    }
+                } else {
+                    toInsert.add(
+                        ContactEntity(
+                            name = incomingName ?: uid,
+                            avatar = incomingAvatar ?: ParaboxResourceInfo.ParaboxEmptyInfo,
+                            pkg = pkg,
+                            uid = uid,
+                            connectionId = connectionId,
+                            isFriend = true,
+                        )
+                    )
+                }
+            }
+
+            val toDemote = if (fetchedUids.isEmpty()) {
+                emptyList()
+            } else {
+                existingByUid.values
+                    .filter { it.isFriend && it.uid != SELF_CONTACT_UID && it.uid !in fetchedUids }
+                    .map { ContactFriendStatusUpdate(contactId = it.contactId, isFriend = false) }
+            }
+
+            return FriendSyncPlan(
+                toInsert = toInsert,
+                toUpdate = toUpdate,
+                toDemote = toDemote,
+            )
+        }
     }
 
     override fun getRecentQuery(): Flow<Resource<List<RecentQuery>>> {
@@ -677,8 +755,37 @@ class MainRepositoryImpl @Inject constructor(
         return db.recentQueryDao.deleteRecentQueryById(id) == 1
     }
 
-    private fun String?.isMissingOrPlaceholderName(): Boolean {
-        val trimmed = this?.trim().orEmpty()
-        return trimmed.isEmpty() || trimmed.equals("null", ignoreCase = true)
+    override suspend fun syncFriendContacts(
+        pkg: String,
+        connectionId: Long,
+        friends: List<ParaboxContact>,
+    ): Int {
+        if (pkg.isBlank() || connectionId <= 0L || friends.isEmpty()) return 0
+        return withContext(Dispatchers.IO) {
+            db.withTransaction {
+                val existing = db.contactDao.getContactsByConnection(pkg, connectionId)
+                val plan = planFriendContactSync(
+                    pkg = pkg,
+                    connectionId = connectionId,
+                    existingContacts = existing,
+                    incomingFriends = friends,
+                )
+                plan.toInsert.forEach { db.contactDao.insertContact(it) }
+                plan.toUpdate.forEach { db.contactDao.updateFriendSync(it) }
+                plan.toDemote.forEach { db.contactDao.updateFriendStatus(it) }
+                plan.totalChanges
+            }
+        }
     }
+
+    internal data class FriendSyncPlan(
+        val toInsert: List<ContactEntity>,
+        val toUpdate: List<ContactFriendSyncUpdate>,
+        val toDemote: List<ContactFriendStatusUpdate>,
+    ) {
+        val totalChanges: Int
+            get() = toInsert.size + toUpdate.size + toDemote.size
+    }
+
+    private fun String?.isMissingOrPlaceholderName(): Boolean = isMissingOrPlaceholderNameStatic(this)
 }

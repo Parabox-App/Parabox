@@ -40,3 +40,23 @@ data class ContactBasicInfoUpdate(
     @ColumnInfo(name = "avatar")
     val avatar: ParaboxResourceInfo,
 )
+
+@Entity
+data class ContactFriendSyncUpdate(
+    @ColumnInfo(name = "contactId")
+    val contactId: Long,
+    @ColumnInfo(name = "name")
+    val name: String?,
+    @ColumnInfo(name = "avatar")
+    val avatar: ParaboxResourceInfo,
+    @ColumnInfo(name = "isFriend")
+    val isFriend: Boolean,
+)
+
+@Entity
+data class ContactFriendStatusUpdate(
+    @ColumnInfo(name = "contactId")
+    val contactId: Long,
+    @ColumnInfo(name = "isFriend")
+    val isFriend: Boolean,
+)

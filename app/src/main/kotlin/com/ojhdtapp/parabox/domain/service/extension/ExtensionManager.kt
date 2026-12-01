@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -92,6 +93,8 @@ class ExtensionManager @Inject constructor(
 
     private var awaitInitActionResJob: Job? = null
     private val currentFcmToken = MutableStateFlow<String?>(null)
+    private val lastContactSyncAtMs = ConcurrentHashMap<Long, Long>()
+    private val inFlightContactSync = ConcurrentHashMap.newKeySet<Long>()
 
     private val extensionPackageActionReceiver: ExtensionPackageActionReceiver by lazy {
         ExtensionPackageActionReceiver()
@@ -653,10 +656,59 @@ class ExtensionManager @Inject constructor(
                         runCatching { connectionSuccess.registerPushToken(token) }
                             .onFailure { Log.w(TAG, "Auto registerPushToken failed for ${connectionSuccess.alias}: ${it.message}") }
                     }
+                    managerScope.launch {
+                        syncContactsInternal(connectionSuccess, force = false)
+                    }
                 }
             }
         }
         return connectionSuccess
+    }
+
+    suspend fun syncContactsForConnection(connectionId: Long, force: Boolean = true): Int {
+        val conn = _connectionFlow.value
+            .filterIsInstance<Connection.ConnectionSuccess>()
+            .find { it.connectionId == connectionId }
+            ?: return 0
+        return syncContactsInternal(conn, force = force)
+    }
+
+    private suspend fun syncContactsInternal(
+        connection: Connection.ConnectionSuccess,
+        force: Boolean,
+    ): Int {
+        val connId = connection.connectionId
+        val now = System.currentTimeMillis()
+        if (!force) {
+            val lastSync = lastContactSyncAtMs[connId] ?: 0L
+            if (now - lastSync < CONTACT_SYNC_MIN_INTERVAL_MS) {
+                return 0
+            }
+        }
+        if (!inFlightContactSync.add(connId)) return 0
+        return try {
+            val contacts = connection.getContacts()
+            if (contacts.isEmpty()) {
+                0
+            } else {
+                val changed = mainRepository.syncFriendContacts(
+                    pkg = connection.toExtensionInfo().pkg,
+                    connectionId = connId,
+                    friends = contacts,
+                )
+                lastContactSyncAtMs[connId] = System.currentTimeMillis()
+                Log.i(
+                    TAG,
+                    "Synced ${contacts.size} friend contacts (changed=$changed) for ${connection.alias} (connId=$connId)",
+                )
+                changed
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Auto syncContacts failed for ${connection.alias} (connId=$connId): ${e.message}")
+            0
+        } finally {
+            inFlightContactSync.remove(connId)
+        }
     }
 
     private suspend fun resolveEndpointForConnection(connection: Connection): ExtensionEndpoint? {
@@ -780,6 +832,7 @@ class ExtensionManager @Inject constructor(
         private const val RPC_TIMEOUT_SECONDS = 12L
         private const val WIZARD_RPC_TIMEOUT_SECONDS = 45L
         private const val PUSH_WAKE_CONNECTION_WAIT_MS = 8_000L
+        private const val CONTACT_SYNC_MIN_INTERVAL_MS = 10 * 60_000L
         private const val PUSH_PREVIEW_MARKER_KEY = "__parabox_push_preview__"
 
         private val aliasAction = ParaboxInitAction.TextInputAction(

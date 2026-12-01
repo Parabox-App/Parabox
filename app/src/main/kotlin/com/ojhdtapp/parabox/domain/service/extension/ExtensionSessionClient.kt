@@ -487,7 +487,7 @@ class ExtensionSessionClient(
 
     suspend fun getContacts(): List<ParaboxContact> {
         return runCatching {
-            unaryStub().getContacts(
+            unaryStub(timeoutSeconds = SYNC_CHAT_TIMEOUT_SECONDS).getContacts(
                 SessionScopedRequest.newBuilder().setSessionId(sessionId).build()
             ).contactsList.map { it.toDomain() }
         }.getOrDefault(emptyList())
