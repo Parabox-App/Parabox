@@ -55,6 +55,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.input.TextFieldDecorator
@@ -64,11 +66,14 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.KeyboardVoice
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwitchAccount
+import androidx.compose.ui.text.input.ImeAction
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
@@ -440,36 +445,74 @@ fun EditArea(
                         }) {
                         when (it) {
                             EditAreaMode.LOCATION_PICKER -> {
-                                Box(
+                                val pickerState = state.locationPickerState
+                                Row(
                                     modifier = Modifier
-                                        .defaultMinSize(minHeight = TextFieldDefaults.MinHeight)
-                                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.CenterStart
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = if (compact) 48.dp else TextFieldDefaults.MinHeight)
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    when (state.locationPickerState.selectedLocationAddressLoadState) {
-                                        LoadState.SUCCESS -> {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = "搜索地点",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) {
+                                        if (pickerState.searchQuery.isEmpty()) {
                                             Text(
-                                                text = state.locationPickerState.selectedLocationAddress,
+                                                text = "搜索地点或兴趣点",
+                                                style = MaterialTheme.typography.bodyLarge,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-
-                                        LoadState.LOADING -> {
-                                            Text(
-                                                text = "正在加载位置信息……",
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                        androidx.compose.foundation.text.BasicTextField(
+                                            value = pickerState.searchQuery,
+                                            onValueChange = {
+                                                onEvent(MessagePageEvent.UpdateLocationSearchQuery(it))
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyLarge.merge(
+                                                TextStyle(color = MaterialTheme.colorScheme.onSurface)
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(
+                                                onSearch = {
+                                                    if (pickerState.searchQuery.isNotBlank()) {
+                                                        onEvent(MessagePageEvent.UpdateLocationSearchQuery(pickerState.searchQuery))
+                                                    }
+                                                }
+                                            ),
+                                        )
+                                    }
+                                    when {
+                                        pickerState.isSearching -> {
+                                            androidx.compose.material3.CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
                                             )
                                         }
-
-                                        LoadState.ERROR -> {
-                                            Text(
-                                                text = "无结果",
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                        pickerState.searchQuery.isNotEmpty() -> {
+                                            IconButton(
+                                                onClick = { onEvent(MessagePageEvent.ClearLocationSearch) },
+                                                modifier = Modifier.size(32.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Close,
+                                                    contentDescription = "清除搜索",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }

@@ -111,6 +111,7 @@ import com.ojhdtapp.parabox.ui.message.chat.ChatImagePreviewerEffectHost
 import com.ojhdtapp.parabox.ui.message.chat.ChatInfoExtraPane
 import com.ojhdtapp.parabox.ui.message.chat.ChatPage
 import com.ojhdtapp.parabox.ui.message.chat.EmptyChatPage
+import com.ojhdtapp.parabox.ui.message.chat.LocationPreviewer
 import com.ojhdtapp.parabox.ui.message.chat.MyImagePreviewer
 import com.ojhdtapp.parabox.ui.message.chat.rememberChatImagePreviewerState
 import com.ojhdtapp.parabox.ui.navigation.AppNavTransitions
@@ -599,6 +600,12 @@ class MainActivity : AppCompatActivity() {
                                                 previewerState = previewerState,
                                                 state = messageState.chatDetail,
                                                 layoutType = layoutType,
+                                                onEvent = messagePageViewModel::sendEvent,
+                                            )
+
+                                            // Fullscreen location previewer with predictive back overlay
+                                            LocationPreviewer(
+                                                state = messageState.chatDetail,
                                                 onEvent = messagePageViewModel::sendEvent,
                                             )
 

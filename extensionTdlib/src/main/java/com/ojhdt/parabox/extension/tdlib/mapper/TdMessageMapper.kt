@@ -182,6 +182,23 @@ object TdMessageMapper {
                 }
             }
 
+            is TdApi.MessageVenue -> {
+                val venue = content.venue
+                val loc = venue?.location
+                if (loc != null) {
+                    elements.add(
+                        ParaboxLocation(
+                            latitude = loc.latitude,
+                            longitude = loc.longitude,
+                            name = venue.title?.takeIf { it.isNotBlank() },
+                            description = venue.address?.takeIf { it.isNotBlank() },
+                        )
+                    )
+                } else {
+                    elements.add(ParaboxUnsupported)
+                }
+            }
+
             is TdApi.MessageSticker -> {
                 val emoji = content.sticker?.emoji.orEmpty()
                 elements.add(ParaboxPlainText("[贴纸${if (emoji.isNotEmpty()) " $emoji" else ""}]"))
@@ -409,6 +426,23 @@ object TdMessageMapper {
                             longitude = loc.longitude,
                             name = null,
                             description = null,
+                        )
+                    )
+                } else {
+                    elements.add(ParaboxUnsupported)
+                }
+            }
+
+            is TdApi.MessageVenue -> {
+                val venue = content.venue
+                val loc = venue?.location
+                if (loc != null) {
+                    elements.add(
+                        ParaboxLocation(
+                            latitude = loc.latitude,
+                            longitude = loc.longitude,
+                            name = venue.title?.takeIf { it.isNotBlank() },
+                            description = venue.address?.takeIf { it.isNotBlank() },
                         )
                     )
                 } else {
@@ -682,14 +716,31 @@ object TdMessageMapper {
                     }
                 }
                 is ParaboxLocation -> {
-                    mediaContents.add(
-                        TdApi.InputMessageLocation(
-                            TdApi.Location(element.latitude, element.longitude, 0.0),
-                            0,
-                            0,
-                            0,
+                    val venueTitle = element.name?.trim().orEmpty()
+                    val venueAddress = element.description?.trim().orEmpty()
+                    if (venueTitle.isNotEmpty() || venueAddress.isNotEmpty()) {
+                        mediaContents.add(
+                            TdApi.InputMessageVenue(
+                                TdApi.Venue(
+                                    TdApi.Location(element.latitude, element.longitude, 0.0),
+                                    venueTitle.ifEmpty { venueAddress },
+                                    venueAddress,
+                                    "",
+                                    "",
+                                    "",
+                                )
+                            )
                         )
-                    )
+                    } else {
+                        mediaContents.add(
+                            TdApi.InputMessageLocation(
+                                TdApi.Location(element.latitude, element.longitude, 0.0),
+                                0,
+                                0,
+                                0,
+                            )
+                        )
+                    }
                 }
                 else -> {
                     val fallback = element.contentToString()

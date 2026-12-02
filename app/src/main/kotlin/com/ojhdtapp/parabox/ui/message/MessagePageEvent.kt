@@ -3,6 +3,7 @@ package com.ojhdtapp.parabox.ui.message
 import android.net.Uri
 import com.google.android.gms.maps.model.LatLng
 import com.ojhdtapp.parabox.core.util.LoadState
+import com.ojhdtapp.parabox.core.util.PlaceCandidate
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.Message
@@ -14,6 +15,7 @@ import com.ojhdtapp.parabox.ui.message.chat.EditAreaMode
 import com.ojhdtapp.parabox.ui.message.chat.ToolbarState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
 import java.io.File
 
 sealed interface MessagePageEvent : UiEvent {
@@ -84,6 +86,22 @@ sealed interface MessagePageEvent : UiEvent {
     data class UpdateLocation(val location: LatLng): MessagePageEvent
     data class UpdateSelectedLocation(val location: LatLng): MessagePageEvent
     data class UpdateSelectedLocationAddress(val address: String, val loadState: LoadState): MessagePageEvent
+    data class UpdateLocationSearchQuery(val query: String): MessagePageEvent
+    data class UpdateLocationSearchCandidates(
+        val candidates: List<PlaceCandidate>,
+        val isSearching: Boolean,
+        val showDropdown: Boolean,
+    ): MessagePageEvent
+    data class SelectPlaceCandidate(val candidate: PlaceCandidate): MessagePageEvent
+    data class ApplyResolvedPlace(
+        val location: LatLng,
+        val name: String,
+        val address: String,
+    ): MessagePageEvent
+    data object ClearLocationSearch: MessagePageEvent
+    data class OpenLocationPreviewer(val location: ParaboxLocation): MessagePageEvent
+    data object CloseLocationPreviewer: MessagePageEvent
+    data class ExpandLocationPreviewerMenu(val expand: Boolean): MessagePageEvent
     data class QueryLatestMessageSenderOfChatWithCache(val senderId: Long): MessagePageEvent {
         override val lock: Boolean
             get() = true

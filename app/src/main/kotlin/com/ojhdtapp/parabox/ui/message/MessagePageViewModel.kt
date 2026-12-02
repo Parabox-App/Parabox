@@ -12,10 +12,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.libraries.places.api.model.AutocompleteSessionToken
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.core.util.LocationUtil
+import com.ojhdtapp.parabox.core.util.PlaceCandidate
+import com.ojhdtapp.parabox.core.util.PlacesSearchService
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.buildFileName
 import com.ojhdtapp.parabox.domain.model.Chat
@@ -86,6 +89,7 @@ class MessagePageViewModel @Inject constructor(
     val getContact: GetContact,
     val updateChat: UpdateChat,
     val locationUtil: LocationUtil,
+    val placesSearchService: PlacesSearchService,
     val fileUtil: FileUtil,
     val extensionManager: ExtensionManager,
     val mainRepository: MainRepository,
@@ -1280,8 +1284,10 @@ class MessagePageViewModel @Inject constructor(
                         editAreaState = state.chatDetail.editAreaState.copy(
                             locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
                                 selectedLocation = event.location,
+                                selectedLocationName = "",
                                 selectedLocationAddress = "",
-                                selectedLocationAddressLoadState = LoadState.LOADING
+                                selectedLocationAddressLoadState = LoadState.LOADING,
+                                showSearchDropdown = false,
                             )
                         ),
                     )
@@ -1297,6 +1303,126 @@ class MessagePageViewModel @Inject constructor(
                                 selectedLocationAddressLoadState = event.loadState
                             )
                         ),
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateLocationSearchQuery -> {
+                val query = event.query
+                triggerLocationPlaceSearch(query, state.chatDetail.editAreaState.locationPickerState)
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                searchQuery = query,
+                                isSearching = query.isNotBlank(),
+                                showSearchDropdown = query.isNotBlank(),
+                                searchCandidates = if (query.isBlank()) {
+                                    emptyList()
+                                } else {
+                                    state.chatDetail.editAreaState.locationPickerState.searchCandidates
+                                },
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateLocationSearchCandidates -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                searchCandidates = event.candidates,
+                                isSearching = event.isSearching,
+                                showSearchDropdown = event.showDropdown,
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.SelectPlaceCandidate -> {
+                resolveSelectedPlaceCandidate(event.candidate)
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                selectedLocationName = event.candidate.primaryText,
+                                selectedLocationAddress = event.candidate.secondaryText,
+                                selectedLocationAddressLoadState = LoadState.LOADING,
+                                showSearchDropdown = false,
+                                isSearching = false,
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.ApplyResolvedPlace -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                selectedLocation = event.location,
+                                selectedLocationName = event.name,
+                                selectedLocationAddress = event.address,
+                                selectedLocationAddressLoadState = LoadState.SUCCESS,
+                                showSearchDropdown = false,
+                                cameraMoveNonce = state.chatDetail.editAreaState.locationPickerState.cameraMoveNonce + 1,
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.ClearLocationSearch -> {
+                locationSearchJob?.cancel()
+                locationSearchSessionToken = null
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                searchQuery = "",
+                                searchCandidates = emptyList(),
+                                isSearching = false,
+                                showSearchDropdown = false,
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.OpenLocationPreviewer -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        locationPreviewerState = MessagePageState.LocationPreviewerState(
+                            visible = true,
+                            location = event.location,
+                            expandMenu = false,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.CloseLocationPreviewer -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        locationPreviewerState = MessagePageState.LocationPreviewerState(
+                            visible = false,
+                            location = null,
+                            expandMenu = false,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.ExpandLocationPreviewerMenu -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        locationPreviewerState = state.chatDetail.locationPreviewerState.copy(
+                            expandMenu = event.expand,
+                        )
                     )
                 )
             }
@@ -1644,7 +1770,12 @@ class MessagePageViewModel @Inject constructor(
     }
 
     private var locationCollectionJob: Job? = null
+    private var locationSearchJob: Job? = null
+    private var placeResolveJob: Job? = null
+    private var locationSearchSessionToken: AutocompleteSessionToken? = null
+
     private fun beginLocationCollection() {
+        locationCollectionJob?.cancel()
         locationCollectionJob = viewModelScope.launch(Dispatchers.IO) {
             locationUtil.requestLocationUpdates().collectLatest {
                 if (it is Resource.Success) {
@@ -1656,6 +1787,69 @@ class MessagePageViewModel @Inject constructor(
 
     private fun cancelLocationCollection() {
         locationCollectionJob?.cancel()
+        locationSearchJob?.cancel()
+        placeResolveJob?.cancel()
+        locationSearchSessionToken = null
+    }
+
+    private fun triggerLocationPlaceSearch(
+        query: String,
+        pickerState: MessagePageState.LocationPickerState,
+    ) {
+        locationSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            locationSearchSessionToken = null
+            return
+        }
+        val token = locationSearchSessionToken ?: placesSearchService.newSessionToken().also {
+            locationSearchSessionToken = it
+        }
+        val biasCenter = when {
+            pickerState.selectedLocation.latitude != 0.0 || pickerState.selectedLocation.longitude != 0.0 ->
+                pickerState.selectedLocation
+            pickerState.firstLocationGotten -> pickerState.currentLocation
+            else -> null
+        }
+        locationSearchJob = viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(350L)
+            val candidates = runCatching {
+                placesSearchService.searchPlaces(
+                    query = trimmed,
+                    biasCenter = biasCenter,
+                    sessionToken = token,
+                )
+            }.getOrDefault(emptyList())
+            sendEvent(
+                MessagePageEvent.UpdateLocationSearchCandidates(
+                    candidates = candidates,
+                    isSearching = false,
+                    showDropdown = true,
+                )
+            )
+        }
+    }
+
+    private fun resolveSelectedPlaceCandidate(candidate: PlaceCandidate) {
+        placeResolveJob?.cancel()
+        val token = locationSearchSessionToken ?: placesSearchService.newSessionToken()
+        locationSearchSessionToken = null
+        placeResolveJob = viewModelScope.launch(Dispatchers.IO) {
+            val detail = runCatching {
+                placesSearchService.resolveCandidate(candidate, token)
+            }.getOrNull()
+            if (detail != null) {
+                sendEvent(
+                    MessagePageEvent.ApplyResolvedPlace(
+                        location = detail.latLng,
+                        name = detail.name,
+                        address = detail.address,
+                    )
+                )
+            } else {
+                sendEvent(MessagePageEvent.UpdateSelectedLocationAddress("", LoadState.ERROR))
+            }
+        }
     }
 
     private fun queryAddressOfSelectedLocation(location: LatLng) {
@@ -1748,16 +1942,25 @@ class MessagePageViewModel @Inject constructor(
         val editState = uiState.value.chatDetail.editAreaState
         val contents = when (editState.mode) {
             EditAreaMode.LOCATION_PICKER -> {
-                val loc = editState.locationPickerState.selectedLocation
-                if (loc.latitude == 0.0 && loc.longitude == 0.0 && !editState.locationPickerState.firstLocationGotten) {
+                val pickerState = editState.locationPickerState
+                val loc = pickerState.selectedLocation
+                if (loc.latitude == 0.0 && loc.longitude == 0.0 && !pickerState.firstLocationGotten) {
                     return null
+                }
+                val placeName = pickerState.selectedLocationName.trim()
+                val placeAddress = pickerState.selectedLocationAddress.trim()
+                val resolvedName = placeName.ifBlank { placeAddress.ifBlank { null } }
+                val resolvedDescription = if (placeName.isNotBlank() && placeAddress.isNotBlank() && placeAddress != placeName) {
+                    placeAddress
+                } else {
+                    null
                 }
                 listOf(
                     ParaboxLocation(
                         latitude = loc.latitude,
                         longitude = loc.longitude,
-                        name = editState.locationPickerState.selectedLocationAddress.ifBlank { null },
-                        description = null,
+                        name = resolvedName,
+                        description = resolvedDescription,
                     )
                 )
             }

@@ -977,6 +977,10 @@ fun NormalChatPage(
                 layoutType = layoutType,
                 onEvent = onEvent,
             )
+            LocationPreviewer(
+                state = state.chatDetail,
+                onEvent = onEvent,
+            )
         }
     }
 }

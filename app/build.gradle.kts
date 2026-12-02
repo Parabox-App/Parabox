@@ -233,9 +233,6 @@ dependencies {
     compileOnly("io.ktor:ktor-client-core:$ktorVersion")
     compileOnly("io.ktor:ktor-client-okhttp:$ktorVersion")
 
-    // Pine
-    implementation("top.canyie.pine:core:0.2.9")
-
     // Pinyin
     implementation("com.belerweb:pinyin4j:2.5.1")
 
@@ -262,6 +259,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.maps.android:maps-compose:2.11.4")
     implementation("com.google.android.gms:play-services-maps:19.0.0")
+    implementation("com.google.android.libraries.places:places:4.1.0")
 
     // Google Drive Api
     implementation("com.google.android.gms:play-services-auth:21.2.0")

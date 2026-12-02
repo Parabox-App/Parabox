@@ -141,7 +141,8 @@ class TdMessageMapperTest {
         assertEquals(2, outbound.contents.size)
         assertTrue(outbound.contents[0] is TdApi.InputMessageText)
         assertEquals("Reply body", (outbound.contents[0] as TdApi.InputMessageText).text.text)
-        assertTrue(outbound.contents[1] is TdApi.InputMessageLocation)
+        assertTrue(outbound.contents[1] is TdApi.InputMessageVenue)
+        assertEquals("Tokyo", (outbound.contents[1] as TdApi.InputMessageVenue).venue.title)
     }
 
     @Test
@@ -668,5 +669,103 @@ class TdMessageMapperTest {
         )
         assertEquals(ParaboxPlainText("Listen to this"), musicElems[1])
         assertEquals(0, downloadCount)
+    }
+
+    @Test
+    fun inboundAndOutboundVenueAndLocationMapping() = runBlocking {
+        // 1. Inbound MessageVenue -> ParaboxLocation with name & description
+        val venueMsg = TdApi.Message().apply {
+            id = 910L
+            chatId = -10010L
+            date = 1700000300
+            content = TdApi.MessageVenue(
+                TdApi.Venue(
+                    TdApi.Location(31.2304, 121.4737, 0.0),
+                    "People's Square",
+                    "Huangpu, Shanghai",
+                    "foursquare",
+                    "v_1",
+                    "park",
+                )
+            )
+        }
+        val venueElems = TdMessageMapper.mapMessageContentToElements(
+            message = venueMsg,
+            client = dummyClient,
+            mediaBridge = dummyMediaBridge,
+            hostPackageName = "com.ojhdtapp.parabox",
+            autoDownloadMedia = false,
+            maxDownloadBytes = 10_000_000L,
+            sessionId = "conn-7",
+        )
+        assertEquals(1, venueElems.size)
+        val parsedVenue = venueElems[0] as com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
+        assertEquals(31.2304, parsedVenue.latitude, 0.0001)
+        assertEquals(121.4737, parsedVenue.longitude, 0.0001)
+        assertEquals("People's Square", parsedVenue.name)
+        assertEquals("Huangpu, Shanghai", parsedVenue.description)
+
+        // Quote preview for MessageVenue
+        val quoteElems = TdMessageMapper.mapContentToQuotePreviewElements(venueMsg.content)
+        assertEquals(1, quoteElems.size)
+        val quotedVenue = quoteElems[0] as com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
+        assertEquals("People's Square", quotedVenue.name)
+        assertEquals("Huangpu, Shanghai", quotedVenue.description)
+
+        // 2. Outbound ParaboxLocation with name -> InputMessageVenue
+        val dummyChat = com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat(
+            basicInfo = com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo(
+                name = "Test",
+                avatar = ParaboxResourceInfo.ParaboxEmptyInfo,
+            ),
+            type = com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat.TYPE_GROUP,
+            uid = "-10010",
+        )
+        val namedOutbound = TdMessageMapper.mapSendMessageToOutbound(
+            sendMessage = com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage(
+                contents = listOf(
+                    com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation(
+                        latitude = 35.6812,
+                        longitude = 139.7671,
+                        name = "Tokyo Station",
+                        description = "Chiyoda, Tokyo",
+                    )
+                ),
+                chat = dummyChat,
+                timestamp = 1700000300000L,
+                uuid = "u1",
+            ),
+            accountId = "acc-1",
+            mediaBridge = dummyMediaBridge,
+        )
+        assertEquals(1, namedOutbound.contents.size)
+        val inputVenue = namedOutbound.contents[0] as TdApi.InputMessageVenue
+        assertEquals(35.6812, inputVenue.venue.location.latitude, 0.0001)
+        assertEquals(139.7671, inputVenue.venue.location.longitude, 0.0001)
+        assertEquals("Tokyo Station", inputVenue.venue.title)
+        assertEquals("Chiyoda, Tokyo", inputVenue.venue.address)
+
+        // 3. Outbound ParaboxLocation without name/description -> InputMessageLocation
+        val bareOutbound = TdMessageMapper.mapSendMessageToOutbound(
+            sendMessage = com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage(
+                contents = listOf(
+                    com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation(
+                        latitude = 35.6812,
+                        longitude = 139.7671,
+                        name = null,
+                        description = null,
+                    )
+                ),
+                chat = dummyChat,
+                timestamp = 1700000301000L,
+                uuid = "u2",
+            ),
+            accountId = "acc-1",
+            mediaBridge = dummyMediaBridge,
+        )
+        assertEquals(1, bareOutbound.contents.size)
+        val inputLocation = bareOutbound.contents[0] as TdApi.InputMessageLocation
+        assertEquals(35.6812, inputLocation.location.latitude, 0.0001)
+        assertEquals(139.7671, inputLocation.location.longitude, 0.0001)
     }
 }

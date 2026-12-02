@@ -433,6 +433,13 @@ fun MessageItem(
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                             isMenuVisible = true
                                         },
+                                        onLocationClick = { loc ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                onEvent(MessagePageEvent.OpenLocationPreviewer(loc))
+                                            }
+                                        },
                                         onQuoteReplyClick = onQuoteReplyClick,
                                         resolveQuoteFallback = resolveQuoteFallback,
                                     )
@@ -480,6 +487,7 @@ private fun ParaboxMessageElement.toLayout(
     atCache: Map<String, Resource<Contact>>,
     onImageClick: (elementId: Long) -> Unit,
     onImageLongClick: () -> Unit,
+    onLocationClick: (ParaboxLocation) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit,
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)?,
 ) {
@@ -570,9 +578,11 @@ private fun ParaboxMessageElement.toLayout(
         )
         is ParaboxLocation -> LocationLayout(
             name = name,
+            description = description,
             latitude = latitude,
             longitude = longitude,
             textColor = textColor,
+            onClick = { onLocationClick(this) },
         )
         is ParaboxQuoteReply -> {
             val rawSenderName = sender?.basicInfo?.name?.takeIf { it.isNotBlank() }

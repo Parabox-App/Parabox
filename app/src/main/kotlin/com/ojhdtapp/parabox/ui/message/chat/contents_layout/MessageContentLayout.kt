@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay
@@ -730,20 +731,113 @@ fun VideoLayout(
 fun LocationLayout(
     modifier: Modifier = Modifier,
     name: String? = null,
+    description: String? = null,
     latitude: Double = 0.0,
     longitude: Double = 0.0,
     textColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    onClick: (() -> Unit)? = null,
 ) {
-    val label = if (!name.isNullOrBlank()) {
-        "[位置] $name"
-    } else {
-        String.format("[位置] %.5f, %.5f", latitude, longitude)
+    val context = LocalContext.current
+    val apiKey = remember(context) {
+        com.ojhdtapp.parabox.core.util.MapExternalLauncher.readMapsStaticApiKey(context)
     }
-    Text(
-        modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-        text = label,
-        color = textColor,
-    )
+    val staticMapUrl = remember(latitude, longitude, apiKey) {
+        com.ojhdtapp.parabox.core.util.MapExternalLauncher.buildStaticMapUrl(
+            latitude = latitude,
+            longitude = longitude,
+            apiKey = apiKey,
+        )
+    }
+    var mapLoadFailed by remember(staticMapUrl) { mutableStateOf(false) }
+
+    val titleText = name?.trim()?.takeIf { it.isNotEmpty() } ?: "位置信息"
+    val coordText = remember(latitude, longitude) {
+        String.format(java.util.Locale.US, "%.5f, %.5f", latitude, longitude)
+    }
+    val subtitleText = description?.trim()?.takeIf { it.isNotEmpty() && it != titleText } ?: coordText
+    val clickModifier = if (onClick != null) {
+        Modifier.clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
+
+    Column(
+        modifier = modifier
+            .width(240.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .then(clickModifier),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(130.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (staticMapUrl != null && !mapLoadFailed) {
+                coil.compose.AsyncImage(
+                    model = coil.request.ImageRequest.Builder(context)
+                        .data(staticMapUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = titleText,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    onError = { mapLoadFailed = true },
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.LocationOn,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = coordText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.titleSmall,
+                color = textColor,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitleText,
+                style = MaterialTheme.typography.bodySmall,
+                color = textColor.copy(alpha = 0.78f),
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

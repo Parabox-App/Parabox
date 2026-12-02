@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.text.input.TextFieldValue
 import com.google.android.gms.maps.model.LatLng
 import com.ojhdtapp.parabox.core.util.LoadState
+import com.ojhdtapp.parabox.core.util.PlaceCandidate
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.Chat
@@ -19,6 +20,7 @@ import com.ojhdtapp.parabox.ui.message.chat.EditAreaMode
 import com.ojhdtapp.parabox.ui.message.chat.ToolbarState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,6 +44,7 @@ data class MessagePageState(
         val selectedMessageList: List<Message> = emptyList(),
         val openDeleteMessageConfirmDialog: Boolean = false,
         val imagePreviewerState: ImagePreviewerState = ImagePreviewerState(),
+        val locationPreviewerState: LocationPreviewerState = LocationPreviewerState(),
         val editAreaState: EditAreaState = EditAreaState(),
         val infoAreaState: InfoAreaState = InfoAreaState(),
         val chatSearchState: ChatSearchState = ChatSearchState(),
@@ -114,11 +117,23 @@ data class MessagePageState(
         )
     }
 
+    data class LocationPreviewerState(
+        val visible: Boolean = false,
+        val location: ParaboxLocation? = null,
+        val expandMenu: Boolean = false,
+    )
+
     data class LocationPickerState(
         val currentLocation: LatLng = LatLng(0.0, 0.0),
         val selectedLocation: LatLng = LatLng(0.0, 0.0),
         val firstLocationGotten: Boolean = false,
+        val selectedLocationName: String = "",
         val selectedLocationAddress: String = "",
         val selectedLocationAddressLoadState: LoadState = LoadState.LOADING,
+        val searchQuery: String = "",
+        val searchCandidates: List<PlaceCandidate> = emptyList(),
+        val isSearching: Boolean = false,
+        val showSearchDropdown: Boolean = false,
+        val cameraMoveNonce: Int = 0,
     )
 }

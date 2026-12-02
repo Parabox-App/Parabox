@@ -29,6 +29,10 @@
 
             <data android:mimeType="vnd.android.cursor.dir/event" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
     </queries>
 
     <application
@@ -58,7 +62,10 @@
             android:resource="@drawable/ic_stat_name" />
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="${MAPS_API_KEY}" /> <!-- <activity -->
+            android:value="${MAPS_API_KEY}" />
+        <meta-data
+            android:name="com.google.android.geo.STATIC_API_KEY"
+            android:value="${MAPS_STATIC_API_KEY}" /> <!-- <activity -->
         <!-- android:name=".ui.bubble.BubbleActivity" -->
         <!-- android:allowEmbedded="true" -->
         <!-- android:documentLaunchMode="always" -->
