@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -163,17 +164,26 @@ fun NewChatBottomSheet(
                         },
                         enabled = editingChat == null || tab == MainSharedState.NewChatSheetTab.COMPILE_CHAT,
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
-                        icon = {
-                            SegmentedButtonDefaults.Icon(active = selectedTab == tab) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        },
+                        icon = {},
                     ) {
-                        Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+                            )
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                            )
+                        }
                     }
                 }
             }

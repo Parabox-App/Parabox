@@ -301,7 +301,6 @@ fun RecentSearchContent(
                             subTitle = null
                         ) {
                             onEvent(MainSharedEvent.LoadMessage(it))
-                            onEvent(MainSharedEvent.MenuNavigate(MenuNavigateTarget.Message))
                             if (layoutType != LayoutType.SPLIT) {
                                 onEvent(MainSharedEvent.TriggerSearchBar(false))
                             }
@@ -434,10 +433,11 @@ fun RecentSearchContent(
                                 }
                             },
                         ) {
-                            onEvent(MainSharedEvent.LoadMessage(it.chat!!, it.message.messageId))
-                            onEvent(MainSharedEvent.MenuNavigate(MenuNavigateTarget.Message))
-                            if (layoutType != LayoutType.SPLIT) {
-                                onEvent(MainSharedEvent.TriggerSearchBar(false))
+                            it.chat?.let { chat ->
+                                onEvent(MainSharedEvent.LoadMessage(chat, it.message.messageId))
+                                if (layoutType != LayoutType.SPLIT) {
+                                    onEvent(MainSharedEvent.TriggerSearchBar(false))
+                                }
                             }
                         }
                     }
@@ -576,7 +576,6 @@ fun TypingSearchContent(
                             subTitle = null
                         ) {
                             onEvent(MainSharedEvent.LoadMessage(it))
-                            onEvent(MainSharedEvent.MenuNavigate(MenuNavigateTarget.Message))
                             if (layoutType != LayoutType.SPLIT) {
                                 onEvent(MainSharedEvent.TriggerSearchBar(false))
                             }
@@ -725,7 +724,6 @@ fun TypingSearchContent(
                             },
                         ) {
                             onEvent(MainSharedEvent.LoadMessage(it.chat, it.message.messageId))
-                            onEvent(MainSharedEvent.MenuNavigate(MenuNavigateTarget.Message))
                             if (layoutType != LayoutType.SPLIT) {
                                 onEvent(MainSharedEvent.TriggerSearchBar(false))
                             }
@@ -1021,10 +1019,11 @@ fun DoneSearchMessageContent(
                     }
                 },
             ) {
-                onEvent(MainSharedEvent.LoadMessage(res.chat!!, res.message.messageId))
-                onEvent(MainSharedEvent.MenuNavigate(MenuNavigateTarget.Message))
-                if (layoutType != LayoutType.SPLIT) {
-                    onEvent(MainSharedEvent.TriggerSearchBar(false))
+                res.chat?.let { chat ->
+                    onEvent(MainSharedEvent.LoadMessage(chat, res.message.messageId))
+                    if (layoutType != LayoutType.SPLIT) {
+                        onEvent(MainSharedEvent.TriggerSearchBar(false))
+                    }
                 }
             }
         }
@@ -1228,7 +1227,6 @@ fun DoneSearchChatContent(
                 subTitle = null,
             ) {
                 onEvent(MainSharedEvent.LoadMessage(res))
-                onEvent(MainSharedEvent.MenuNavigate(MenuNavigateTarget.Message))
                 if (layoutType != LayoutType.SPLIT) {
                     onEvent(MainSharedEvent.TriggerSearchBar(false))
                 }

@@ -343,8 +343,17 @@ class MainActivity : AppCompatActivity() {
                     LaunchedEffect(Unit) {
                         mainSharedViewModel.uiEffect
                             .flowWithLifecycle(lifecycleOwner.lifecycle, Lifecycle.State.STARTED)
-                            .collectLatest { effect ->
+                            .collect { effect ->
                                 when (effect) {
+                                    is MainSharedEffect.LoadMessage -> {
+                                        while (rootBackStack.size > 1) {
+                                            rootBackStack.removeLastOrNull()
+                                        }
+                                        messagePageViewModel.sendEvent(
+                                            MessagePageEvent.LoadMessage(effect.chat, effect.scrollToMessageId)
+                                        )
+                                        openChatDetail()
+                                    }
                                     is MainSharedEffect.MenuNavigate -> {
                                         while (rootBackStack.size > 1) {
                                             rootBackStack.removeLastOrNull()

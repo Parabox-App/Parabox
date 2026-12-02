@@ -129,11 +129,6 @@ fun MessagePage(
                         }
                     }
 
-                    is MainSharedEffect.LoadMessage -> {
-                        viewModel.sendEvent(MessagePageEvent.LoadMessage(it.chat, it.scrollToMessageId))
-                        onOpenChat()
-                    }
-
                     else -> {}
                 }
             }
