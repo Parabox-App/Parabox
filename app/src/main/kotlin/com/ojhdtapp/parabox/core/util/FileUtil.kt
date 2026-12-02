@@ -30,6 +30,7 @@ import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import javax.inject.Inject
 
 class FileUtil @Inject constructor(
@@ -80,7 +81,23 @@ class FileUtil @Inject constructor(
     }
 
     fun getFileNameExtension(file: Any): String? {
-        return getFileName(file)?.substringAfterLast('.', "*/*")
+        val fromName = getFileName(file)
+            ?.takeIf { it.contains('.') }
+            ?.substringAfterLast('.')
+            ?.lowercase()
+            ?.takeIf { it.isNotBlank() && it.length <= 5 && it.all(Char::isLetterOrDigit) }
+        if (fromName != null) return fromName
+
+        if (file is Uri) {
+            val mime = runCatching { context.contentResolver.getType(file) }.getOrNull()
+            if (!mime.isNullOrBlank()) {
+                val fromMime = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase()
+                if (!fromMime.isNullOrBlank()) {
+                    return if (fromMime == "jpeg") "jpg" else fromMime
+                }
+            }
+        }
+        return null
     }
 
     fun getFileName(file: Any): String? {
@@ -137,10 +154,14 @@ class FileUtil @Inject constructor(
 
     private fun copyFileToPath(uri: Uri, path: File): Boolean {
         return try {
-            context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                FileUtils.copyInputStreamToFile(inputStream, path)
+            path.parentFile?.let { parent ->
+                if (!parent.exists()) parent.mkdirs()
             }
-            true
+            val inputStream = context.contentResolver.openInputStream(uri) ?: return false
+            inputStream.use {
+                FileUtils.copyInputStreamToFile(it, path)
+            }
+            path.exists() && path.length() > 0L
         } catch (e: Exception) {
             e.printStackTrace()
             false
@@ -166,13 +187,31 @@ class FileUtil @Inject constructor(
         val candidateModels = collectCandidateModels(image.resourceInfo)
         for (model in candidateModels) {
             val saved = runCatching {
-                saveModelToGallery(model, image.fileName)
+                withResolvedImageStream(model, image.fileName) { stream, name ->
+                    writeImageStreamToGallery(stream, name)
+                } ?: false
             }.onFailure { err ->
                 Log.w("FileUtil", "saveImageToGallery failed for model=$model: ${err.message}")
             }.getOrDefault(false)
             if (saved) return@withContext true
         }
         false
+    }
+
+    @OptIn(ExperimentalCoilApi::class)
+    suspend fun saveImageToMemeDir(image: ParaboxImage): File? = withContext(Dispatchers.IO) {
+        val candidateModels = collectCandidateModels(image.resourceInfo)
+        for (model in candidateModels) {
+            val savedFile = runCatching {
+                withResolvedImageStream(model, image.fileName) { stream, name ->
+                    writeImageStreamToMemeDir(stream, name)
+                }
+            }.onFailure { err ->
+                Log.w("FileUtil", "saveImageToMemeDir failed for model=$model: ${err.message}")
+            }.getOrNull()
+            if (savedFile != null) return@withContext savedFile
+        }
+        null
     }
 
     private fun collectCandidateModels(resourceInfo: ParaboxResourceInfo): List<Any> = buildList {
@@ -188,11 +227,15 @@ class FileUtil @Inject constructor(
     }
 
     @OptIn(ExperimentalCoilApi::class)
-    private suspend fun saveModelToGallery(model: Any, suggestedFileName: String?): Boolean {
+    private suspend fun <T> withResolvedImageStream(
+        model: Any,
+        suggestedFileName: String?,
+        consumer: (InputStream, String?) -> T,
+    ): T? {
         // 1. Try ExtensionMediaLoader (handles parabox-ext://, File, file:// URI)
         ExtensionMediaLoader.openCachedMedia(context, model)?.use { handle ->
             return handle.file.inputStream().use { stream ->
-                writeImageStreamToGallery(stream, suggestedFileName ?: handle.file.name)
+                consumer(stream, suggestedFileName ?: handle.file.name)
             }
         }
 
@@ -205,8 +248,8 @@ class FileUtil @Inject constructor(
         if (uri != null && uri.scheme == ContentResolver.SCHEME_CONTENT) {
             val resolvedName = suggestedFileName ?: getUriFileName(uri)
             return context.contentResolver.openInputStream(uri)?.use { stream ->
-                writeImageStreamToGallery(stream, resolvedName)
-            } ?: false
+                consumer(stream, resolvedName)
+            }
         }
 
         // 3. Try http:// or https:// URL (check Coil DiskCache first, then network)
@@ -218,25 +261,52 @@ class FileUtil @Inject constructor(
         if (urlString != null && (urlString.startsWith("http://") || urlString.startsWith("https://"))) {
             context.imageLoader.diskCache?.openSnapshot(urlString)?.use { snapshot ->
                 return snapshot.data.toFile().inputStream().use { stream ->
-                    writeImageStreamToGallery(stream, suggestedFileName ?: uri?.lastPathSegment)
+                    consumer(stream, suggestedFileName ?: uri?.lastPathSegment)
                 }
             }
-            val conn = (URL(urlString).openConnection() as? HttpURLConnection) ?: return false
+            val conn = (URL(urlString).openConnection() as? HttpURLConnection) ?: return null
             conn.connectTimeout = 15_000
             conn.readTimeout = 15_000
             conn.instanceFollowRedirects = true
             return try {
                 conn.connect()
-                if (conn.responseCode !in 200..299) return false
+                if (conn.responseCode !in 200..299) return null
                 conn.inputStream.use { stream ->
-                    writeImageStreamToGallery(stream, suggestedFileName ?: uri?.lastPathSegment)
+                    consumer(stream, suggestedFileName ?: uri?.lastPathSegment)
                 }
             } finally {
                 conn.disconnect()
             }
         }
 
-        return false
+        return null
+    }
+
+    private fun writeImageStreamToMemeDir(rawInput: InputStream, suggestedFileName: String?): File? {
+        val buffered = BufferedInputStream(rawInput, 16 * 1024)
+        buffered.mark(32)
+        val header = ByteArray(16)
+        val readCount = buffered.read(header)
+        if (readCount <= 0) return null
+        buffered.reset()
+
+        val (_, extension) = detectImageFormat(header.copyOf(readCount), suggestedFileName)
+        val uniqueName = "${EXTERNAL_FILES_DIR_MEME}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.$extension"
+        val destFile = createPathOnExternalFilesDir(EXTERNAL_FILES_DIR_MEME, uniqueName)
+        destFile.parentFile?.let { parent ->
+            if (!parent.exists()) parent.mkdirs()
+        }
+        return try {
+            FileUtils.openOutputStream(destFile).use { output ->
+                buffered.copyTo(output, DEFAULT_BUFFER_SIZE)
+                output.flush()
+            }
+            if (destFile.exists() && destFile.length() > 0L) destFile else null
+        } catch (e: Exception) {
+            runCatching { destFile.delete() }
+            Log.w("FileUtil", "Failed to write meme image", e)
+            null
+        }
     }
 
     private fun writeImageStreamToGallery(rawInput: InputStream, suggestedFileName: String?): Boolean {

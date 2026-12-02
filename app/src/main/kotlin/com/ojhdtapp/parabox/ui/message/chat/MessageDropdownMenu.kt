@@ -22,7 +22,9 @@ import androidx.compose.ui.window.PopupProperties
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAnnotatedText
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxPlainText
 import me.saket.cascade.CascadeDropdownMenu
 
 @Composable
@@ -95,19 +97,21 @@ fun MessageDropdownMenu(
                     contentDescription = null
                 )
             })
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.add_meme)) },
-            onClick = {
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.Outlined.FavoriteBorder,
-                    contentDescription = null
-                )
-            })
         val messageImages = message.contents.filterIsInstance<ParaboxImage>()
+        val hasTextContent = message.contents.any { it is ParaboxPlainText || it is ParaboxAnnotatedText }
         if (messageImages.isNotEmpty()) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.add_meme)) },
+                onClick = {
+                    onEvent(MessagePageEvent.AddImagesToMeme(messageImages))
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.FavoriteBorder,
+                        contentDescription = null
+                    )
+                })
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.save_to_local)) },
                 onClick = {
@@ -132,16 +136,18 @@ fun MessageDropdownMenu(
                     contentDescription = null
                 )
             })
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.copy_to_clipboard)) },
-            onClick = {
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.Outlined.ContentCopy,
-                    contentDescription = null
-                )
-            })
+        if (hasTextContent) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.copy_to_clipboard)) },
+                onClick = {
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = null
+                    )
+                })
+        }
     }
 }

@@ -766,20 +766,69 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.AddMeme -> {
-                val extension = fileUtil.getFileNameExtension(event.meme)
-                val path = fileUtil.createPathOnExternalFilesDir(
-                    FileUtil.EXTERNAL_FILES_DIR_MEME,
-                    buildFileName(FileUtil.EXTERNAL_FILES_DIR_MEME, extension ?: FileUtil.DEFAULT_IMAGE_EXTENSION)
-                )
-                if (fileUtil.copyFileToPath(event.meme, path)) {
-                    event.onSuccess(path)
+                val savedPath = withContext(Dispatchers.IO) {
+                    val extension = fileUtil.getFileNameExtension(event.meme)
+                        ?.takeIf { it.isNotBlank() && it.all(Char::isLetterOrDigit) }
+                        ?: FileUtil.DEFAULT_IMAGE_EXTENSION
+                    val uniqueName = "${FileUtil.EXTERNAL_FILES_DIR_MEME}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.$extension"
+                    val path = fileUtil.createPathOnExternalFilesDir(
+                        FileUtil.EXTERNAL_FILES_DIR_MEME,
+                        uniqueName,
+                    )
+                    if (fileUtil.copyFileToPath(event.meme, path)) path else null
+                }
+                if (savedPath != null) {
+                    event.onSuccess(savedPath)
                 } else {
                     event.onFailure()
                 }
+                val updatedMemes = withContext(Dispatchers.IO) { refreshMemeList() }
                 state.copy(
                     chatDetail = state.chatDetail.copy(
                         editAreaState = state.chatDetail.editAreaState.copy(
-                            memeList = refreshMemeList()
+                            memeList = updatedMemes
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.AddImagesToMeme -> {
+                if (event.images.isNotEmpty()) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        var addedCount = 0
+                        for (image in event.images) {
+                            if (fileUtil.saveImageToMemeDir(image) != null) {
+                                addedCount += 1
+                            }
+                        }
+                        if (addedCount > 0) {
+                            sendEvent(MessagePageEvent.UpdateMemeList(refreshMemeList()))
+                        }
+                        withContext(Dispatchers.Main) {
+                            if (addedCount > 0) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.add_meme_text, addedCount),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.cannot_locate_img),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.UpdateMemeList -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            memeList = event.list
                         )
                     )
                 )
@@ -1623,12 +1672,14 @@ class MessagePageViewModel @Inject constructor(
     }
 
     private fun refreshMemeList(): List<Uri> {
-        return FileUtils.listFiles(
-            context.getExternalFilesDir(FileUtil.EXTERNAL_FILES_DIR_MEME),
-            arrayOf("jpg", "jpeg", "png", "gif"), true
-        ).reversed().map {
-            it.toUri()
-        }
+        val dir = context.getExternalFilesDir(FileUtil.EXTERNAL_FILES_DIR_MEME) ?: return emptyList()
+        if (!dir.exists() || !dir.isDirectory) return emptyList()
+        val supportedExts = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif")
+        return dir.listFiles()
+            ?.filter { it.isFile && it.extension.lowercase() in supportedExts }
+            ?.sortedByDescending { it.lastModified() }
+            ?.map { it.toUri() }
+            .orEmpty()
     }
 
     private val selectedSubChatByCompiledChat = mutableMapOf<Long, Long>()

@@ -194,24 +194,7 @@ fun MyImagePreviewer(
                                                 val image =
                                                     state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
                                                         ?: throw NoSuchElementException("id lost")
-                                                // TODO: downloader
-                                                when (image.resourceInfo) {
-                                                    is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> {
-                                                        onEvent(
-                                                            MessagePageEvent.AddMeme(
-                                                                (image.resourceInfo as ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo).uri,
-                                                                {},
-                                                                {})
-                                                        )
-                                                    }
-
-                                                    else -> {}
-                                                }
-                                                Toast.makeText(
-                                                    context,
-                                                    context.getString(R.string.add_meme_text, 1),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
+                                                onEvent(MessagePageEvent.AddImagesToMeme(listOf(image)))
                                             } catch (e: NoSuchElementException) {
                                                 Toast.makeText(
                                                     context,

@@ -422,7 +422,17 @@ fun MessageItem(
                                         pkg = messageWithSender.message.pkg,
                                         atCache = state.atCache,
                                         previewerState = previewerState,
-                                        onImageClick = onImageClick,
+                                        onImageClick = { id ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                onImageClick(id)
+                                            }
+                                        },
+                                        onImageLongClick = {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            isMenuVisible = true
+                                        },
                                         onQuoteReplyClick = onQuoteReplyClick,
                                         resolveQuoteFallback = resolveQuoteFallback,
                                     )
@@ -469,6 +479,7 @@ private fun ParaboxMessageElement.toLayout(
     previewerState: ImagePreviewerState,
     atCache: Map<String, Resource<Contact>>,
     onImageClick: (elementId: Long) -> Unit,
+    onImageLongClick: () -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit,
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)?,
 ) {
@@ -534,7 +545,8 @@ private fun ParaboxMessageElement.toLayout(
                 model = resourceInfo.getModel(),
                 elementId = elementId,
                 previewerState = previewerState,
-                onClick = onImageClick
+                onClick = onImageClick,
+                onLongClick = onImageLongClick,
             )
         }
 

@@ -306,17 +306,19 @@ fun Toolbar(
                                         HorizontalMultiBrowseCarousel(
                                             state = carouselState,
                                             preferredItemWidth = 144.dp,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(horizontal = 16.dp),
-                                            itemSpacing = 4.dp,
+                                            modifier = Modifier.fillMaxSize(),
+                                            itemSpacing = 8.dp,
+                                            contentPadding = PaddingValues(horizontal = 16.dp),
                                         ) {
                                             if (it == state.memeList.lastIndex + 1) {
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxSize()
+                                                        .maskClip(MaterialTheme.shapes.extraLarge)
                                                         .graphicsLayer {
-                                                            alpha = carouselItemDrawInfo.size / carouselItemDrawInfo.maxSize
+                                                            alpha = if (carouselItemDrawInfo.maxSize > 0f) {
+                                                                (carouselItemDrawInfo.size / carouselItemDrawInfo.maxSize).coerceIn(0f, 1f)
+                                                            } else 1f
                                                         },
                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                     verticalArrangement = Arrangement.Center
@@ -342,9 +344,16 @@ fun Toolbar(
                                                     }
                                                 }
                                             } else {
-                                                Box(modifier = Modifier.graphicsLayer {
-                                                    alpha = carouselItemDrawInfo.size / carouselItemDrawInfo.maxSize
-                                                }) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .maskClip(MaterialTheme.shapes.extraLarge)
+                                                        .graphicsLayer {
+                                                            alpha = if (carouselItemDrawInfo.maxSize > 0f) {
+                                                                (carouselItemDrawInfo.size / carouselItemDrawInfo.maxSize).coerceIn(0f, 1f)
+                                                            } else 1f
+                                                        },
+                                                ) {
                                                     AsyncImage(
                                                         model = ImageRequest.Builder(
                                                             LocalContext.current
@@ -355,8 +364,7 @@ fun Toolbar(
                                                         contentDescription = "meme",
                                                         contentScale = ContentScale.Crop,
                                                         modifier = Modifier
-                                                            .fillMaxHeight()
-                                                            .width(144.dp)
+                                                            .fillMaxSize()
                                                             .combinedClickable(onClick = {
                                                                 if (showingMemeDeleteBtnIndex != -1) {
                                                                     showingMemeDeleteBtnIndex = -1
