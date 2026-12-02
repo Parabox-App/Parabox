@@ -806,7 +806,54 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.SaveImageToLocal -> {
-//                fileUtil.saveImageToExternalStorage(event.image.resourceInfo.getModel())
+                viewModelScope.launch(Dispatchers.IO) {
+                    val saved = fileUtil.saveImageToGallery(event.image)
+                    withContext(Dispatchers.Main) {
+                        if (saved) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.save_to_local_text, 1),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            event.onFailure()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.save_to_local_error),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.SaveImagesToLocal -> {
+                if (event.images.isNotEmpty()) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        var savedCount = 0
+                        for (image in event.images) {
+                            if (fileUtil.saveImageToGallery(image)) {
+                                savedCount += 1
+                            }
+                        }
+                        withContext(Dispatchers.Main) {
+                            if (savedCount > 0) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.save_to_local_text, savedCount),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.save_to_local_error),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                }
                 state
             }
 

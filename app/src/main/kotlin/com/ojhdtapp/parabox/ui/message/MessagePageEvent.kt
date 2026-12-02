@@ -43,7 +43,12 @@ sealed interface MessagePageEvent : UiEvent {
     data class UpdateImagePreviewerSnapshotList(val list: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>, val targetElementIndex: Int) : MessagePageEvent
     data class AddMeme(val meme: Uri, val onSuccess: (path: File) -> Unit, val onFailure: () -> Unit): MessagePageEvent
     data class RemoveMeme(val meme: Uri, val onSuccess: () -> Unit, val onFailure: () -> Unit): MessagePageEvent
-    data class SaveImageToLocal(val image: ParaboxImage,  val onSuccess: (path: File) -> Unit, val onFailure: () -> Unit): MessagePageEvent
+    data class SaveImageToLocal(
+        val image: ParaboxImage,
+        val onSuccess: (path: File) -> Unit = {},
+        val onFailure: () -> Unit = {},
+    ) : MessagePageEvent
+    data class SaveImagesToLocal(val images: List<ParaboxImage>) : MessagePageEvent
     data class ChooseImageUri(val imageUri: Uri): MessagePageEvent
     data class ChooseQuoteReply(val model: ChatPageUiModel.MessageWithSender?): MessagePageEvent
     data class ShowVoicePermissionDeniedDialog(val open: Boolean): MessagePageEvent

@@ -22,6 +22,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import me.saket.cascade.CascadeDropdownMenu
 
 @Composable
@@ -105,17 +106,21 @@ fun MessageDropdownMenu(
                     contentDescription = null
                 )
             })
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.save_to_local)) },
-            onClick = {
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.Outlined.FileDownload,
-                    contentDescription = null
-                )
-            })
+        val messageImages = message.contents.filterIsInstance<ParaboxImage>()
+        if (messageImages.isNotEmpty()) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.save_to_local)) },
+                onClick = {
+                    onEvent(MessagePageEvent.SaveImagesToLocal(messageImages))
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.FileDownload,
+                        contentDescription = null
+                    )
+                })
+        }
         androidx.compose.material3.DropdownMenuItem(
             text = { Text(text = stringResource(R.string.try_to_recall)) },
             onClick = {

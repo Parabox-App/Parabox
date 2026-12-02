@@ -236,12 +236,7 @@ fun MyImagePreviewer(
                                                 val image =
                                                     state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
                                                         ?: throw NoSuchElementException("id lost")
-                                                onEvent(MessagePageEvent.SaveImageToLocal(image, {}, {}))
-                                                Toast.makeText(
-                                                    context,
-                                                    context.getString(R.string.add_meme_text, 1),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
+                                                onEvent(MessagePageEvent.SaveImageToLocal(image))
                                             } catch (e: NoSuchElementException) {
                                                 Toast.makeText(
                                                     context,
