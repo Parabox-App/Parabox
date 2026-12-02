@@ -159,7 +159,20 @@ fun ContactDetailDialog(
                                     Surface(
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.secondaryContainer,
-                                        onClick = {}
+                                        onClick = {
+                                            val contact = contactDetailDialogState.contactWithExtensionInfo.contact
+                                            onEvent(
+                                                MainSharedEvent.SubmitStartChat(
+                                                    contacts = listOf(contact),
+                                                    groupName = null,
+                                                    onSuccess = { chat ->
+                                                        onEvent(MainSharedEvent.DismissContactDetailDialog)
+                                                        onEvent(MainSharedEvent.TriggerSearchBar(false))
+                                                        onEvent(MainSharedEvent.LoadMessage(chat))
+                                                    },
+                                                )
+                                            )
+                                        }
                                     ) {
                                         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                             Icon(
@@ -275,7 +288,9 @@ fun ContactDetailDialog(
                                         Column {
                                             contactDetailDialogState.relativeChatList.forEach {
                                                 RelativeChatItem(chat = it) {
-
+                                                    onEvent(MainSharedEvent.DismissContactDetailDialog)
+                                                    onEvent(MainSharedEvent.TriggerSearchBar(false))
+                                                    onEvent(MainSharedEvent.LoadMessage(it))
                                                 }
                                             }
                                         }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,6 +66,8 @@ import coil.request.ImageRequest
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.ContactWithExtensionInfo
+import com.ojhdtapp.parabox.ui.MainSharedEvent
+import com.ojhdtapp.parabox.ui.MainSharedState
 import com.ojhdtapp.parabox.ui.common.MyFilterChip
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
@@ -88,7 +91,8 @@ fun InfoArea(
     onLazyGridEndReached: () -> Unit,
     onShowContactDetail: (contactWithExtensionInfo: ContactWithExtensionInfo) -> Unit,
     onClose: () -> Unit = { },
-    onEvent: (MessagePageEvent) -> Unit
+    onEvent: (MessagePageEvent) -> Unit,
+    onMainSharedEvent: (MainSharedEvent) -> Unit = { },
 ) {
     val coroutineScope = rememberCoroutineScope()
     Column(modifier = modifier) {
@@ -157,7 +161,8 @@ fun InfoArea(
                 0 -> {
                     InfoSettingArea(
                         infoAreaState = infoAreaState,
-                        onEvent = onEvent
+                        onEvent = onEvent,
+                        onMainSharedEvent = onMainSharedEvent,
                     )
                 }
 
@@ -192,7 +197,8 @@ fun InfoArea(
 fun InfoSettingArea(
     modifier: Modifier = Modifier,
     infoAreaState: MessagePageState.InfoAreaState,
-    onEvent: (MessagePageEvent) -> Unit
+    onEvent: (MessagePageEvent) -> Unit,
+    onMainSharedEvent: (MainSharedEvent) -> Unit = { },
 ) {
     Column(
         modifier = modifier
@@ -378,6 +384,31 @@ fun InfoSettingArea(
             value = (infoAreaState.realTimeChat?.subChatIds?.takeIf { it.isNotEmpty() }
                 ?: listOf("空")).fastJoinToString(",")
         )
+        if (infoAreaState.realTimeChat?.subChatIds?.isNotEmpty() == true) {
+            Spacer(modifier = Modifier.height(8.dp))
+            androidx.compose.material3.FilledTonalButton(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                onClick = {
+                    onMainSharedEvent(
+                        MainSharedEvent.OpenNewChatSheet(
+                            initialTab = com.ojhdtapp.parabox.ui.MainSharedState.NewChatSheetTab.COMPILE_CHAT,
+                            editingChat = infoAreaState.realTimeChat,
+                        )
+                    )
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = "再次编集会话")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
         infoAreaState.realTimeChat?.pkg?.let {
             InfoBlank(key = "扩展包名", value = it)
         }

@@ -13,7 +13,9 @@ import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.dataStore
 import com.ojhdtapp.parabox.domain.model.Chat
+import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.model.Contact
+import com.ojhdtapp.parabox.domain.model.ExternalConnection
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
 import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
@@ -23,6 +25,13 @@ import com.ojhdtapp.parabox.domain.use_case.Query
 import com.ojhdtapp.parabox.ui.base.BaseViewModel
 import com.ojhdtapp.parabox.ui.base.UiEffect
 import com.ojhdtapp.parabox.ui.theme.Theme
+import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo
+import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxConnectionStatus
+import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxSession
+import androidx.core.net.toUri
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,7 +46,9 @@ class MainSharedViewModel @Inject constructor(
     val extensionManager: ExtensionManager,
     val gson: Gson,
     val getChat: GetChat,
-    val getContact: GetContact
+    val getContact: GetContact,
+    val chatRepository: com.ojhdtapp.parabox.domain.repository.ChatRepository,
+    val appDatabase: com.ojhdtapp.parabox.data.local.AppDatabase,
 ) : BaseViewModel<MainSharedState, MainSharedEvent, UiEffect>() {
 
     override fun initialState(): MainSharedState {
@@ -218,8 +229,254 @@ class MainSharedViewModel @Inject constructor(
             }
 
             is MainSharedEvent.SearchAvatarClicked -> {
+                val nextOpen = !state.openMainDialog
+                if (nextOpen) {
+                    refreshConnectionSelfProfiles(force = false)
+                }
                 return state.copy(
-                    openMainDialog = !state.openMainDialog
+                    openMainDialog = nextOpen
+                )
+            }
+
+            is MainSharedEvent.DismissAccountPanel -> {
+                return state.copy(
+                    openMainDialog = false
+                )
+            }
+
+            is MainSharedEvent.RefreshAccountPanel -> {
+                refreshConnectionSelfProfiles(force = true)
+                return state
+            }
+
+            is MainSharedEvent.UpdateAccountPanelConnections -> {
+                return state.copy(
+                    accountPanel = state.accountPanel.copy(
+                        connections = event.connections
+                    )
+                )
+            }
+
+            is MainSharedEvent.SelectAvatarUri -> {
+                editDataStore(DataStoreKeys.USER_AVATAR, event.uriString)
+                return state
+            }
+
+            is MainSharedEvent.ApplyConnectionProfile -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    context.dataStore.edit { prefs ->
+                        val trimmedName = event.name?.trim().orEmpty()
+                        if (trimmedName.isNotEmpty()) {
+                            prefs[DataStoreKeys.USER_NAME] = trimmedName
+                        }
+                        if (event.avatarUri != null) {
+                            prefs[DataStoreKeys.USER_AVATAR] = event.avatarUri
+                        }
+                    }
+                }
+                return state
+            }
+
+            is MainSharedEvent.PickCustomAvatar -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val savedUri = persistCustomAvatar(event.sourceUri)
+                    if (savedUri != null) {
+                        context.dataStore.edit { prefs ->
+                            prefs[DataStoreKeys.USER_AVATAR] = savedUri.toString()
+                        }
+                    }
+                }
+                return state
+            }
+
+            is MainSharedEvent.UpdateLocalName -> {
+                val trimmed = event.name.trim()
+                if (trimmed.isNotEmpty()) {
+                    editDataStore(DataStoreKeys.USER_NAME, trimmed)
+                }
+                return state
+            }
+
+            is MainSharedEvent.OpenNewChatSheet -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val contacts = appDatabase.contactDao.getContactWithLimit(500)
+                        .map { it.toContact() }
+                        .filter { it.uid != "__parabox_self__" }
+                        .sortedBy { it.name.lowercase() }
+                    val chats = chatRepository.getAllChatsSnapshot()
+                    val extMap = extensionManager.connectionFlow.value.associate { conn ->
+                        conn.connectionId to conn.alias.ifBlank { conn.name }
+                    }
+                    sendEvent(MainSharedEvent.UpdateNewChatSheetData(contacts, chats, extMap))
+                }
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        visible = true,
+                        initialTab = if (event.editingChat != null) {
+                            MainSharedState.NewChatSheetTab.COMPILE_CHAT
+                        } else {
+                            event.initialTab
+                        },
+                        editingChat = event.editingChat,
+                        isSubmitting = false,
+                        errorMessage = null,
+                    )
+                )
+            }
+
+            is MainSharedEvent.DismissNewChatSheet -> {
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        visible = false,
+                        editingChat = null,
+                        isSubmitting = false,
+                        errorMessage = null,
+                    )
+                )
+            }
+
+            is MainSharedEvent.UpdateNewChatSheetData -> {
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        contacts = event.contacts,
+                        chats = event.chats,
+                        extensionNameMap = event.extensionNameMap,
+                    )
+                )
+            }
+
+            is MainSharedEvent.UpdateNewChatSheetSubmission -> {
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        visible = if (event.dismiss) false else state.newChatSheet.visible,
+                        editingChat = if (event.dismiss) null else state.newChatSheet.editingChat,
+                        isSubmitting = event.isSubmitting,
+                        errorMessage = event.errorMessage,
+                    )
+                )
+            }
+
+            is MainSharedEvent.SubmitStartChat -> {
+                val distinctExts = event.contacts.map { it.pkg to it.connectionId }.distinct()
+                if (event.contacts.isEmpty()) {
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "请至少选择一个联系人"))
+                }
+                if (distinctExts.size > 1) {
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "所选联系人必须来自同一个扩展连接"))
+                }
+                val (pkg, connectionId) = distinctExts.first()
+                viewModelScope.launch(Dispatchers.IO) {
+                    val conn = extensionManager.connectionFlow.value
+                        .filterIsInstance<Connection.ConnectionSuccess>()
+                        .firstOrNull { it.connectionId == connectionId }
+                    if (conn == null) {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = "对应扩展连接未运行或已断开",
+                            )
+                        )
+                        return@launch
+                    }
+                    val (result, createdParaboxChat) = conn.createChat(
+                        memberUids = event.contacts.map { it.uid },
+                        groupName = event.groupName,
+                    )
+                    if (result.code != com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.SUCCESS || createdParaboxChat == null) {
+                        val errMsg = when (result.code) {
+                            com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.ERROR_UNSUPPORTED ->
+                                result.message.ifBlank { "当前扩展不支持新建私聊或群组" }
+                            else -> result.message.ifBlank { "创建会话失败 (${result.code})" }
+                        }
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = errMsg,
+                            )
+                        )
+                        return@launch
+                    }
+                    val localChat = chatRepository.createOrGetChatFromExtension(
+                        paraboxChat = createdParaboxChat,
+                        pkg = pkg,
+                        extensionId = connectionId,
+                    )
+                    if (localChat != null) {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = null,
+                                dismiss = true,
+                            )
+                        )
+                        withContext(Dispatchers.Main) {
+                            event.onSuccess(localChat)
+                        }
+                    } else {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = "本地写入会话失败",
+                            )
+                        )
+                    }
+                }
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        isSubmitting = true,
+                        errorMessage = null,
+                    )
+                )
+            }
+
+            is MainSharedEvent.SubmitCompiledChat -> {
+                if (event.subChatIds.isEmpty()) {
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "请至少选择一个子会话"))
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val avatarInfo = when {
+                        event.customAvatarSourceUri != null -> {
+                            val persisted = persistCompiledChatAvatar(event.customAvatarSourceUri)
+                            if (persisted != null) {
+                                com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(persisted)
+                            } else {
+                                event.existingAvatar ?: com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxEmptyInfo
+                            }
+                        }
+                        event.existingAvatar != null -> event.existingAvatar
+                        else -> com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxEmptyInfo
+                    }
+                    val savedChat = chatRepository.saveCompiledChat(
+                        name = event.name,
+                        avatar = avatarInfo,
+                        subChatIds = event.subChatIds,
+                        editingChatId = event.editingChatId,
+                    )
+                    if (savedChat != null) {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = null,
+                                dismiss = true,
+                            )
+                        )
+                        withContext(Dispatchers.Main) {
+                            event.onSuccess(savedChat)
+                        }
+                    } else {
+                        sendEvent(
+                            MainSharedEvent.UpdateNewChatSheetSubmission(
+                                isSubmitting = false,
+                                errorMessage = "保存编集会话失败",
+                            )
+                        )
+                    }
+                }
+                return state.copy(
+                    newChatSheet = state.newChatSheet.copy(
+                        isSubmitting = true,
+                        errorMessage = null,
+                    )
                 )
             }
 
@@ -836,6 +1093,109 @@ class MainSharedViewModel @Inject constructor(
 
     }
 
+    private val selfProfileCache = ConcurrentHashMap<Long, ParaboxBasicInfo>()
+    private val inFlightSelfProfileFetches = ConcurrentHashMap.newKeySet<Long>()
+
+    private fun mapConnectionToAccountItem(conn: Connection): MainSharedState.ConnectionAccountItem {
+        val (statusKind, statusMsg) = when (conn) {
+            is Connection.ConnectionSuccess -> when (val s = conn.getStatus().value) {
+                is ParaboxConnectionStatus.Active -> MainSharedState.ConnectionStatusKind.ACTIVE to "已连接"
+                is ParaboxConnectionStatus.Standby -> MainSharedState.ConnectionStatusKind.STANDBY to
+                    (s.message.ifBlank { "低功耗休眠" })
+                is ParaboxConnectionStatus.Initializing -> MainSharedState.ConnectionStatusKind.CONNECTING to "初始化中"
+                is ParaboxConnectionStatus.Pending -> MainSharedState.ConnectionStatusKind.CONNECTING to "连接中"
+                is ParaboxConnectionStatus.Reconnecting -> MainSharedState.ConnectionStatusKind.RECONNECTING to
+                    (s.message.ifBlank { "重连中 (#${s.attempt})" })
+                is ParaboxConnectionStatus.Error -> MainSharedState.ConnectionStatusKind.ERROR to
+                    (s.message.ifBlank { "连接异常" })
+            }
+            is Connection.ConnectionPending -> MainSharedState.ConnectionStatusKind.CONNECTING to "连接中"
+            is Connection.ConnectionFail -> MainSharedState.ConnectionStatusKind.ERROR to
+                conn.reason.ifBlank { "连接失败" }
+        }
+        val cached = selfProfileCache[conn.connectionId]
+        val pkg = (conn as? ExternalConnection)?.pkg ?: context.packageName
+        return MainSharedState.ConnectionAccountItem(
+            connectionId = conn.connectionId,
+            alias = conn.alias.ifBlank { conn.name },
+            extensionName = conn.name,
+            pkg = pkg,
+            status = statusKind,
+            statusMessage = statusMsg,
+            accountName = cached?.name?.takeIf { it.isNotBlank() },
+            accountAvatarUri = cached?.avatar?.getModel()?.toString()?.takeIf { it.isNotBlank() },
+            isLoadingAccount = conn.connectionId in inFlightSelfProfileFetches,
+        )
+    }
+
+    private fun publishAccountPanelSnapshot(connections: List<Connection> = extensionManager.connectionFlow.value) {
+        val items = connections.map(::mapConnectionToAccountItem)
+        sendEvent(MainSharedEvent.UpdateAccountPanelConnections(items))
+    }
+
+    private fun refreshConnectionSelfProfiles(force: Boolean) {
+        val connections = extensionManager.connectionFlow.value
+        publishAccountPanelSnapshot(connections)
+        connections.filterIsInstance<Connection.ConnectionSuccess>().forEach { conn ->
+            if (conn.getStatus().value !is ParaboxConnectionStatus.Active) return@forEach
+            if (!force && selfProfileCache.containsKey(conn.connectionId)) return@forEach
+            if (!inFlightSelfProfileFetches.add(conn.connectionId)) return@forEach
+            publishAccountPanelSnapshot()
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val info = runCatching {
+                        conn.getUserBasicInfo(ParaboxSession.SELF_USER_ID)
+                    }.getOrNull()
+                    if (info != null) {
+                        selfProfileCache[conn.connectionId] = info
+                    }
+                } finally {
+                    inFlightSelfProfileFetches.remove(conn.connectionId)
+                    publishAccountPanelSnapshot()
+                }
+            }
+        }
+    }
+
+    private fun persistCompiledChatAvatar(sourceUri: Uri): Uri? {
+        return runCatching {
+            val dir = File(context.filesDir, "chat_avatars").apply { mkdirs() }
+            val destFile = File(dir, "compiled_avatar_${System.currentTimeMillis()}.jpg")
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            if (destFile.length() <= 0L) {
+                destFile.delete()
+                return null
+            }
+            destFile.toUri()
+        }.onFailure {
+            Log.e("parabox", "Failed to persist compiled chat avatar", it)
+        }.getOrNull()
+    }
+
+    private fun persistCustomAvatar(sourceUri: Uri): Uri? {
+        return runCatching {
+            val profileDir = File(context.filesDir, "profile").apply { mkdirs() }
+            profileDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
+            val destFile = File(profileDir, "user_avatar_${System.currentTimeMillis()}.jpg")
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            if (destFile.length() <= 0L) {
+                destFile.delete()
+                return null
+            }
+            destFile.toUri()
+        }.onFailure {
+            Log.e("parabox", "Failed to persist custom avatar", it)
+        }.getOrNull()
+    }
+
     private fun <T> editDataStore(key: Preferences.Key<T>, value: T) {
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.edit {
@@ -845,6 +1205,23 @@ class MainSharedViewModel @Inject constructor(
     }
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            extensionManager.connectionFlow.collectLatest { connections ->
+                val activeIds = connections.map { it.connectionId }.toSet()
+                selfProfileCache.keys.retainAll(activeIds)
+                publishAccountPanelSnapshot(connections)
+                refreshConnectionSelfProfiles(force = false)
+
+                val successConns = connections.filterIsInstance<Connection.ConnectionSuccess>()
+                if (successConns.isNotEmpty()) {
+                    combine(successConns.map { it.getStatus() }) { statuses -> statuses.toList() }
+                        .collectLatest {
+                            publishAccountPanelSnapshot(connections)
+                            refreshConnectionSelfProfiles(force = false)
+                        }
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data.collectLatest {
                 sendEvent(MainSharedEvent.UpdateDataStore(
@@ -866,6 +1243,7 @@ class MainSharedViewModel @Inject constructor(
                         displayTimeOnEachMsg = it[DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG] ?: false,
                         enableInnerBrowser = it[DataStoreKeys.SETTINGS_ENABLE_INNER_BROWSER] ?: true,
                         sendViaEnter = it[DataStoreKeys.SETTINGS_SEND_VIA_ENTER] ?: false,
+                        enableHistoryGapHeal = it[DataStoreKeys.SETTINGS_ENABLE_HISTORY_GAP_HEAL] ?: true,
                         enableDynamicColor = it[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true,
                         useFloatingNavigation = it[DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION] ?: true,
                         enableForegroundNotification = it[DataStoreKeys.SETTINGS_ALLOW_FOREGROUND_NOTIFICATION]

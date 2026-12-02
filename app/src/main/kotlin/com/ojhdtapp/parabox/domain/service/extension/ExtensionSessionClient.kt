@@ -4,6 +4,7 @@ import android.net.Uri
 import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionEndpoint
 import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionTransport
 import com.ojhdtapp.parabox.protocol.v2.BasicInfoRequest
+import com.ojhdtapp.parabox.protocol.v2.ChatFocusFrame
 import com.ojhdtapp.parabox.protocol.v2.ExtensionSessionFrame
 import com.ojhdtapp.parabox.protocol.v2.ForwardNodeRequest
 import com.ojhdtapp.parabox.protocol.v2.HeartbeatFrame
@@ -15,9 +16,11 @@ import com.ojhdtapp.parabox.protocol.v2.QueryHistoryRequest
 import com.ojhdtapp.parabox.protocol.v2.RecallMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.ResourceChunk
 import com.ojhdtapp.parabox.protocol.v2.ResourceStreamRequest
+import com.ojhdtapp.parabox.protocol.v2.SearchMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.SendMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.SessionInitFrame
 import com.ojhdtapp.parabox.protocol.v2.SessionScopedRequest
+import com.ojhdtapp.parabox.protocol.v2.SyncChatLatestRequest
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
@@ -59,7 +62,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.min
 
 interface SessionInboundHandler {
-    suspend fun onReceiveMessage(message: ReceiveMessage): ParaboxResult
+    suspend fun onReceiveMessage(message: ReceiveMessage, isBackfill: Boolean = false): ParaboxResult
     suspend fun onRecallMessage(messageUuid: String): ParaboxResult
 }
 
@@ -76,11 +79,14 @@ class ExtensionSessionClient(
     private val maxBackoffMs: Long = 30_000L,
     private val rpcTimeoutSeconds: Long = 15L,
     private val heartbeatIntervalMs: Long = 25_000L,
+    private val backgroundHeartbeatIntervalMs: Long = 0L,
     private val heartbeatTimeoutMs: Long = 10_000L,
     private val recoverTimeoutMs: Long = 10_000L,
 ) {
     private val _status = MutableStateFlow<ParaboxConnectionStatus>(ParaboxConnectionStatus.Pending)
     val status: StateFlow<ParaboxConnectionStatus> = _status.asStateFlow()
+
+    private val hostForegroundFlow = MutableStateFlow(true)
 
     private val clientScope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private var streamSupervisorJob: Job? = null
@@ -90,6 +96,9 @@ class ExtensionSessionClient(
 
     @Volatile
     private var activeStreamJob: Job? = null
+
+    @Volatile
+    private var activeFocusedChatUid: String? = null
 
     private val reconnectSignal = Channel<Unit>(Channel.CONFLATED)
 
@@ -126,10 +135,33 @@ class ExtensionSessionClient(
 
                     coroutineScope {
                         val streamJob = launch {
-                            val heartbeatJob = if (heartbeatIntervalMs > 0L) {
+                            val heartbeatJob = if (heartbeatIntervalMs > 0L || backgroundHeartbeatIntervalMs > 0L) {
                                 launch {
                                     while (isActive) {
-                                        delay(heartbeatIntervalMs)
+                                        val isForeground = hostForegroundFlow.value
+                                        val intervalMs = if (isForeground) {
+                                            heartbeatIntervalMs
+                                        } else {
+                                            backgroundHeartbeatIntervalMs
+                                        }
+                                        if (intervalMs <= 0L) {
+                                            if (!isForeground) {
+                                                hostForegroundFlow.first { it }
+                                                continue
+                                            } else {
+                                                break
+                                            }
+                                        }
+                                        val switchedToBackground = if (isForeground && backgroundHeartbeatIntervalMs <= 0L) {
+                                            withTimeoutOrNull(intervalMs) {
+                                                hostForegroundFlow.first { !it }
+                                                true
+                                            } == true
+                                        } else {
+                                            delay(intervalMs)
+                                            false
+                                        }
+                                        if (switchedToBackground) continue
                                         val sent = outbound.trySend(
                                             HostSessionFrame.newBuilder()
                                                 .setPing(
@@ -152,63 +184,92 @@ class ExtensionSessionClient(
                                 null
                             }
 
+                            val inboundEventQueue = Channel<ExtensionSessionFrame>(Channel.UNLIMITED)
+                            val inboundWorkerJob = launch {
+                                for (queuedFrame in inboundEventQueue) {
+                                    when (queuedFrame.payloadCase) {
+                                        ExtensionSessionFrame.PayloadCase.RECEIVE_MESSAGE -> {
+                                            val event = queuedFrame.receiveMessage
+                                            val result = try {
+                                                inboundHandler.onReceiveMessage(
+                                                    message = event.message.toDomain(),
+                                                    isBackfill = event.isBackfill,
+                                                )
+                                            } catch (e: Exception) {
+                                                ParaboxResult(
+                                                    ParaboxResult.ERROR_UNKNOWN,
+                                                    e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG,
+                                                )
+                                            }
+                                            outbound.trySend(
+                                                HostSessionFrame.newBuilder()
+                                                    .setAck(
+                                                        MessageAckFrame.newBuilder()
+                                                            .setAckId(event.ackId)
+                                                            .setResult(result.toProto())
+                                                            .build()
+                                                    )
+                                                    .build()
+                                            )
+                                        }
+
+                                        ExtensionSessionFrame.PayloadCase.RECALL_MESSAGE -> {
+                                            val event = queuedFrame.recallMessage
+                                            val result = try {
+                                                inboundHandler.onRecallMessage(event.messageUuid)
+                                            } catch (e: Exception) {
+                                                ParaboxResult(
+                                                    ParaboxResult.ERROR_UNKNOWN,
+                                                    e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG,
+                                                )
+                                            }
+                                            outbound.trySend(
+                                                HostSessionFrame.newBuilder()
+                                                    .setAck(
+                                                        MessageAckFrame.newBuilder()
+                                                            .setAckId(event.ackId)
+                                                            .setResult(result.toProto())
+                                                            .build()
+                                                    )
+                                                    .build()
+                                            )
+                                        }
+
+                                        else -> Unit
+                                    }
+                                }
+                            }
+
                             try {
                                 stub.openSession(outbound.consumeAsFlow()).collect { frame ->
                                     when (frame.payloadCase) {
                                         ExtensionSessionFrame.PayloadCase.STATUS_CHANGED -> {
                                             val nextStatus = frame.statusChanged.toDomain()
-                                            if (nextStatus is ParaboxConnectionStatus.Active) {
+                                            if (nextStatus is ParaboxConnectionStatus.Active ||
+                                                nextStatus is ParaboxConnectionStatus.Standby
+                                            ) {
                                                 attempt = 0
+                                            }
+                                            if (nextStatus is ParaboxConnectionStatus.Active) {
+                                                activeFocusedChatUid?.let { focusedUid ->
+                                                    outbound.trySend(
+                                                        HostSessionFrame.newBuilder()
+                                                            .setChatFocus(
+                                                                ChatFocusFrame.newBuilder()
+                                                                    .setChatUid(focusedUid)
+                                                                    .setOpened(true)
+                                                                    .build()
+                                                            )
+                                                            .build()
+                                                    )
+                                                }
                                             }
                                             _status.value = nextStatus
                                         }
 
-                                        ExtensionSessionFrame.PayloadCase.RECEIVE_MESSAGE -> {
-                                            val event = frame.receiveMessage
-                                            launch {
-                                                val result = try {
-                                                    inboundHandler.onReceiveMessage(event.message.toDomain())
-                                                } catch (e: Exception) {
-                                                    ParaboxResult(
-                                                        ParaboxResult.ERROR_UNKNOWN,
-                                                        e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG,
-                                                    )
-                                                }
-                                                outbound.trySend(
-                                                    HostSessionFrame.newBuilder()
-                                                        .setAck(
-                                                            MessageAckFrame.newBuilder()
-                                                                .setAckId(event.ackId)
-                                                                .setResult(result.toProto())
-                                                                .build()
-                                                        )
-                                                        .build()
-                                                )
-                                            }
-                                        }
-
+                                        ExtensionSessionFrame.PayloadCase.RECEIVE_MESSAGE,
                                         ExtensionSessionFrame.PayloadCase.RECALL_MESSAGE -> {
-                                            val event = frame.recallMessage
-                                            launch {
-                                                val result = try {
-                                                    inboundHandler.onRecallMessage(event.messageUuid)
-                                                } catch (e: Exception) {
-                                                    ParaboxResult(
-                                                        ParaboxResult.ERROR_UNKNOWN,
-                                                        e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG,
-                                                    )
-                                                }
-                                                outbound.trySend(
-                                                    HostSessionFrame.newBuilder()
-                                                        .setAck(
-                                                            MessageAckFrame.newBuilder()
-                                                                .setAckId(event.ackId)
-                                                                .setResult(result.toProto())
-                                                                .build()
-                                                        )
-                                                        .build()
-                                                )
-                                            }
+                                            inboundEventQueue.trySend(frame)
                                         }
 
                                         ExtensionSessionFrame.PayloadCase.PONG -> {
@@ -220,6 +281,8 @@ class ExtensionSessionClient(
                                     }
                                 }
                             } finally {
+                                inboundEventQueue.close()
+                                inboundWorkerJob.cancel()
                                 heartbeatJob?.cancel()
                             }
                         }
@@ -277,6 +340,13 @@ class ExtensionSessionClient(
     private class ForceReconnectException : CancellationException("Force reconnect requested")
 
     fun sendLifecycleEvent(event: LifecycleEventProto) {
+        when (event) {
+            LifecycleEventProto.LIFECYCLE_RESUME -> hostForegroundFlow.value = true
+            LifecycleEventProto.LIFECYCLE_PAUSE,
+            LifecycleEventProto.LIFECYCLE_STOP,
+            -> hostForegroundFlow.value = false
+            else -> Unit
+        }
         if (event == LifecycleEventProto.LIFECYCLE_RESUME &&
             (_status.value is ParaboxConnectionStatus.Reconnecting || _status.value is ParaboxConnectionStatus.Error)
         ) {
@@ -285,6 +355,25 @@ class ExtensionSessionClient(
         activeOutboundChannel?.trySend(
             HostSessionFrame.newBuilder()
                 .setLifecycle(event)
+                .build()
+        )
+    }
+
+    fun notifyChatFocus(chatUid: String, opened: Boolean) {
+        if (chatUid.isBlank()) return
+        if (opened) {
+            activeFocusedChatUid = chatUid
+        } else if (activeFocusedChatUid == chatUid) {
+            activeFocusedChatUid = null
+        }
+        activeOutboundChannel?.trySend(
+            HostSessionFrame.newBuilder()
+                .setChatFocus(
+                    ChatFocusFrame.newBuilder()
+                        .setChatUid(chatUid)
+                        .setOpened(opened)
+                        .build()
+                )
                 .build()
         )
     }
@@ -354,6 +443,8 @@ class ExtensionSessionClient(
     companion object {
         private const val SEND_MESSAGE_TIMEOUT_SECONDS = 60L
         private const val STREAM_RESOURCE_TIMEOUT_SECONDS = 30L
+        private const val PUSH_PROCESS_TIMEOUT_SECONDS = 25L
+        private const val SYNC_CHAT_TIMEOUT_SECONDS = 20L
     }
 
     private fun grantUrisForElements(targetPackage: String, elements: List<ParaboxMessageElement>) {
@@ -397,7 +488,7 @@ class ExtensionSessionClient(
 
     suspend fun getContacts(): List<ParaboxContact> {
         return runCatching {
-            unaryStub().getContacts(
+            unaryStub(timeoutSeconds = SYNC_CHAT_TIMEOUT_SECONDS).getContacts(
                 SessionScopedRequest.newBuilder().setSessionId(sessionId).build()
             ).contactsList.map { it.toDomain() }
         }.getOrDefault(emptyList())
@@ -412,11 +503,52 @@ class ExtensionSessionClient(
     }
 
     suspend fun queryMessageHistory(uuid: String): List<ReceiveMessage> {
+        return runCatching { queryMessageHistoryOrThrow(uuid) }.getOrDefault(emptyList())
+    }
+
+    suspend fun queryMessageHistoryOrThrow(uuid: String): List<ReceiveMessage> {
+        return unaryStub(timeoutSeconds = SYNC_CHAT_TIMEOUT_SECONDS).queryMessageHistory(
+            QueryHistoryRequest.newBuilder()
+                .setSessionId(sessionId)
+                .setMessageUuid(uuid)
+                .build()
+        ).messagesList.map { it.toDomain() }
+    }
+
+    suspend fun syncChatLatestMessages(chatUid: String, limit: Int = 30): List<ReceiveMessage> {
+        if (chatUid.isBlank()) return emptyList()
         return runCatching {
-            unaryStub().queryMessageHistory(
-                QueryHistoryRequest.newBuilder()
+            unaryStub(timeoutSeconds = SYNC_CHAT_TIMEOUT_SECONDS).syncChatLatestMessages(
+                SyncChatLatestRequest.newBuilder()
                     .setSessionId(sessionId)
-                    .setMessageUuid(uuid)
+                    .setChatUid(chatUid)
+                    .setLimit(limit.coerceIn(1, 100))
+                    .build()
+            ).messagesList.map { it.toDomain() }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun searchMessages(
+        chatUid: String,
+        query: String,
+        senderUid: String? = null,
+        minTimestamp: Long = 0L,
+        maxTimestamp: Long = 0L,
+        contentType: Int = -1,
+        limit: Int = 50,
+    ): List<ReceiveMessage> {
+        if (chatUid.isBlank()) return emptyList()
+        return runCatching {
+            unaryStub(timeoutSeconds = SYNC_CHAT_TIMEOUT_SECONDS).searchMessages(
+                SearchMessagesRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setChatUid(chatUid)
+                    .setQuery(query)
+                    .setSenderUid(senderUid.orEmpty())
+                    .setMinTimestamp(minTimestamp)
+                    .setMaxTimestamp(maxTimestamp)
+                    .setContentType(contentType)
+                    .setLimit(limit.coerceIn(1, 100))
                     .build()
             ).messagesList.map { it.toDomain() }
         }.getOrDefault(emptyList())
@@ -456,6 +588,67 @@ class ExtensionSessionClient(
             )
             if (resp.found && resp.hasNode()) resp.node.toDomain() else null
         }.getOrNull()
+    }
+
+    suspend fun registerPushToken(fcmToken: String): ParaboxResult {
+        return try {
+            unaryStub().registerPushToken(
+                com.ojhdtapp.parabox.protocol.v2.RegisterPushTokenRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setFcmToken(fcmToken)
+                    .build()
+            ).toDomain()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
+        }
+    }
+
+    suspend fun processPushPayload(payloadJson: String): ParaboxResult {
+        return try {
+            unaryStub(timeoutSeconds = PUSH_PROCESS_TIMEOUT_SECONDS).processPushPayload(
+                com.ojhdtapp.parabox.protocol.v2.ProcessPushPayloadRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setPayloadJson(payloadJson)
+                    .build()
+            ).toDomain()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
+        }
+    }
+
+    suspend fun createChat(
+        memberUids: List<String>,
+        groupName: String? = null,
+    ): Pair<ParaboxResult, ParaboxChat?> {
+        return try {
+            val resp = unaryStub().createChat(
+                com.ojhdtapp.parabox.protocol.v2.CreateChatRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .addAllMemberUids(memberUids)
+                    .setGroupName(groupName.orEmpty())
+                    .build()
+            )
+            val result = if (resp.hasResult()) {
+                resp.result.toDomain()
+            } else {
+                ParaboxResult(ParaboxResult.ERROR_UNKNOWN, ParaboxResult.ERROR_UNKNOWN_MSG)
+            }
+            val chat = if (resp.hasChat()) resp.chat.toDomain() else null
+            result to chat
+        } catch (e: io.grpc.StatusException) {
+            when (e.status.code) {
+                io.grpc.Status.Code.UNIMPLEMENTED ->
+                    ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "当前扩展不支持新建私聊或群组") to null
+                io.grpc.Status.Code.UNAVAILABLE ->
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展服务连接已断开") to null
+                io.grpc.Status.Code.DEADLINE_EXCEEDED ->
+                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "创建会话超时") to null
+                else ->
+                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.status.description ?: e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG) to null
+            }
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG) to null
+        }
     }
 
     fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> {

@@ -20,6 +20,8 @@ data class MainSharedState(
     val openDrawer:OpenDrawer = OpenDrawer(),
     val openBottomSheet: OpenBottomSheet = OpenBottomSheet(),
     val openMainDialog: Boolean = false,
+    val accountPanel: AccountPanelState = AccountPanelState(),
+    val newChatSheet: NewChatSheetState = NewChatSheetState(),
     val contactPicker: ContactPicker = ContactPicker(),
     val chatPicker: ChatPicker = ChatPicker(),
     val openDateRangePicker: Boolean = false,
@@ -38,6 +40,7 @@ data class MainSharedState(
         val displayTimeOnEachMsg: Boolean = false,
         val enableInnerBrowser: Boolean = true,
         val sendViaEnter: Boolean = false,
+        val enableHistoryGapHeal: Boolean = true,
         val enableDynamicColor: Boolean = true,
         val useFloatingNavigation: Boolean = true,
         val enableForegroundNotification: Boolean = false,
@@ -107,5 +110,46 @@ data class MainSharedState(
         val showBottomSheet: Boolean = false,
         val loadState: LoadState = LoadState.LOADING,
         val data: List<ChangeLog> = emptyList()
+    )
+
+    enum class ConnectionStatusKind {
+        ACTIVE,
+        STANDBY,
+        CONNECTING,
+        RECONNECTING,
+        ERROR,
+        STOPPED,
+    }
+
+    data class ConnectionAccountItem(
+        val connectionId: Long,
+        val alias: String,
+        val extensionName: String,
+        val pkg: String,
+        val status: ConnectionStatusKind,
+        val statusMessage: String = "",
+        val accountName: String? = null,
+        val accountAvatarUri: String? = null,
+        val isLoadingAccount: Boolean = false,
+    )
+
+    data class AccountPanelState(
+        val connections: List<ConnectionAccountItem> = emptyList(),
+    )
+
+    enum class NewChatSheetTab {
+        START_CHAT,
+        COMPILE_CHAT,
+    }
+
+    data class NewChatSheetState(
+        val visible: Boolean = false,
+        val initialTab: NewChatSheetTab = NewChatSheetTab.START_CHAT,
+        val editingChat: Chat? = null,
+        val contacts: List<Contact> = emptyList(),
+        val chats: List<Chat> = emptyList(),
+        val extensionNameMap: Map<Long, String> = emptyMap(),
+        val isSubmitting: Boolean = false,
+        val errorMessage: String? = null,
     )
 }

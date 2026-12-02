@@ -25,6 +25,7 @@ import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.domain.model.ContactWithExtensionInfo
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
+import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.domain.repository.MainRepository
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
 import com.ojhdtapp.parabox.domain.use_case.GetChat
@@ -54,6 +55,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +64,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -69,6 +73,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.apache.commons.io.FileUtils
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -85,6 +90,256 @@ class MessagePageViewModel @Inject constructor(
     val extensionManager: ExtensionManager,
     val mainRepository: MainRepository,
 ) : BaseViewModel<MessagePageState, MessagePageEvent, MessagePageEffect>() {
+
+    @Volatile
+    private var activeFocusedChat: Chat? = null
+    private var chatSyncJob: Job? = null
+    private var chatSearchJob: Job? = null
+    private val lastChatSyncAtMs = ConcurrentHashMap<Long, Long>()
+    private val historySyncController = com.ojhdtapp.parabox.ui.message.chat.ChatHistorySyncController()
+    private val historySyncJobs = ConcurrentHashMap<Long, Job>()
+
+    fun onChatFocusEnter(chat: Chat, forceSync: Boolean = false) {
+        val previous = activeFocusedChat
+        if (previous != null && previous.chatId != chat.chatId) {
+            findConnectionSuccess(previous.extensionId)?.notifyChatFocus(previous.uid, opened = false)
+        }
+        activeFocusedChat = chat
+        val connection = findConnectionSuccess(chat.extensionId) ?: return
+        connection.notifyChatFocus(chat.uid, opened = true)
+
+        val now = System.currentTimeMillis()
+        val lastSynced = lastChatSyncAtMs[chat.chatId] ?: 0L
+        if (!forceSync && now - lastSynced < CHAT_ENTRY_SYNC_DEBOUNCE_MS) {
+            return
+        }
+        lastChatSyncAtMs[chat.chatId] = now
+        chatSyncJob?.cancel()
+        chatSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val latest = connection.syncChatLatestMessages(
+                    chatUid = chat.uid,
+                    limit = DEFAULT_CHAT_ENTRY_SYNC_LIMIT,
+                )
+                if (latest.isNotEmpty()) {
+                    mainRepository.syncChatMessages(
+                        messages = latest,
+                        ext = connection,
+                        suppressNotification = true,
+                        incrementUnread = false,
+                    )
+                }
+            }.onFailure { err ->
+                Log.w("parabox", "onChatFocusEnter sync failed for chat ${chat.chatId}: ${err.message}")
+            }
+        }
+    }
+
+    fun onChatFocusExit(chat: Chat) {
+        if (activeFocusedChat?.chatId != chat.chatId) return
+        activeFocusedChat = null
+        chatSyncJob?.cancel()
+        chatSyncJob = null
+        findConnectionSuccess(chat.extensionId)?.notifyChatFocus(chat.uid, opened = false)
+    }
+
+    fun loadOlderHistory(chat: Chat, forceRetry: Boolean = false) {
+        val connection = findConnectionSuccess(chat.extensionId) ?: return
+        val chatIds = buildList {
+            add(chat.chatId)
+            addAll(chat.subChatIds)
+        }.distinct()
+        historySyncJobs[chat.chatId]?.takeIf { it.isActive }?.let { return }
+        historySyncJobs[chat.chatId] = viewModelScope.launch(Dispatchers.IO) {
+            val oldest = runCatching { getMessage.oldestByChatIds(chatIds) }.getOrNull() ?: return@launch
+            if (oldest.uid.isBlank()) return@launch
+            val allowed = historySyncController.tryBegin(
+                chatId = chat.chatId,
+                trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.BOUNDARY,
+                anchorUid = oldest.uid,
+                anchorTimestamp = oldest.timestamp,
+                forceRetry = forceRetry,
+            )
+            if (!allowed) return@launch
+            sendEvent(
+                MessagePageEvent.UpdateHistorySyncState(
+                    chatId = chat.chatId,
+                    status = com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus.LOADING,
+                )
+            )
+            runCatching {
+                val fetched = connection.queryMessageHistoryOrThrow(oldest.uid)
+                val inserted = if (fetched.isNotEmpty()) {
+                    mainRepository.syncChatMessages(
+                        messages = fetched,
+                        ext = connection,
+                        suppressNotification = true,
+                        incrementUnread = false,
+                    )
+                } else {
+                    0
+                }
+                val newOldest = runCatching { getMessage.oldestByChatIds(chatIds) }.getOrNull()
+                val nextStatus = historySyncController.onSuccess(
+                    chatId = chat.chatId,
+                    trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.BOUNDARY,
+                    anchorUid = oldest.uid,
+                    anchorTimestamp = oldest.timestamp,
+                    returnedCount = fetched.size,
+                    insertedCount = inserted,
+                    minReturnedTimestamp = fetched.minOfOrNull { it.timestamp },
+                    newOldestUid = newOldest?.uid,
+                )
+                Log.d(
+                    "parabox",
+                    "loadOlderHistory chat=${chat.chatId} anchor=${oldest.uid} fetched=${fetched.size} inserted=$inserted status=$nextStatus"
+                )
+                sendEvent(MessagePageEvent.UpdateHistorySyncState(chat.chatId, nextStatus))
+                drainPendingGapHeal(chat)
+            }.onFailure { err ->
+                Log.w("parabox", "loadOlderHistory failed for chat ${chat.chatId}: ${err.message}")
+                val nextStatus = historySyncController.onFailure(
+                    chatId = chat.chatId,
+                    trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.BOUNDARY,
+                )
+                sendEvent(MessagePageEvent.UpdateHistorySyncState(chat.chatId, nextStatus))
+            }
+        }
+    }
+
+    fun healHistoryGapAt(
+        chat: Chat,
+        anchorUid: String,
+        anchorTimestamp: Long,
+        targetOlderUid: String? = null,
+        targetOlderTimestamp: Long? = null,
+    ) {
+        if (anchorUid.isBlank()) return
+        val connection = findConnectionSuccess(chat.extensionId) ?: return
+        val allowed = historySyncController.tryBegin(
+            chatId = chat.chatId,
+            trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.GAP_HEAL,
+            anchorUid = anchorUid,
+            anchorTimestamp = anchorTimestamp,
+            targetOlderUid = targetOlderUid,
+            targetOlderTimestamp = targetOlderTimestamp,
+        )
+        if (!allowed) {
+            Log.d("parabox", "healHistoryGapAt skipped/queued chat=${chat.chatId} anchor=$anchorUid ts=$anchorTimestamp")
+            return
+        }
+        historySyncJobs[chat.chatId] = viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                var currentAnchorUid = anchorUid
+                var currentAnchorTs = anchorTimestamp
+                var totalFetched = 0
+                var totalInserted = 0
+                var overallMinTs: Long? = null
+
+                for (round in 0 until MAX_GAP_HEAL_CHAIN_ROUNDS) {
+                    val fetched = connection.queryMessageHistoryOrThrow(currentAnchorUid)
+                    totalFetched += fetched.size
+                    val inserted = if (fetched.isNotEmpty()) {
+                        mainRepository.syncChatMessages(
+                            messages = fetched,
+                            ext = connection,
+                            suppressNotification = true,
+                            incrementUnread = false,
+                        )
+                    } else {
+                        0
+                    }
+                    totalInserted += inserted
+
+                    val oldestReturned = fetched.minWithOrNull(
+                        compareBy<com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage> { it.timestamp }
+                            .thenBy { it.uuid }
+                    )
+                    if (oldestReturned != null) {
+                        overallMinTs = overallMinTs?.let { minOf(it, oldestReturned.timestamp) }
+                            ?: oldestReturned.timestamp
+                    }
+
+                    // Continue chaining when a single page inserted new messages yet hasn't bridged
+                    // down to the older visible neighbor across a large gap.
+                    val shouldChain = inserted > 0 &&
+                        fetched.size >= GAP_HEAL_CHAIN_MIN_BATCH &&
+                        oldestReturned != null &&
+                        oldestReturned.uuid.isNotBlank() &&
+                        oldestReturned.uuid != currentAnchorUid &&
+                        targetOlderUid != null &&
+                        targetOlderTimestamp != null &&
+                        oldestReturned.uuid != targetOlderUid &&
+                        oldestReturned.timestamp > targetOlderTimestamp &&
+                        fetched.none { it.uuid == targetOlderUid }
+
+                    if (!shouldChain) break
+                    currentAnchorUid = oldestReturned!!.uuid
+                    currentAnchorTs = oldestReturned.timestamp
+                }
+
+                historySyncController.onSuccess(
+                    chatId = chat.chatId,
+                    trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.GAP_HEAL,
+                    anchorUid = anchorUid,
+                    anchorTimestamp = anchorTimestamp,
+                    returnedCount = totalFetched,
+                    insertedCount = totalInserted,
+                    minReturnedTimestamp = overallMinTs,
+                    newOldestUid = null,
+                )
+                Log.d(
+                    "parabox",
+                    "healHistoryGapAt chat=${chat.chatId} anchor=$anchorUid targetOlder=$targetOlderUid fetched=$totalFetched inserted=$totalInserted minTs=$overallMinTs"
+                )
+                drainPendingGapHeal(chat)
+            }.onFailure { err ->
+                Log.w("parabox", "healHistoryGapAt failed for chat ${chat.chatId} anchor=$anchorUid: ${err.message}")
+                historySyncController.onFailure(
+                    chatId = chat.chatId,
+                    trigger = com.ojhdtapp.parabox.ui.message.chat.HistorySyncTrigger.GAP_HEAL,
+                )
+            }
+        }
+    }
+
+    private fun drainPendingGapHeal(chat: Chat) {
+        val pending = historySyncController.consumePendingGapHeal(chat.chatId) ?: return
+        Log.d("parabox", "drainPendingGapHeal chat=${chat.chatId} anchor=${pending.anchorUid}")
+        healHistoryGapAt(
+            chat = chat,
+            anchorUid = pending.anchorUid,
+            anchorTimestamp = pending.anchorTimestamp,
+            targetOlderUid = pending.targetOlderUid,
+            targetOlderTimestamp = pending.targetOlderTimestamp,
+        )
+    }
+
+    private fun findConnectionSuccess(extensionId: Long?): Connection.ConnectionSuccess? {
+        if (extensionId == null) return null
+        return extensionManager.connectionFlow.value
+            .firstOrNull { it.connectionId == extensionId } as? Connection.ConnectionSuccess
+    }
+
+    override fun onCleared() {
+        activeFocusedChat?.let { focused ->
+            findConnectionSuccess(focused.extensionId)?.notifyChatFocus(focused.uid, opened = false)
+        }
+        activeFocusedChat = null
+        chatSyncJob?.cancel()
+        chatSearchJob?.cancel()
+        subChatsLoadJob?.cancel()
+        historySyncJobs.values.forEach { it.cancel() }
+        historySyncJobs.clear()
+        super.onCleared()
+    }
+
+    companion object {
+        private const val DEFAULT_CHAT_ENTRY_SYNC_LIMIT = 30
+        private const val CHAT_ENTRY_SYNC_DEBOUNCE_MS = 3_000L
+        private const val MAX_GAP_HEAL_CHAIN_ROUNDS = 3
+        private const val GAP_HEAL_CHAIN_MIN_BATCH = 15
+    }
 
     override fun initialState(): MessagePageState {
         return MessagePageState()
@@ -282,12 +537,48 @@ class MessagePageViewModel @Inject constructor(
                 if (state.chatDetail.infoAreaState.expanded) {
                     cancelRealTimeChatCollection()
                 }
+                chatSearchJob?.cancel()
+                chatSearchJob = null
+                loadSubChatsForCompiledChat(event.chat)
+                event.scrollToMessageId?.let { targetMsgId ->
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val msgRes = getMessage.byId(targetMsgId)
+                            .firstOrNull { it is Resource.Success || it is Resource.Error }
+                        val targetMsg = (msgRes as? Resource.Success)?.data ?: return@launch
+                        val chatIds = buildList {
+                            add(event.chat.chatId)
+                            addAll(event.chat.subChatIds)
+                        }.distinct()
+                        val estimatedIndex = getMessage.countNewerThan(
+                            chatIdList = chatIds,
+                            timestamp = targetMsg.timestamp,
+                            messageId = targetMsg.messageId,
+                        )
+                        sendEffect(
+                            MessagePageEffect.ScrollToMessage(
+                                messageId = targetMsg.messageId,
+                                uid = targetMsg.uid,
+                                estimatedIndex = estimatedIndex,
+                            )
+                        )
+                    }
+                }
                 return state.copy(
                     chatDetail = MessagePageState.ChatDetail(
                         chat = event.chat,
                         editAreaState = MessagePageState.EditAreaState(
                             memeList = refreshMemeList()
-                        )
+                        ),
+                        historySyncState = historySyncController.getStatus(event.chat.chatId),
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateHistorySyncState -> {
+                if (state.chatDetail.chat?.chatId != event.chatId) return state
+                return state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        historySyncState = event.status,
                     )
                 )
             }
@@ -325,8 +616,14 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.UpdateInfoAreaRealTimeChat -> {
+                val currentChat = state.chatDetail.chat
+                val shouldUpdateDetailChat = event.chat != null && currentChat != null && event.chat.chatId == currentChat.chatId
+                if (shouldUpdateDetailChat && event.chat!!.subChatIds != currentChat!!.subChatIds) {
+                    loadSubChatsForCompiledChat(event.chat)
+                }
                 state.copy(
                     chatDetail = state.chatDetail.copy(
+                        chat = if (shouldUpdateDetailChat) event.chat else currentChat,
                         infoAreaState = state.chatDetail.infoAreaState.copy(
                             realTimeChat = event.chat,
                             loadState = event.loadState
@@ -469,20 +766,69 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.AddMeme -> {
-                val extension = fileUtil.getFileNameExtension(event.meme)
-                val path = fileUtil.createPathOnExternalFilesDir(
-                    FileUtil.EXTERNAL_FILES_DIR_MEME,
-                    buildFileName(FileUtil.EXTERNAL_FILES_DIR_MEME, extension ?: FileUtil.DEFAULT_IMAGE_EXTENSION)
-                )
-                if (fileUtil.copyFileToPath(event.meme, path)) {
-                    event.onSuccess(path)
+                val savedPath = withContext(Dispatchers.IO) {
+                    val extension = fileUtil.getFileNameExtension(event.meme)
+                        ?.takeIf { it.isNotBlank() && it.all(Char::isLetterOrDigit) }
+                        ?: FileUtil.DEFAULT_IMAGE_EXTENSION
+                    val uniqueName = "${FileUtil.EXTERNAL_FILES_DIR_MEME}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.$extension"
+                    val path = fileUtil.createPathOnExternalFilesDir(
+                        FileUtil.EXTERNAL_FILES_DIR_MEME,
+                        uniqueName,
+                    )
+                    if (fileUtil.copyFileToPath(event.meme, path)) path else null
+                }
+                if (savedPath != null) {
+                    event.onSuccess(savedPath)
                 } else {
                     event.onFailure()
                 }
+                val updatedMemes = withContext(Dispatchers.IO) { refreshMemeList() }
                 state.copy(
                     chatDetail = state.chatDetail.copy(
                         editAreaState = state.chatDetail.editAreaState.copy(
-                            memeList = refreshMemeList()
+                            memeList = updatedMemes
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.AddImagesToMeme -> {
+                if (event.images.isNotEmpty()) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        var addedCount = 0
+                        for (image in event.images) {
+                            if (fileUtil.saveImageToMemeDir(image) != null) {
+                                addedCount += 1
+                            }
+                        }
+                        if (addedCount > 0) {
+                            sendEvent(MessagePageEvent.UpdateMemeList(refreshMemeList()))
+                        }
+                        withContext(Dispatchers.Main) {
+                            if (addedCount > 0) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.add_meme_text, addedCount),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.cannot_locate_img),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.UpdateMemeList -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            memeList = event.list
                         )
                     )
                 )
@@ -509,7 +855,54 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.SaveImageToLocal -> {
-//                fileUtil.saveImageToExternalStorage(event.image.resourceInfo.getModel())
+                viewModelScope.launch(Dispatchers.IO) {
+                    val saved = fileUtil.saveImageToGallery(event.image)
+                    withContext(Dispatchers.Main) {
+                        if (saved) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.save_to_local_text, 1),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            event.onFailure()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.save_to_local_error),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.SaveImagesToLocal -> {
+                if (event.images.isNotEmpty()) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        var savedCount = 0
+                        for (image in event.images) {
+                            if (fileUtil.saveImageToGallery(image)) {
+                                savedCount += 1
+                            }
+                        }
+                        withContext(Dispatchers.Main) {
+                            if (savedCount > 0) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.save_to_local_text, savedCount),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.save_to_local_error),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                }
                 state
             }
 
@@ -562,6 +955,42 @@ class MessagePageViewModel @Inject constructor(
                 )
             }
 
+            is MessagePageEvent.UpdateAvailableSubChats -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            availableSubChats = event.subChats,
+                            subChatExtensionNames = event.extensionNames,
+                            selectedSubChat = event.defaultSelected,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.SelectSubChatRole -> {
+                state.chatDetail.chat?.chatId?.let { compiledChatId ->
+                    selectedSubChatByCompiledChat[compiledChatId] = event.subChat.chatId
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            selectedSubChat = event.subChat,
+                            showSubChatRoleDialog = false,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.ShowSubChatRoleDialog -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            showSubChatRoleDialog = event.show,
+                        )
+                    )
+                )
+            }
+
             is MessagePageEvent.UpdateIconShrink -> {
                 state.copy(
                     chatDetail = state.chatDetail.copy(
@@ -573,8 +1002,20 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.SendMessage -> {
-                val sendMessage = buildParaboxSendMessage()
-                if (sendMessage == null) {
+                val currentChat = state.chatDetail.chat
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
+                val targetChat = resolveSendTargetChat(state)
+                val sendMessage = if (targetChat != null) buildParaboxSendMessage(targetChat) else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("消息内容为空或不可用"))
                     return state
                 }
@@ -582,7 +1023,7 @@ class MessagePageViewModel @Inject constructor(
                 state.chatDetail.editAreaState.input.edit {
                     delete(0, length)
                 }
-                dispatchSendMessage(sendMessage = sendMessage, existingMessageId = null)
+                dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state.copy(
                     chatDetail = state.chatDetail.copy(
                         editAreaState = state.chatDetail.editAreaState.copy(
@@ -602,6 +1043,17 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.SendAudioMessage -> {
+                val currentChat = state.chatDetail.chat
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
                 val uri = fileUtil.getUriForFile(event.audioFile)
                 if (uri == null || !event.audioFile.exists() || event.audioFile.length() <= 0L) {
                     sendEffect(MessagePageEffect.ShowSnackBar("发送失败：录音文件不可读"))
@@ -614,12 +1066,13 @@ class MessagePageViewModel @Inject constructor(
                     fileSize = event.audioFile.length(),
                     resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(uri),
                 )
-                val sendMessage = buildSendMessageWithElements(listOf(audioElement))
-                if (sendMessage == null) {
+                val targetChat = resolveSendTargetChat(state)
+                val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(audioElement), targetChat) else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
                     return state
                 }
-                dispatchSendMessage(sendMessage = sendMessage, existingMessageId = null)
+                dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state.copy(
                     chatDetail = state.chatDetail.copy(
                         editAreaState = state.chatDetail.editAreaState.copy(
@@ -632,20 +1085,48 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.SendMemeMessage -> {
+                val currentChat = state.chatDetail.chat
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
+                val shareableUri = if (event.imageUri.scheme == "file") {
+                    event.imageUri.path?.let { path -> fileUtil.getUriForFile(java.io.File(path)) } ?: event.imageUri
+                } else {
+                    event.imageUri
+                }
                 val imageElement = ParaboxImage(
                     fileName = fileUtil.getFileName(event.imageUri),
-                    resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(event.imageUri),
+                    resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(shareableUri),
                 )
-                val sendMessage = buildSendMessageWithElements(listOf(imageElement))
-                if (sendMessage == null) {
+                val targetChat = resolveSendTargetChat(state)
+                val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(imageElement), targetChat) else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
                     return state
                 }
-                dispatchSendMessage(sendMessage = sendMessage, existingMessageId = null)
+                dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state
             }
 
             is MessagePageEvent.SendFileMessage -> {
+                val currentChat = state.chatDetail.chat
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
                 val ext = event.name.substringAfterLast('.', "")
                 val mimeType = runCatching { context.contentResolver.getType(event.fileUri) }.getOrNull().orEmpty()
                 val element: ParaboxMessageElement = when {
@@ -667,26 +1148,49 @@ class MessagePageViewModel @Inject constructor(
                         resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(event.fileUri),
                     )
                 }
-                val sendMessage = buildSendMessageWithElements(listOf(element))
-                if (sendMessage == null) {
+                val targetChat = resolveSendTargetChat(state)
+                val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(element), targetChat) else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
                     return state
                 }
-                dispatchSendMessage(sendMessage = sendMessage, existingMessageId = null)
+                dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state
             }
 
             is MessagePageEvent.RetrySendMessage -> {
-                val sendMessage = buildSendMessageWithElements(
-                    contents = event.message.contents,
-                    uuid = event.message.uid.ifBlank { UUID.randomUUID().toString() },
-                )
-                if (sendMessage == null) {
+                val currentChat = state.chatDetail.chat
+                val targetChat = when {
+                    currentChat == null -> null
+                    currentChat.subChatIds.isEmpty() -> currentChat
+                    else -> state.chatDetail.editAreaState.availableSubChats.firstOrNull {
+                        it.chatId == event.message.chatId
+                    } ?: state.chatDetail.editAreaState.selectedSubChat
+                }
+                if (currentChat != null && currentChat.subChatIds.isNotEmpty() && targetChat == null) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    return state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            editAreaState = state.chatDetail.editAreaState.copy(
+                                showSubChatRoleDialog = true
+                            )
+                        )
+                    )
+                }
+                val sendMessage = if (targetChat != null) {
+                    buildSendMessageWithElements(
+                        contents = event.message.contents,
+                        targetChat = targetChat,
+                        uuid = event.message.uid.ifBlank { UUID.randomUUID().toString() },
+                    )
+                } else null
+                if (targetChat == null || sendMessage == null) {
                     sendEffect(MessagePageEffect.ShowSnackBar("重发失败：当前会话无效"))
                     return state
                 }
                 dispatchSendMessage(
                     sendMessage = sendMessage,
+                    targetChat = targetChat,
                     existingMessageId = event.message.messageId,
                 )
                 state
@@ -851,6 +1355,291 @@ class MessagePageViewModel @Inject constructor(
                     }
                 }
             }
+
+            is MessagePageEvent.ToggleChatSearch -> {
+                val currentChat = state.chatDetail.chat
+                if (!event.active) {
+                    chatSearchJob?.cancel()
+                    chatSearchJob = null
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            chatSearchState = MessagePageState.ChatSearchState(isActive = false),
+                        )
+                    )
+                } else {
+                    if (currentChat != null) {
+                        loadAvailableSearchExtensions(currentChat)
+                    }
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            chatSearchState = state.chatDetail.chatSearchState.copy(isActive = true),
+                        )
+                    )
+                }
+            }
+
+            is MessagePageEvent.UpdateChatSearchQuery -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(query = event.query)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 250L)
+                nextState
+            }
+
+            is MessagePageEvent.SubmitChatSearch -> {
+                triggerChatSearch(state.chatDetail.chat, state.chatDetail.chatSearchState, debounceMs = 0L)
+                state
+            }
+
+            is MessagePageEvent.UpdateChatSearchSenderFilter -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(senderFilter = event.filter)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 0L)
+                nextState
+            }
+
+            is MessagePageEvent.UpdateChatSearchDateFilter -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(dateFilter = event.filter)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 0L)
+                nextState
+            }
+
+            is MessagePageEvent.UpdateChatSearchContentTypeFilter -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(contentTypeFilter = event.filter)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 0L)
+                nextState
+            }
+
+            is MessagePageEvent.UpdateChatSearchExtensionFilter -> {
+                val nextSearch = state.chatDetail.chatSearchState.copy(extensionFilter = event.filter)
+                val nextState = state.copy(
+                    chatDetail = state.chatDetail.copy(chatSearchState = nextSearch)
+                )
+                triggerChatSearch(state.chatDetail.chat, nextSearch, debounceMs = 0L)
+                nextState
+            }
+
+            is MessagePageEvent.UpdateChatSearchAvailableExtensions -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        chatSearchState = state.chatDetail.chatSearchState.copy(
+                            availableExtensions = event.extensions,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateChatSearchLocalResult -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        chatSearchState = state.chatDetail.chatSearchState.copy(
+                            localResults = event.results,
+                            localLoadState = event.loadState,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateChatSearchRemoteResult -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        chatSearchState = state.chatDetail.chatSearchState.copy(
+                            remoteResults = event.results,
+                            remoteLoadState = event.loadState,
+                            remoteErrorMessage = event.errorMessage,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.JumpToMessage -> {
+                val currentChat = state.chatDetail.chat
+                chatSearchJob?.cancel()
+                chatSearchJob = null
+                if (currentChat != null) {
+                    val chatIds = buildList {
+                        add(currentChat.chatId)
+                        addAll(currentChat.subChatIds)
+                    }.distinct()
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val estimatedIndex = getMessage.countNewerThan(
+                            chatIdList = chatIds,
+                            timestamp = event.timestamp,
+                            messageId = event.messageId,
+                        )
+                        sendEffect(
+                            MessagePageEffect.ScrollToMessage(
+                                messageId = event.messageId,
+                                uid = event.uid,
+                                estimatedIndex = estimatedIndex,
+                            )
+                        )
+                    }
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        chatSearchState = MessagePageState.ChatSearchState(isActive = false),
+                    )
+                )
+            }
+        }
+    }
+
+    private fun loadAvailableSearchExtensions(chat: Chat) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val allChatIds = buildList {
+                add(chat.chatId)
+                addAll(chat.subChatIds)
+            }.distinct()
+            val chats = runCatching { getChat.byIds(allChatIds) }.getOrDefault(listOf(chat))
+            val extIds = buildSet {
+                chat.extensionId?.let { add(it) }
+                chats.forEach { c -> c.extensionId?.let { add(it) } }
+            }
+            val connById = extensionManager.connectionFlow.value.associateBy { it.connectionId }
+            val resolved = extIds.map { extId ->
+                val conn = connById[extId]
+                val label = conn?.alias?.ifBlank { conn.name } ?: "扩展 #$extId"
+                extId to label
+            }
+            sendEvent(MessagePageEvent.UpdateChatSearchAvailableExtensions(resolved))
+        }
+    }
+
+    private fun triggerChatSearch(
+        chat: Chat?,
+        searchState: MessagePageState.ChatSearchState,
+        debounceMs: Long,
+    ) {
+        chatSearchJob?.cancel()
+        if (chat == null || !searchState.hasActiveCriteria) {
+            sendEvent(MessagePageEvent.UpdateChatSearchLocalResult(emptyList(), LoadState.SUCCESS))
+            sendEvent(MessagePageEvent.UpdateChatSearchRemoteResult(emptyList(), LoadState.SUCCESS, null))
+            return
+        }
+        val chatIds = buildList {
+            add(chat.chatId)
+            addAll(chat.subChatIds)
+        }.distinct()
+
+        chatSearchJob = viewModelScope.launch(Dispatchers.IO) {
+            if (debounceMs > 0L) delay(debounceMs)
+
+            sendEvent(MessagePageEvent.UpdateChatSearchLocalResult(emptyList(), LoadState.LOADING))
+            sendEvent(MessagePageEvent.UpdateChatSearchRemoteResult(emptyList(), LoadState.SUCCESS, null))
+
+            // 1. Local database search first
+            val localResults = runCatching {
+                getMessage.searchInChats(
+                    chatIdList = chatIds,
+                    query = searchState.query,
+                    senderFilter = searchState.senderFilter,
+                    dateFilter = searchState.dateFilter,
+                    contentTypeFilter = searchState.contentTypeFilter,
+                    extensionFilter = searchState.extensionFilter,
+                )
+            }.getOrElse { err ->
+                Log.w("parabox", "local chat search failed: ${err.message}")
+                emptyList()
+            }
+            sendEvent(MessagePageEvent.UpdateChatSearchLocalResult(localResults, LoadState.SUCCESS))
+
+            // 2. Remote extension search + persist to DB
+            val allChats = runCatching { getChat.byIds(chatIds) }.getOrDefault(listOf(chat))
+                .ifEmpty { listOf(chat) }
+            val targetChats = allChats.filter { target ->
+                val extId = target.extensionId ?: return@filter false
+                when (val extFilter = searchState.extensionFilter) {
+                    is MessageFilter.ExtensionFilter.All -> true
+                    is MessageFilter.ExtensionFilter.Custom -> extFilter.extensionId == extId
+                }
+            }
+            val targetsWithConn = targetChats.mapNotNull { target ->
+                val conn = findConnectionSuccess(target.extensionId) ?: return@mapNotNull null
+                target to conn
+            }.distinctBy { (target, conn) -> conn.connectionId to target.uid }
+
+            if (targetsWithConn.isEmpty()) {
+                return@launch
+            }
+
+            sendEvent(MessagePageEvent.UpdateChatSearchRemoteResult(emptyList(), LoadState.LOADING, null))
+
+            val (minTs, maxTs) = searchState.dateFilter.timeRangeMillis()
+            val senderUid = (searchState.senderFilter as? MessageFilter.SenderFilter.Custom)?.senderUid
+            val contentTypeOrdinal = searchState.contentTypeFilter.elementTypeOrdinal ?: -1
+            val trimmedQuery = searchState.query.trim()
+
+            val localIdSet = localResults.mapTo(HashSet()) { it.message.messageId }
+            val localKeySet = localResults.mapTo(HashSet()) {
+                Triple(it.message.pkg, it.message.extensionId, it.message.uid)
+            }
+
+            val remoteResolved = coroutineScope {
+                targetsWithConn.map { (targetChat, conn) ->
+                    async {
+                        runCatching {
+                            val fetched = conn.searchMessages(
+                                chatUid = targetChat.uid,
+                                query = trimmedQuery,
+                                senderUid = senderUid,
+                                minTimestamp = minTs ?: 0L,
+                                maxTimestamp = maxTs ?: 0L,
+                                contentType = contentTypeOrdinal,
+                                limit = 50,
+                            )
+                            if (fetched.isEmpty()) return@async emptyList<ChatPageUiModel.MessageWithSender>()
+                            mainRepository.syncChatMessages(
+                                messages = fetched,
+                                ext = conn,
+                                suppressNotification = true,
+                                incrementUnread = false,
+                            )
+                            val info = conn.toExtensionInfo()
+                            val uids = fetched.mapNotNull { it.uuid.takeIf(String::isNotBlank) }.distinct()
+                            if (uids.isEmpty()) return@async emptyList<ChatPageUiModel.MessageWithSender>()
+                            getMessage.byUidsWithSender(info.pkg, info.connectionId, uids)
+                        }.onFailure { err ->
+                            Log.w("parabox", "remote search failed for ext=${conn.connectionId}: ${err.message}")
+                        }.getOrDefault(emptyList())
+                    }
+                }.awaitAll().flatten()
+            }
+
+            val supplemental = remoteResolved
+                .filter { item ->
+                    val msg = item.message
+                    val key = Triple(msg.pkg, msg.extensionId, msg.uid)
+                    if (msg.messageId in localIdSet || (msg.uid.isNotBlank() && key in localKeySet)) {
+                        return@filter false
+                    }
+                    val matchesQuery = trimmedQuery.isEmpty() ||
+                        msg.contentString.contains(trimmedQuery, ignoreCase = true)
+                    val matchesSender = searchState.senderFilter.check(msg)
+                    val matchesDate = searchState.dateFilter.check(msg)
+                    val matchesType = searchState.contentTypeFilter.check(msg)
+                    val matchesExt = searchState.extensionFilter.check(msg)
+                    matchesQuery && matchesSender && matchesDate && matchesType && matchesExt
+                }
+                .distinctBy { it.message.messageId }
+                .sortedByDescending { it.message.timestamp }
+
+            sendEvent(
+                MessagePageEvent.UpdateChatSearchRemoteResult(
+                    results = supplemental,
+                    loadState = LoadState.SUCCESS,
+                    errorMessage = null,
+                )
+            )
         }
     }
 
@@ -883,12 +1672,53 @@ class MessagePageViewModel @Inject constructor(
     }
 
     private fun refreshMemeList(): List<Uri> {
-        return FileUtils.listFiles(
-            context.getExternalFilesDir(FileUtil.EXTERNAL_FILES_DIR_MEME),
-            arrayOf("jpg", "jpeg", "png", "gif"), true
-        ).reversed().map {
-            it.toUri()
+        val dir = context.getExternalFilesDir(FileUtil.EXTERNAL_FILES_DIR_MEME) ?: return emptyList()
+        if (!dir.exists() || !dir.isDirectory) return emptyList()
+        val supportedExts = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif")
+        return dir.listFiles()
+            ?.filter { it.isFile && it.extension.lowercase() in supportedExts }
+            ?.sortedByDescending { it.lastModified() }
+            ?.map { it.toUri() }
+            .orEmpty()
+    }
+
+    private val selectedSubChatByCompiledChat = mutableMapOf<Long, Long>()
+    private var subChatsLoadJob: Job? = null
+
+    private fun loadSubChatsForCompiledChat(chat: Chat) {
+        subChatsLoadJob?.cancel()
+        if (chat.subChatIds.isEmpty()) {
+            sendEvent(MessagePageEvent.UpdateAvailableSubChats(emptyList(), emptyMap(), null))
+            return
         }
+        subChatsLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            val loaded = runCatching { getChat.byIds(chat.subChatIds) }.getOrDefault(emptyList())
+            val byId = loaded.associateBy { it.chatId }
+            val ordered = chat.subChatIds.mapNotNull { byId[it] }
+            val connById = extensionManager.connectionFlow.value.associateBy { it.connectionId }
+            val extensionNames = ordered.associate { sub ->
+                val extId = sub.extensionId
+                val label = extId?.let { id ->
+                    connById[id]?.let { conn -> conn.alias.ifBlank { conn.name } } ?: "扩展 #$id"
+                } ?: ""
+                sub.chatId to label
+            }
+            val savedId = selectedSubChatByCompiledChat[chat.chatId]
+            val defaultSelected = savedId?.let { id -> ordered.firstOrNull { it.chatId == id } }
+            sendEvent(
+                MessagePageEvent.UpdateAvailableSubChats(
+                    subChats = ordered,
+                    extensionNames = extensionNames,
+                    defaultSelected = defaultSelected,
+                )
+            )
+        }
+    }
+
+    private fun resolveSendTargetChat(state: MessagePageState): Chat? {
+        val currentChat = state.chatDetail.chat ?: return null
+        if (currentChat.subChatIds.isEmpty()) return currentChat
+        return state.chatDetail.editAreaState.selectedSubChat
     }
 
     private var realTimeChatCollectionJob: Job? = null
@@ -914,7 +1744,7 @@ class MessagePageViewModel @Inject constructor(
         realTimeChatCollectionJob?.cancel()
     }
 
-    fun buildParaboxSendMessage(): SendMessage? {
+    fun buildParaboxSendMessage(targetChat: Chat): SendMessage? {
         val editState = uiState.value.chatDetail.editAreaState
         val contents = when (editState.mode) {
             EditAreaMode.LOCATION_PICKER -> {
@@ -986,41 +1816,37 @@ class MessagePageViewModel @Inject constructor(
                 }
             }
         }
-        return buildSendMessageWithElements(contents)
+        return buildSendMessageWithElements(contents, targetChat)
     }
 
     private fun buildSendMessageWithElements(
         contents: List<ParaboxMessageElement>,
+        targetChat: Chat,
         uuid: String = UUID.randomUUID().toString(),
     ): SendMessage? {
         if (contents.isEmpty()) return null
-        return uiState.value.chatDetail.chat?.let { currentChat ->
-            SendMessage(
-                contents = contents,
-                chat = ParaboxChat(
-                    basicInfo = ParaboxBasicInfo(
-                        name = currentChat.name,
-                        avatar = currentChat.avatar
-                    ),
-                    type = currentChat.type,
-                    uid = currentChat.uid
+        return SendMessage(
+            contents = contents,
+            chat = ParaboxChat(
+                basicInfo = ParaboxBasicInfo(
+                    name = targetChat.name,
+                    avatar = targetChat.avatar
                 ),
-                timestamp = System.currentTimeMillis(),
-                uuid = uuid,
-            )
-        }
+                type = targetChat.type,
+                uid = targetChat.uid
+            ),
+            timestamp = System.currentTimeMillis(),
+            uuid = uuid,
+        )
     }
 
     private fun dispatchSendMessage(
         sendMessage: SendMessage,
+        targetChat: Chat,
         existingMessageId: Long?,
     ) {
-        val currentChat = uiState.value.chatDetail.chat ?: run {
-            sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
-            return
-        }
-        val extensionId = currentChat.extensionId ?: run {
-            sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话未关联扩展"))
+        val extensionId = targetChat.extensionId ?: run {
+            sendEffect(MessagePageEffect.ShowSnackBar("发送失败：目标会话未关联扩展"))
             return
         }
         viewModelScope.launch {
@@ -1030,9 +1856,9 @@ class MessagePageViewModel @Inject constructor(
             } else {
                 mainRepository.insertOutgoingMessage(
                     msg = sendMessage,
-                    pkg = currentChat.pkg,
+                    pkg = targetChat.pkg,
                     extensionId = extensionId,
-                    chatId = currentChat.chatId,
+                    chatId = targetChat.chatId,
                 )
             }
 
@@ -1049,7 +1875,7 @@ class MessagePageViewModel @Inject constructor(
             )
 
             val connection = extensionManager.connectionFlow.value
-                .firstOrNull { it.connectionId == currentChat.extensionId }
+                .firstOrNull { it.connectionId == targetChat.extensionId }
 
             val result: ParaboxResult = when (connection) {
                 is Connection.ConnectionSuccess -> {
@@ -1093,11 +1919,11 @@ class MessagePageViewModel @Inject constructor(
                     contentTypes = 0,
                     contentString = sendMessage.contents.joinToString(" ") { it.contentToString() },
                     senderId = 0L,
-                    chatId = currentChat.chatId,
+                    chatId = targetChat.chatId,
                     timestamp = sendMessage.timestamp,
                     sentByMe = true,
                     verified = false,
-                    pkg = currentChat.pkg,
+                    pkg = targetChat.pkg,
                     uid = sendMessage.uuid,
                     extensionId = extensionId,
                     messageId = localMessageId,

@@ -24,6 +24,9 @@ interface MessageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMessage(message: MessageEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMessages(messages: List<MessageEntity>): List<Long>
+
     @RawQuery(observedEntities = [MessageEntity::class, ContactEntity::class])
     fun getMessagePagingSource(query: SupportSQLiteQuery): PagingSource<Int, MessageWithSenderEntity>
 
@@ -40,6 +43,35 @@ interface MessageDao {
                 "LIMIT 1"
     )
     fun getMessageById(messageId: Long): MessageEntity?
+
+    @Query(
+        "SELECT messageId FROM message_entity " +
+                "WHERE pkg = :pkg AND extensionId = :extensionId AND uid = :uid " +
+                "LIMIT 1"
+    )
+    suspend fun checkMessage(pkg: String, extensionId: Long, uid: String): Long?
+
+    @Query(
+        "SELECT uid FROM message_entity " +
+                "WHERE pkg = :pkg AND extensionId = :extensionId AND uid IN (:uids)"
+    )
+    suspend fun getExistingUids(pkg: String, extensionId: Long, uids: List<String>): List<String>
+
+    @Query(
+        "SELECT * FROM message_entity " +
+                "WHERE chatId = :chatId " +
+                "ORDER BY timestamp DESC, messageId DESC " +
+                "LIMIT 1"
+    )
+    suspend fun getLatestMessageByChatId(chatId: Long): MessageEntity?
+
+    @Query(
+        "SELECT * FROM message_entity " +
+                "WHERE chatId IN (:chatIdList) AND uid != '' " +
+                "ORDER BY timestamp ASC, messageId ASC " +
+                "LIMIT 1"
+    )
+    suspend fun getOldestMessageByChatIds(chatIdList: List<Long>): MessageEntity?
 
     @Query("DELETE FROM message_entity WHERE messageId = :messageId")
     fun deleteMessageById(messageId: Long): Int
@@ -80,4 +112,31 @@ interface MessageDao {
                 "LIMIT :limit"
     )
     fun getMessageWithLimit(limit: Int): List<QueryMessageEntity>
+
+    @Transaction
+    @RawQuery(observedEntities = [MessageEntity::class, ContactEntity::class])
+    suspend fun searchMessagesWithSender(query: SupportSQLiteQuery): List<MessageWithSenderEntity>
+
+    @Transaction
+    @Query(
+        "SELECT * FROM message_entity " +
+                "WHERE pkg = :pkg AND extensionId = :extensionId AND uid IN (:uids) " +
+                "ORDER BY timestamp DESC, messageId DESC"
+    )
+    suspend fun getMessagesWithSenderByUids(
+        pkg: String,
+        extensionId: Long,
+        uids: List<String>,
+    ): List<MessageWithSenderEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM message_entity " +
+                "WHERE chatId IN (:chatIdList) " +
+                "AND (timestamp > :timestamp OR (timestamp = :timestamp AND messageId > :messageId))"
+    )
+    suspend fun countMessagesNewerThan(
+        chatIdList: List<Long>,
+        timestamp: Long,
+        messageId: Long,
+    ): Int
 }

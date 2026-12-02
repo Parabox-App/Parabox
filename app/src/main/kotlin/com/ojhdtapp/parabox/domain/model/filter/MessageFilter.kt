@@ -27,14 +27,16 @@ sealed class MessageFilter(
 
         data class Custom(
             val senderName: String,
-            val senderId: Long
+            val senderId: Long,
+            val senderUid: String? = null,
+            val sentByMeOnly: Boolean = false,
         ) : SenderFilter(
             labelResId = -1,
             check = { message: Message ->
-                message.senderId == senderId
+                if (sentByMeOnly) message.sentByMe else message.senderId == senderId
             }
         ) {
-            override val label = "来自${senderName}"
+            override val label = if (sentByMeOnly) "来自我" else "来自${senderName}"
         }
     }
 
@@ -108,6 +110,15 @@ sealed class MessageFilter(
 
         }
 
+        fun timeRangeMillis(nowMs: Long = System.currentTimeMillis()): Pair<Long?, Long?> = when (this) {
+            is All -> null to null
+            is WithinThreeDays -> (nowMs - 259_200_000L) to null
+            is WithinThisWeek -> (nowMs - 604_800_000L) to null
+            is WithinThisMonth -> (nowMs - 2_592_000_000L) to null
+            is MoreThanAMonth -> null to (nowMs - 2_592_000_000L)
+            is Custom -> timestampStart to timestampEnd
+        }
+
         companion object {
             val allFilterList = listOf<DateFilter>(
                 WithinThreeDays,
@@ -122,33 +133,95 @@ sealed class MessageFilter(
         override val labelResId: Int,
         override val check: (message: Message) -> Boolean,
         val andValue: Int,
+        val elementTypeOrdinal: Int? = null,
     ) : MessageFilter(labelResId = labelResId, check = check) {
         object All : ContentTypeFilter(
             R.string.message_filter_type_all,
             check = { true },
-            pow(2, ParaboxMessageElement.Companion.TYPE.values().count() - 1)
+            andValue = 0,
+            elementTypeOrdinal = null,
         )
 
-        // 1000000
         object PlainText : ContentTypeFilter(
             R.string.msg_type_plain_text,
-            check = { it.contentTypes and pow(2, ParaboxMessageElement.Companion.TYPE.PLAIN_TEXT.ordinal) > 0 },
-            pow(2, ParaboxMessageElement.Companion.TYPE.PLAIN_TEXT.ordinal)
+            check = { it.contentTypes and (1 shl ParaboxMessageElement.Companion.TYPE.PLAIN_TEXT.ordinal) > 0 },
+            andValue = 1 shl ParaboxMessageElement.Companion.TYPE.PLAIN_TEXT.ordinal,
+            elementTypeOrdinal = ParaboxMessageElement.Companion.TYPE.PLAIN_TEXT.ordinal,
         )
 
-        // 10000
         object Image : ContentTypeFilter(
             R.string.msg_type_image,
-            check = { it.contentTypes and pow(2, ParaboxMessageElement.Companion.TYPE.IMAGE.ordinal) > 0 },
-            pow(2, ParaboxMessageElement.Companion.TYPE.IMAGE.ordinal)
+            check = { it.contentTypes and (1 shl ParaboxMessageElement.Companion.TYPE.IMAGE.ordinal) > 0 },
+            andValue = 1 shl ParaboxMessageElement.Companion.TYPE.IMAGE.ordinal,
+            elementTypeOrdinal = ParaboxMessageElement.Companion.TYPE.IMAGE.ordinal,
         )
 
-        // 1000
+        object Video : ContentTypeFilter(
+            R.string.msg_type_video,
+            check = { it.contentTypes and (1 shl ParaboxMessageElement.Companion.TYPE.VIDEO.ordinal) > 0 },
+            andValue = 1 shl ParaboxMessageElement.Companion.TYPE.VIDEO.ordinal,
+            elementTypeOrdinal = ParaboxMessageElement.Companion.TYPE.VIDEO.ordinal,
+        )
+
+        object Audio : ContentTypeFilter(
+            R.string.msg_type_audio,
+            check = { it.contentTypes and (1 shl ParaboxMessageElement.Companion.TYPE.AUDIO.ordinal) > 0 },
+            andValue = 1 shl ParaboxMessageElement.Companion.TYPE.AUDIO.ordinal,
+            elementTypeOrdinal = ParaboxMessageElement.Companion.TYPE.AUDIO.ordinal,
+        )
+
         object File : ContentTypeFilter(
             R.string.msg_type_file,
-            check = { it.contentTypes and pow(2, ParaboxMessageElement.Companion.TYPE.FILE.ordinal) > 0 },
-            pow(2, ParaboxMessageElement.Companion.TYPE.IMAGE.ordinal)
+            check = { it.contentTypes and (1 shl ParaboxMessageElement.Companion.TYPE.FILE.ordinal) > 0 },
+            andValue = 1 shl ParaboxMessageElement.Companion.TYPE.FILE.ordinal,
+            elementTypeOrdinal = ParaboxMessageElement.Companion.TYPE.FILE.ordinal,
         )
+
+        object Location : ContentTypeFilter(
+            R.string.msg_type_location,
+            check = { it.contentTypes and (1 shl ParaboxMessageElement.Companion.TYPE.LOCATION.ordinal) > 0 },
+            andValue = 1 shl ParaboxMessageElement.Companion.TYPE.LOCATION.ordinal,
+            elementTypeOrdinal = ParaboxMessageElement.Companion.TYPE.LOCATION.ordinal,
+        )
+
+        object Forward : ContentTypeFilter(
+            R.string.msg_type_forward,
+            check = { it.contentTypes and (1 shl ParaboxMessageElement.Companion.TYPE.FORWARD.ordinal) > 0 },
+            andValue = 1 shl ParaboxMessageElement.Companion.TYPE.FORWARD.ordinal,
+            elementTypeOrdinal = ParaboxMessageElement.Companion.TYPE.FORWARD.ordinal,
+        )
+
+        companion object {
+            val allFilterList = listOf<ContentTypeFilter>(
+                PlainText,
+                Image,
+                Video,
+                Audio,
+                File,
+                Location,
+                Forward,
+            )
+        }
+    }
+
+    sealed class ExtensionFilter(
+        override val labelResId: Int,
+        override val check: (message: Message) -> Boolean,
+    ) : MessageFilter(labelResId = labelResId, check = check) {
+        object All : ExtensionFilter(
+            R.string.message_filter_extension_all,
+            check = { true },
+        )
+
+        data class Custom(
+            val extensionName: String,
+            val extensionId: Long,
+        ) : ExtensionFilter(
+            labelResId = -1,
+            check = { it.extensionId == extensionId },
+        ) {
+            override val label: String = extensionName
+        }
     }
 
     data class ContentFilter(

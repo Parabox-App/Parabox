@@ -9,6 +9,8 @@ import androidx.room.Transaction
 import androidx.room.Update
 import com.ojhdtapp.parabox.data.local.entity.ContactBasicInfoUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactEntity
+import com.ojhdtapp.parabox.data.local.entity.ContactFriendStatusUpdate
+import com.ojhdtapp.parabox.data.local.entity.ContactFriendSyncUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactWithExtensionInfoEntity
 
 @Dao
@@ -53,6 +55,15 @@ interface ContactDao {
 
     @Update(entity = ContactEntity::class)
     fun updateBasicInfo(obj: ContactBasicInfoUpdate): Int
+
+    @Update(entity = ContactEntity::class)
+    fun updateFriendSync(obj: ContactFriendSyncUpdate): Int
+
+    @Update(entity = ContactEntity::class)
+    fun updateFriendStatus(obj: ContactFriendStatusUpdate): Int
+
+    @Query("SELECT * FROM contact_entity WHERE pkg = :pkg AND connectionId = :connectionId")
+    fun getContactsByConnection(pkg: String, connectionId: Long): List<ContactEntity>
 
     @Query("SELECT * FROM contact_entity " +
             "ORDER BY name")

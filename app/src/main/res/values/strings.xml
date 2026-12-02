@@ -237,7 +237,10 @@
     <string name="msg_type_plain_text">Plain text</string>
     <string name="msg_type_image">Image</string>
     <string name="msg_type_audio">Audio</string>
+    <string name="msg_type_video">Video</string>
     <string name="msg_type_file">File</string>
+    <string name="msg_type_location">Location</string>
+    <string name="msg_type_forward">Forward</string>
     <string name="msg_type_at">At</string>
     <string name="msg_type_quote_reply">Quote reply</string>
     <string name="settings">Settings</string>
@@ -524,6 +527,27 @@
     <string name="notification_service_state_channel_des">Background service status</string>
     <string name="notification_service_state_title">No extensions connected</string>
     <string name="notification_service_state_ticker">Parabox is running in the background</string>
+    <string name="notification_service_state_title_all_connected">%1$d extension(s) connected</string>
+    <string name="notification_service_state_title_partial_connected">%1$d/%2$d extensions connected</string>
+    <string name="notification_service_state_all_normal">All running normally</string>
+    <string name="notification_service_state_all_standby">Low-power sleep</string>
+    <string name="notification_service_state_status_active">Running</string>
+    <string name="notification_service_state_status_standby">Low-power sleep</string>
+    <string name="notification_service_state_status_connecting">Connecting</string>
+    <string name="notification_service_state_status_reconnecting">Reconnecting</string>
+    <string name="notification_service_state_status_reconnecting_attempt">Reconnecting (attempt %1$d)</string>
+    <string name="notification_service_state_status_error">Disconnected</string>
+    <string name="notification_service_state_bucket_active">Running %1$d</string>
+    <string name="notification_service_state_bucket_standby">Low-power sleep %1$d</string>
+    <string name="notification_service_state_bucket_connecting">Connecting %1$d</string>
+    <string name="notification_service_state_bucket_reconnecting">Reconnecting %1$d</string>
+    <string name="notification_service_state_bucket_error">Disconnected %1$d</string>
+    <string name="notification_service_state_more_items">+%1$d more…</string>
+    <string name="notification_extension_disconnect_channel_name">Extension disconnection</string>
+    <string name="notification_extension_disconnect_channel_des">Notify when an extension disconnects or encounters an error</string>
+    <string name="notification_extension_disconnect_title">Extension disconnected: %1$s</string>
+    <string name="notification_extension_disconnect_reason">Reason: %1$s</string>
+    <string name="notification_extension_disconnect_unknown_reason">Unknown reason</string>
     <string name="reply_label">Type reply</string>
     <string name="notification_group_summary">%1$d new messages</string>
     <string name="notification_group_title">New messages</string>
@@ -562,4 +586,5 @@
     <string name="message_filter_sender_all">来自联系人</string>
     <string name="message_filter_chat_all">所在会话</string>
     <string name="message_filter_type_all">类型</string>
+    <string name="message_filter_extension_all">来源扩展</string>
 </resources>

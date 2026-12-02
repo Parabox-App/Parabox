@@ -113,3 +113,16 @@ data class ChatNotificationEnabledUpdate(
     @ColumnInfo(name = "isNotificationEnabled")
     val isNotificationEnabled: Boolean,
 )
+
+data class ChatCompiledUpdate(
+    @ColumnInfo(name = "chatId")
+    val chatId: Long,
+    @ColumnInfo(name = "name")
+    val name: String?,
+    @ColumnInfo(name = "avatar")
+    val avatar: ParaboxResourceInfo,
+    @ColumnInfo(name = "subChatIds")
+    val subChatIds: List<Long>,
+    @ColumnInfo(name = "latestMessageId")
+    val latestMessageId: Long?,
+)

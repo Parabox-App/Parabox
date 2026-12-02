@@ -1,6 +1,7 @@
 import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.edit
+import androidx.room.withTransaction
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
 import com.ojhdtapp.parabox.core.util.NotificationUtil
@@ -18,6 +19,8 @@ import com.ojhdtapp.parabox.data.local.entity.ChatUnreadMessagesNumUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactBasicInfoUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactChatCrossRef
 import com.ojhdtapp.parabox.data.local.entity.ContactEntity
+import com.ojhdtapp.parabox.data.local.entity.ContactFriendStatusUpdate
+import com.ojhdtapp.parabox.data.local.entity.ContactFriendSyncUpdate
 import com.ojhdtapp.parabox.data.local.entity.MessageSendResultUpdate
 import com.ojhdtapp.parabox.data.local.entity.MessageVerifyStateUpdate
 import com.ojhdtapp.parabox.data.local.entity.RecentQueryEntity
@@ -29,7 +32,10 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat
+import com.ojhdtapp.paraboxdevelopmentkit.model.contact.ParaboxContact
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
@@ -40,142 +46,528 @@ class MainRepositoryImpl @Inject constructor(
     private val db: AppDatabase,
     val notificationUtil: NotificationUtil
 ) : MainRepository {
-    override suspend fun receiveMessage(msg: ReceiveMessage, ext: Connection.ConnectionSuccess): ParaboxResult {
-        Log.d("parabox", "receiving msg from ${ext.name}")
-        return coroutineScope {
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingBadgeDelta = AtomicInteger(0)
+    @Volatile
+    private var badgeFlushJob: Job? = null
+    private val inFlightContactRefresh = ConcurrentHashMap.newKeySet<Long>()
+    private val inFlightChatRefresh = ConcurrentHashMap.newKeySet<Long>()
+
+    private fun scheduleBadgeIncrement() {
+        pendingBadgeDelta.incrementAndGet()
+        if (badgeFlushJob?.isActive == true) return
+        badgeFlushJob = backgroundScope.launch {
+            delay(BADGE_FLUSH_DEBOUNCE_MS)
+            val delta = pendingBadgeDelta.getAndSet(0)
+            if (delta > 0) {
+                runCatching {
+                    context.dataStore.edit { preferences ->
+                        val current = preferences[DataStoreKeys.MESSAGE_BADGE_NUM] ?: 0
+                        preferences[DataStoreKeys.MESSAGE_BADGE_NUM] = current + delta
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun receiveMessage(
+        msg: ReceiveMessage,
+        ext: Connection.ConnectionSuccess,
+        isBackfill: Boolean,
+    ): ParaboxResult {
+        return withContext(Dispatchers.IO) {
             try {
                 val info = ext.toExtensionInfo()
-                val allowForegroundNotification = context.getDataStoreValue(
-                    DataStoreKeys.SETTINGS_ALLOW_FOREGROUND_NOTIFICATION,
-                    false
-                )
-                val chatEntity = buildChatEntity(msg, info)
-                val contactEntity = buildContactEntity(msg, info)
-                val chatIdDeferred = async {
-                    db.chatDao.checkChat(chatEntity.pkg, info.connectionId, chatEntity.uid)
+                if (msg.uuid.isNotBlank()) {
+                    val existingMessageId = db.messageDao.checkMessage(info.pkg, info.connectionId, msg.uuid)
+                    if (existingMessageId != null && existingMessageId > 0L) {
+                        return@withContext ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+                    }
+                }
+
+                var resolvedChatId = -1L
+                var resolvedContactId = -1L
+                var resolvedMessageId = -1L
+                var needContactInfoRefresh = false
+                var needChatInfoRefresh = false
+                var originalContactName: String? = null
+                var originalContactAvatar: ParaboxResourceInfo = ParaboxResourceInfo.ParaboxEmptyInfo
+                var originalChatName: String? = null
+                var originalChatAvatar: ParaboxResourceInfo = ParaboxResourceInfo.ParaboxEmptyInfo
+                var originalChatType: Int = msg.chat.type
+
+                db.withTransaction {
+                    val chatEntity = buildChatEntity(msg, info)
+                    resolvedChatId = db.chatDao.checkChat(chatEntity.pkg, info.connectionId, chatEntity.uid)
                         ?: db.chatDao.insertChat(chatEntity)
-                }
-                val contactIdDeferred = async {
-                    db.contactDao.checkContact(contactEntity.pkg, info.connectionId, contactEntity.uid)
-                        ?: db.contactDao.insertContact(contactEntity)
-                }
-                // crossRef contact and chat
-                db.contactChatCrossRefDao.insertContactChatCrossRef(
-                    ContactChatCrossRef(
-                        contactIdDeferred.await(),
-                        chatIdDeferred.await()
-                    )
-                )
 
-                val messageEntity =
-                    buildMessageEntity(msg, info, contactIdDeferred.await(), chatIdDeferred.await())
-                val messageIdDeferred = async {
-                    db.messageDao.insertMessage(messageEntity)
-                }
-                Log.d(
-                    "parabox",
-                    "chatId:${chatIdDeferred.await()};contactId:${contactIdDeferred.await()};messageId:${messageIdDeferred.await()}"
-                )
-                db.chatDao.updateLatestMessageId(
-                    ChatLatestMessageIdUpdate(
-                        chatId = chatIdDeferred.await(),
-                        latestMessageId = messageIdDeferred.await()
-                    )
-                )
+                    resolvedContactId = if (msg.sentByMe) {
+                        getOrCreateSelfContactId(info.pkg, info.connectionId)
+                    } else {
+                        val contactEntity = buildContactEntity(msg, info)
+                        db.contactDao.checkContact(contactEntity.pkg, info.connectionId, contactEntity.uid)
+                            ?: db.contactDao.insertContact(contactEntity)
+                    }
 
-                if (contactIdDeferred.await() != -1L) {
-                    launch(Dispatchers.IO) {
-                        val originalContact = db.contactDao.getContactById(contactIdDeferred.await())
-                        val needsAvatarRefresh = originalContact == null ||
-                            originalContact.avatar is ParaboxResourceInfo.ParaboxEmptyInfo ||
-                            ExtensionResourceUri.isExpiredTdlibFileProviderUri(originalContact.avatar)
-                        if (originalContact?.name?.isNotEmpty() != true || needsAvatarRefresh) {
-                            val incomingAvatar = msg.sender.basicInfo.avatar.takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
-                            val basicInfo = if (incomingAvatar != null && originalContact?.name?.isNotEmpty() == true) {
-                                com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo(
-                                    name = originalContact.name,
-                                    avatar = incomingAvatar,
+                    if (!msg.sentByMe && resolvedContactId != -1L && resolvedChatId != -1L) {
+                        db.contactChatCrossRefDao.insertContactChatCrossRef(
+                            ContactChatCrossRef(resolvedContactId, resolvedChatId)
+                        )
+                    }
+
+                    val messageEntity = buildMessageEntity(msg, info, resolvedContactId, resolvedChatId)
+                    resolvedMessageId = db.messageDao.insertMessage(messageEntity)
+
+                    if (resolvedChatId != -1L) {
+                        val originalChat = db.chatDao.getChatByIdWithoutObserve(resolvedChatId)
+                        val latestMessage = db.messageDao.getLatestMessageByChatId(resolvedChatId)
+                        val targetLatestId = latestMessage?.messageId ?: resolvedMessageId
+                        if (targetLatestId > 0L && originalChat?.latestMessageId != targetLatestId) {
+                            db.chatDao.updateLatestMessageId(
+                                ChatLatestMessageIdUpdate(
+                                    chatId = resolvedChatId,
+                                    latestMessageId = targetLatestId,
                                 )
-                            } else {
-                                try {
-                                    ext.getUserBasicInfo(msg.sender.uid)
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
-                                    null
-                                }
+                            )
+                        }
+                        updateParentCompiledChats(
+                            subChatId = resolvedChatId,
+                            latestMessageId = targetLatestId,
+                            incrementUnread = !msg.sentByMe,
+                        )
+                        originalChatName = originalChat?.name
+                        originalChatAvatar = originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
+                        originalChatType = originalChat?.type ?: msg.chat.type
+                        val chatNameNeedsRefresh = originalChat?.name.isMissingOrPlaceholderName()
+                        val chatAvatarNeedsRefresh = originalChat == null ||
+                            originalChat.avatar is ParaboxResourceInfo.ParaboxEmptyInfo ||
+                            ExtensionResourceUri.isExpiredTdlibFileProviderUri(originalChat.avatar)
+                        val incomingChatName = msg.chat.basicInfo.name
+                            ?.takeIf { !it.isMissingOrPlaceholderName() }
+                        val incomingChatAvatar = msg.chat.basicInfo.avatar
+                            .takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+                        if ((chatNameNeedsRefresh && incomingChatName != null) ||
+                            (chatAvatarNeedsRefresh && incomingChatAvatar != null && !chatNameNeedsRefresh)
+                        ) {
+                            db.chatDao.updateBasicInfo(
+                                ChatBasicInfoUpdate(
+                                    chatId = resolvedChatId,
+                                    name = if (chatNameNeedsRefresh) incomingChatName else originalChat?.name,
+                                    avatar = if (chatAvatarNeedsRefresh && incomingChatAvatar != null) {
+                                        incomingChatAvatar
+                                    } else {
+                                        originalChatAvatar
+                                    },
+                                )
+                            )
+                            if (chatAvatarNeedsRefresh && incomingChatAvatar == null) {
+                                needChatInfoRefresh = true
                             }
-                            if (basicInfo != null) {
-                                db.contactDao.updateBasicInfo(
-                                    ContactBasicInfoUpdate(
-                                        contactId = contactIdDeferred.await(),
-                                        name = basicInfo.name ?: originalContact?.name,
-                                        avatar = basicInfo.avatar.takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo } ?: originalContact?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
+                        } else if (chatNameNeedsRefresh || chatAvatarNeedsRefresh) {
+                            needChatInfoRefresh = true
+                        }
+
+                        val originalNum = originalChat?.unreadMessageNum ?: 0
+                        if (msg.sentByMe) {
+                            if (!isBackfill && originalNum > 0) {
+                                db.chatDao.updateUnreadMessageNum(
+                                    ChatUnreadMessagesNumUpdate(
+                                        chatId = resolvedChatId,
+                                        unreadMessageNum = 0,
                                     )
                                 )
                             }
+                        } else {
+                            db.chatDao.updateUnreadMessageNum(
+                                ChatUnreadMessagesNumUpdate(
+                                    chatId = resolvedChatId,
+                                    unreadMessageNum = originalNum + 1,
+                                )
+                            )
+                        }
+                    }
+
+                    if (!msg.sentByMe && resolvedContactId != -1L) {
+                        val originalContact = db.contactDao.getContactById(resolvedContactId)
+                        originalContactName = originalContact?.name
+                        originalContactAvatar = originalContact?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
+                        val contactNameNeedsRefresh = originalContact?.name.isMissingOrPlaceholderName()
+                        val contactAvatarNeedsRefresh = originalContact == null ||
+                            originalContact.avatar is ParaboxResourceInfo.ParaboxEmptyInfo ||
+                            ExtensionResourceUri.isExpiredTdlibFileProviderUri(originalContact.avatar)
+                        val incomingContactName = msg.sender.basicInfo.name
+                            ?.takeIf { !it.isMissingOrPlaceholderName() }
+                        val incomingContactAvatar = msg.sender.basicInfo.avatar
+                            .takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+                        if ((contactNameNeedsRefresh && incomingContactName != null) ||
+                            (contactAvatarNeedsRefresh && incomingContactAvatar != null && !contactNameNeedsRefresh)
+                        ) {
+                            db.contactDao.updateBasicInfo(
+                                ContactBasicInfoUpdate(
+                                    contactId = resolvedContactId,
+                                    name = if (contactNameNeedsRefresh) incomingContactName else originalContact?.name,
+                                    avatar = if (contactAvatarNeedsRefresh && incomingContactAvatar != null) {
+                                        incomingContactAvatar
+                                    } else {
+                                        originalContactAvatar
+                                    },
+                                )
+                            )
+                            if (contactAvatarNeedsRefresh && incomingContactAvatar == null) {
+                                needContactInfoRefresh = true
+                            }
+                        } else if (contactNameNeedsRefresh || contactAvatarNeedsRefresh) {
+                            needContactInfoRefresh = true
                         }
                     }
                 }
 
-                if (chatIdDeferred.await() != -1L) {
-                    launch(Dispatchers.IO) {
-                        val originalChat = db.chatDao.getChatByIdWithoutObserve(chatIdDeferred.await())
-                        val needsAvatarRefresh = originalChat == null ||
-                            originalChat.avatar is ParaboxResourceInfo.ParaboxEmptyInfo ||
-                            ExtensionResourceUri.isExpiredTdlibFileProviderUri(originalChat.avatar)
-                        if (originalChat?.name?.isNotEmpty() != true || needsAvatarRefresh) {
-                            val incomingAvatar = msg.chat.basicInfo.avatar.takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
-                            val basicInfo = if (incomingAvatar != null && originalChat?.name?.isNotEmpty() == true) {
-                                com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo(
-                                    name = originalChat.name,
-                                    avatar = incomingAvatar,
-                                )
-                            } else {
-                                try {
-                                    when (originalChat?.type) {
-                                        ParaboxChat.TYPE_PRIVATE -> ext.getUserBasicInfo(msg.sender.uid)
-                                        ParaboxChat.TYPE_GROUP -> ext.getGroupBasicInfo(msg.chat.uid)
-                                        else -> null
-                                    }
-                                } catch (e: Exception) {
-                                    e.printStackTrace()
-                                    null
-                                }
-                            }
+                if (needContactInfoRefresh && resolvedContactId != -1L && inFlightContactRefresh.add(resolvedContactId)) {
+                    backgroundScope.launch {
+                        try {
+                            val basicInfo = runCatching { ext.getUserBasicInfo(msg.sender.uid) }.getOrNull()
                             if (basicInfo != null) {
-                                db.chatDao.updateBasicInfo(
-                                    ChatBasicInfoUpdate(
-                                        chatId = chatIdDeferred.await(),
-                                        name = basicInfo.name ?: originalChat?.name,
-                                        avatar = basicInfo.avatar.takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo } ?: originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
+                                db.contactDao.updateBasicInfo(
+                                    ContactBasicInfoUpdate(
+                                        contactId = resolvedContactId,
+                                        name = basicInfo.name ?: originalContactName,
+                                        avatar = basicInfo.avatar.takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+                                            ?: originalContactAvatar,
                                     )
                                 )
                             }
+                        } finally {
+                            inFlightContactRefresh.remove(resolvedContactId)
                         }
-                        val originalNum = originalChat?.unreadMessageNum ?: 0
+                    }
+                }
+
+                if (needChatInfoRefresh && resolvedChatId != -1L && inFlightChatRefresh.add(resolvedChatId)) {
+                    backgroundScope.launch {
+                        try {
+                            val basicInfo = runCatching {
+                                when (originalChatType) {
+                                    ParaboxChat.TYPE_PRIVATE -> ext.getUserBasicInfo(msg.chat.uid.ifBlank { msg.sender.uid })
+                                    ParaboxChat.TYPE_GROUP -> ext.getGroupBasicInfo(msg.chat.uid)
+                                    else -> null
+                                }
+                            }.getOrNull()
+                            if (basicInfo != null) {
+                                db.chatDao.updateBasicInfo(
+                                    ChatBasicInfoUpdate(
+                                        chatId = resolvedChatId,
+                                        name = basicInfo.name ?: originalChatName,
+                                        avatar = basicInfo.avatar.takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+                                            ?: originalChatAvatar,
+                                    )
+                                )
+                            }
+                        } finally {
+                            inFlightChatRefresh.remove(resolvedChatId)
+                        }
+                    }
+                }
+
+                if (!msg.sentByMe) {
+                    scheduleBadgeIncrement()
+                    if (!isBackfill) {
+                        Log.d("parabox", "receiveMessage notify uuid=${msg.uuid} chatId=$resolvedChatId msgId=$resolvedMessageId")
+                        notificationUtil.enqueueNewMessageNotification(
+                            messageId = resolvedMessageId,
+                            contactId = resolvedContactId,
+                            chatId = resolvedChatId,
+                            connectionInfo = info,
+                        )
+                    } else {
+                        Log.d("parabox", "receiveMessage silent-backfill uuid=${msg.uuid} chatId=$resolvedChatId msgId=$resolvedMessageId")
+                    }
+                }
+                ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+            } catch (e: Exception) {
+                Log.e("parabox", "receiveMessage failed", e)
+                ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
+            }
+        }
+    }
+
+    override suspend fun syncChatMessages(
+        messages: List<ReceiveMessage>,
+        ext: Connection.ConnectionSuccess,
+        suppressNotification: Boolean,
+        incrementUnread: Boolean,
+    ): Int = withContext(Dispatchers.IO) {
+        if (messages.isEmpty()) return@withContext 0
+        try {
+            val info = ext.toExtensionInfo()
+            val sorted = messages.sortedBy { it.timestamp }
+
+            // Deduplicate both within this batch and against Room in chunked queries
+            val existingUids = HashSet<String>()
+            val candidateUids = sorted.mapNotNull { it.uuid.takeIf(String::isNotBlank) }.distinct()
+            candidateUids.chunked(UID_QUERY_CHUNK_SIZE).forEach { chunk ->
+                existingUids.addAll(db.messageDao.getExistingUids(info.pkg, info.connectionId, chunk))
+            }
+
+            val seenInBatch = HashSet<String>()
+            val toInsert = sorted.filter { msg ->
+                val uid = msg.uuid
+                if (uid.isBlank()) {
+                    true
+                } else {
+                    uid !in existingUids && seenInBatch.add(uid)
+                }
+            }
+            if (toInsert.isEmpty()) return@withContext 0
+
+            val insertedForNotify = ArrayList<Triple<Long, Long, Long>>()
+            val contactsToRefresh = LinkedHashMap<Long, Triple<String, String?, ParaboxResourceInfo>>()
+            val chatsToRefresh = LinkedHashMap<Long, Triple<Pair<Int, String>, String?, ParaboxResourceInfo>>()
+            var insertedCount = 0
+
+            db.withTransaction {
+                val txExistingUids = HashSet<String>()
+                val txCandidateUids = toInsert.mapNotNull { it.uuid.takeIf(String::isNotBlank) }.distinct()
+                txCandidateUids.chunked(UID_QUERY_CHUNK_SIZE).forEach { chunk ->
+                    txExistingUids.addAll(db.messageDao.getExistingUids(info.pkg, info.connectionId, chunk))
+                }
+                val finalToInsert = if (txExistingUids.isEmpty()) {
+                    toInsert
+                } else {
+                    toInsert.filter { it.uuid.isBlank() || it.uuid !in txExistingUids }
+                }
+                if (finalToInsert.isEmpty()) return@withTransaction
+
+                val touchedChatIds = LinkedHashSet<Long>()
+                val unreadDeltaByChat = LinkedHashMap<Long, Int>()
+                var cachedSelfContactId: Long? = null
+                val chatIdByUid = HashMap<String, Long>()
+                val checkedChatIds = HashSet<Long>()
+                val contactIdByUid = HashMap<String, Long>()
+                val checkedContactIds = HashSet<Long>()
+                val linkedContactChats = HashSet<Pair<Long, Long>>()
+                val pendingBatchEntities = if (suppressNotification) {
+                    ArrayList<com.ojhdtapp.parabox.data.local.entity.MessageEntity>(finalToInsert.size)
+                } else {
+                    null
+                }
+
+                for (msg in finalToInsert) {
+                    val chatEntity = buildChatEntity(msg, info)
+                    val resolvedChatId = chatIdByUid[chatEntity.uid]
+                        ?: (db.chatDao.checkChat(chatEntity.pkg, info.connectionId, chatEntity.uid)
+                            ?: db.chatDao.insertChat(chatEntity)).also { id ->
+                            if (id > 0L) chatIdByUid[chatEntity.uid] = id
+                        }
+
+                    val resolvedContactId = if (msg.sentByMe) {
+                        cachedSelfContactId ?: getOrCreateSelfContactId(info.pkg, info.connectionId).also {
+                            cachedSelfContactId = it
+                        }
+                    } else {
+                        val contactEntity = buildContactEntity(msg, info)
+                        contactIdByUid[contactEntity.uid]
+                            ?: (db.contactDao.checkContact(contactEntity.pkg, info.connectionId, contactEntity.uid)
+                                ?: db.contactDao.insertContact(contactEntity)).also { id ->
+                                if (id > 0L) contactIdByUid[contactEntity.uid] = id
+                            }
+                    }
+
+                    if (!msg.sentByMe && resolvedContactId != -1L && resolvedChatId != -1L &&
+                        linkedContactChats.add(resolvedContactId to resolvedChatId)
+                    ) {
+                        db.contactChatCrossRefDao.insertContactChatCrossRef(
+                            ContactChatCrossRef(resolvedContactId, resolvedChatId)
+                        )
+                    }
+
+                    val messageEntity = buildMessageEntity(msg, info, resolvedContactId, resolvedChatId)
+                    if (pendingBatchEntities != null) {
+                        pendingBatchEntities.add(messageEntity)
+                    } else {
+                        val resolvedMessageId = db.messageDao.insertMessage(messageEntity)
+                        if (resolvedMessageId <= 0L) continue
+                        insertedCount += 1
+                        if (resolvedChatId != -1L && !msg.sentByMe) {
+                            insertedForNotify.add(Triple(resolvedMessageId, resolvedContactId, resolvedChatId))
+                        }
+                    }
+
+                    if (resolvedChatId != -1L) {
+                        touchedChatIds.add(resolvedChatId)
+                        if (incrementUnread && !msg.sentByMe) {
+                            unreadDeltaByChat[resolvedChatId] = (unreadDeltaByChat[resolvedChatId] ?: 0) + 1
+                        }
+
+                        if (checkedChatIds.add(resolvedChatId)) {
+                            val originalChat = db.chatDao.getChatByIdWithoutObserve(resolvedChatId)
+                            val chatAvatarNeedsRefresh = originalChat == null ||
+                                originalChat.avatar is ParaboxResourceInfo.ParaboxEmptyInfo ||
+                                ExtensionResourceUri.isExpiredTdlibFileProviderUri(originalChat.avatar)
+                            val incomingChatAvatar = msg.chat.basicInfo.avatar
+                                .takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+                            if (chatAvatarNeedsRefresh && incomingChatAvatar != null && originalChat?.name?.isNotEmpty() == true) {
+                                db.chatDao.updateBasicInfo(
+                                    ChatBasicInfoUpdate(
+                                        chatId = resolvedChatId,
+                                        name = if (originalChat?.name.isMissingOrPlaceholderName()) {
+                                            msg.chat.basicInfo.name?.takeIf { !it.isMissingOrPlaceholderName() } ?: originalChat?.name
+                                        } else {
+                                            originalChat?.name
+                                        },
+                                        avatar = incomingChatAvatar,
+                                    )
+                                )
+                            } else if (originalChat?.name.isMissingOrPlaceholderName() || chatAvatarNeedsRefresh) {
+                                val incomingChatName = msg.chat.basicInfo.name?.takeIf { !it.isMissingOrPlaceholderName() }
+                                if (originalChat?.name.isMissingOrPlaceholderName() && incomingChatName != null) {
+                                    db.chatDao.updateBasicInfo(
+                                        ChatBasicInfoUpdate(
+                                            chatId = resolvedChatId,
+                                            name = incomingChatName,
+                                            avatar = incomingChatAvatar ?: (originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo),
+                                        )
+                                    )
+                                } else {
+                                    val chatType = originalChat?.type ?: msg.chat.type
+                                    val lookupId = if (chatType == ParaboxChat.TYPE_PRIVATE) {
+                                        msg.chat.uid.ifBlank { msg.sender.uid }
+                                    } else {
+                                        msg.chat.uid
+                                    }
+                                    chatsToRefresh[resolvedChatId] = Triple(
+                                        chatType to lookupId,
+                                        originalChat?.name,
+                                        originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!msg.sentByMe && resolvedContactId != -1L && checkedContactIds.add(resolvedContactId)) {
+                        val originalContact = db.contactDao.getContactById(resolvedContactId)
+                        val contactAvatarNeedsRefresh = originalContact == null ||
+                            originalContact.avatar is ParaboxResourceInfo.ParaboxEmptyInfo ||
+                            ExtensionResourceUri.isExpiredTdlibFileProviderUri(originalContact.avatar)
+                        val incomingContactAvatar = msg.sender.basicInfo.avatar
+                            .takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+                        if (contactAvatarNeedsRefresh && incomingContactAvatar != null && originalContact?.name?.isNotEmpty() == true) {
+                            db.contactDao.updateBasicInfo(
+                                ContactBasicInfoUpdate(
+                                    contactId = resolvedContactId,
+                                    name = originalContact.name,
+                                    avatar = incomingContactAvatar,
+                                )
+                            )
+                        } else if (originalContact?.name?.isNotEmpty() != true || contactAvatarNeedsRefresh) {
+                            contactsToRefresh[resolvedContactId] = Triple(
+                                msg.sender.uid,
+                                originalContact?.name,
+                                originalContact?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo,
+                            )
+                        }
+                    }
+                }
+
+                if (pendingBatchEntities != null && pendingBatchEntities.isNotEmpty()) {
+                    val ids = db.messageDao.insertMessages(pendingBatchEntities)
+                    insertedCount += ids.count { it > 0L }
+                }
+
+                for (chatId in touchedChatIds) {
+                    val originalChat = db.chatDao.getChatByIdWithoutObserve(chatId)
+                    val latestMessage = db.messageDao.getLatestMessageByChatId(chatId)
+                    if (latestMessage != null && originalChat?.latestMessageId != latestMessage.messageId) {
+                        db.chatDao.updateLatestMessageId(
+                            ChatLatestMessageIdUpdate(
+                                chatId = chatId,
+                                latestMessageId = latestMessage.messageId,
+                            )
+                        )
+                    }
+                    val delta = unreadDeltaByChat[chatId] ?: 0
+                    if (delta > 0) {
                         db.chatDao.updateUnreadMessageNum(
                             ChatUnreadMessagesNumUpdate(
-                                chatId = chatIdDeferred.await(),
-                                unreadMessageNum = originalNum + 1
+                                chatId = chatId,
+                                unreadMessageNum = (originalChat?.unreadMessageNum ?: 0) + delta,
                             )
                         )
                     }
                 }
+            }
 
-                context.getDataStoreValue(DataStoreKeys.MESSAGE_BADGE_NUM, 0).also {
-                    context.dataStore.edit { preferences ->
-                        preferences[DataStoreKeys.MESSAGE_BADGE_NUM] = it + 1
+            contactsToRefresh.forEach { (contactId, meta) ->
+                val (uid, origName, origAvatar) = meta
+                if (inFlightContactRefresh.add(contactId)) {
+                    backgroundScope.launch {
+                        try {
+                            val basicInfo = runCatching { ext.getUserBasicInfo(uid) }.getOrNull()
+                            if (basicInfo != null) {
+                                db.contactDao.updateBasicInfo(
+                                    ContactBasicInfoUpdate(
+                                        contactId = contactId,
+                                        name = basicInfo.name ?: origName,
+                                        avatar = basicInfo.avatar.takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+                                            ?: origAvatar,
+                                    )
+                                )
+                            }
+                        } finally {
+                            inFlightContactRefresh.remove(contactId)
+                        }
                     }
                 }
-                notificationUtil.sendNewMessageNotification(
-                    messageIdDeferred.await(),
-                    contactIdDeferred.await(),
-                    chatIdDeferred.await(),
-                    ext.toExtensionInfo())
-                ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
-            } catch (e: Exception) {
-                ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
             }
+
+            chatsToRefresh.forEach { (chatId, meta) ->
+                val (typeAndId, origName, origAvatar) = meta
+                val (chatType, targetUid) = typeAndId
+                if (inFlightChatRefresh.add(chatId)) {
+                    backgroundScope.launch {
+                        try {
+                            val basicInfo = runCatching {
+                                when (chatType) {
+                                    ParaboxChat.TYPE_PRIVATE -> ext.getUserBasicInfo(targetUid)
+                                    ParaboxChat.TYPE_GROUP -> ext.getGroupBasicInfo(targetUid)
+                                    else -> null
+                                }
+                            }.getOrNull()
+                            if (basicInfo != null) {
+                                db.chatDao.updateBasicInfo(
+                                    ChatBasicInfoUpdate(
+                                        chatId = chatId,
+                                        name = basicInfo.name ?: origName,
+                                        avatar = basicInfo.avatar.takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+                                            ?: origAvatar,
+                                    )
+                                )
+                            }
+                        } finally {
+                            inFlightChatRefresh.remove(chatId)
+                        }
+                    }
+                }
+            }
+
+            if (incrementUnread && insertedCount > 0) {
+                scheduleBadgeIncrement()
+            }
+            if (!suppressNotification) {
+                insertedForNotify.forEach { (msgId, contactId, chatId) ->
+                    notificationUtil.enqueueNewMessageNotification(
+                        messageId = msgId,
+                        contactId = contactId,
+                        chatId = chatId,
+                        connectionInfo = info,
+                    )
+                }
+            }
+
+            insertedCount
+        } catch (e: Exception) {
+            Log.e("parabox", "syncChatMessages failed", e)
+            0
         }
     }
 
@@ -201,8 +593,40 @@ class MainRepositoryImpl @Inject constructor(
                     latestMessageId = messageId,
                 )
             )
+            updateParentCompiledChats(
+                subChatId = chatId,
+                latestMessageId = messageId,
+                incrementUnread = false,
+            )
         }
         messageId
+    }
+
+    private suspend fun updateParentCompiledChats(
+        subChatId: Long,
+        latestMessageId: Long,
+        incrementUnread: Boolean,
+    ) {
+        if (subChatId <= 0L || latestMessageId <= 0L) return
+        val compiledChats = db.chatDao.getCompiledChats()
+        compiledChats.forEach { parent ->
+            if (subChatId in parent.subChatIds) {
+                db.chatDao.updateLatestMessageId(
+                    ChatLatestMessageIdUpdate(
+                        chatId = parent.chatId,
+                        latestMessageId = latestMessageId,
+                    )
+                )
+                if (incrementUnread) {
+                    db.chatDao.updateUnreadMessageNum(
+                        ChatUnreadMessagesNumUpdate(
+                            chatId = parent.chatId,
+                            unreadMessageNum = parent.unreadMessageNum + 1,
+                        )
+                    )
+                }
+            }
+        }
     }
 
     override suspend fun markMessageSendSuccess(messageId: Long, remoteUid: String?) = withContext(Dispatchers.IO) {
@@ -259,6 +683,83 @@ class MainRepositoryImpl @Inject constructor(
 
     companion object {
         private const val SELF_CONTACT_UID = "__parabox_self__"
+        private const val BADGE_FLUSH_DEBOUNCE_MS = 500L
+        private const val UID_QUERY_CHUNK_SIZE = 500
+
+        internal fun isMissingOrPlaceholderNameStatic(value: String?): Boolean {
+            val trimmed = value?.trim().orEmpty()
+            return trimmed.isEmpty() || trimmed.equals("null", ignoreCase = true)
+        }
+
+        internal fun planFriendContactSync(
+            pkg: String,
+            connectionId: Long,
+            existingContacts: List<ContactEntity>,
+            incomingFriends: List<ParaboxContact>,
+        ): FriendSyncPlan {
+            if (pkg.isBlank() || connectionId <= 0L || incomingFriends.isEmpty()) {
+                return FriendSyncPlan(emptyList(), emptyList(), emptyList())
+            }
+            val existingByUid = existingContacts.associateBy { it.uid }
+            val fetchedUids = HashSet<String>(incomingFriends.size)
+            val toInsert = mutableListOf<ContactEntity>()
+            val toUpdate = mutableListOf<ContactFriendSyncUpdate>()
+
+            for (friend in incomingFriends) {
+                val uid = friend.uid.trim()
+                if (uid.isEmpty() || uid == SELF_CONTACT_UID || !fetchedUids.add(uid)) continue
+
+                val incomingName = friend.basicInfo.name
+                    ?.trim()
+                    ?.takeIf { !isMissingOrPlaceholderNameStatic(it) }
+                val incomingAvatar = friend.basicInfo.avatar
+                    .takeIf { it !is ParaboxResourceInfo.ParaboxEmptyInfo }
+
+                val existing = existingByUid[uid]
+                if (existing != null) {
+                    val targetName = incomingName ?: existing.name
+                    val targetAvatar = incomingAvatar ?: existing.avatar
+                    if (!existing.isFriend ||
+                        targetName != existing.name ||
+                        targetAvatar != existing.avatar
+                    ) {
+                        toUpdate.add(
+                            ContactFriendSyncUpdate(
+                                contactId = existing.contactId,
+                                name = targetName,
+                                avatar = targetAvatar,
+                                isFriend = true,
+                            )
+                        )
+                    }
+                } else {
+                    toInsert.add(
+                        ContactEntity(
+                            name = incomingName ?: uid,
+                            avatar = incomingAvatar ?: ParaboxResourceInfo.ParaboxEmptyInfo,
+                            pkg = pkg,
+                            uid = uid,
+                            connectionId = connectionId,
+                            isFriend = true,
+                        )
+                    )
+                }
+            }
+
+            val toDemote = if (fetchedUids.isEmpty()) {
+                emptyList()
+            } else {
+                existingByUid.values
+                    .filter { it.isFriend && it.uid != SELF_CONTACT_UID && it.uid !in fetchedUids }
+                    .map { ContactFriendStatusUpdate(contactId = it.contactId, isFriend = false) }
+            }
+
+            return FriendSyncPlan(
+                toInsert = toInsert,
+                toUpdate = toUpdate,
+                toDemote = toDemote,
+            )
+        }
     }
 
     override fun getRecentQuery(): Flow<Resource<List<RecentQuery>>> {
@@ -290,4 +791,38 @@ class MainRepositoryImpl @Inject constructor(
     override suspend fun deleteRecentQuery(id: Long): Boolean {
         return db.recentQueryDao.deleteRecentQueryById(id) == 1
     }
+
+    override suspend fun syncFriendContacts(
+        pkg: String,
+        connectionId: Long,
+        friends: List<ParaboxContact>,
+    ): Int {
+        if (pkg.isBlank() || connectionId <= 0L || friends.isEmpty()) return 0
+        return withContext(Dispatchers.IO) {
+            db.withTransaction {
+                val existing = db.contactDao.getContactsByConnection(pkg, connectionId)
+                val plan = planFriendContactSync(
+                    pkg = pkg,
+                    connectionId = connectionId,
+                    existingContacts = existing,
+                    incomingFriends = friends,
+                )
+                plan.toInsert.forEach { db.contactDao.insertContact(it) }
+                plan.toUpdate.forEach { db.contactDao.updateFriendSync(it) }
+                plan.toDemote.forEach { db.contactDao.updateFriendStatus(it) }
+                plan.totalChanges
+            }
+        }
+    }
+
+    internal data class FriendSyncPlan(
+        val toInsert: List<ContactEntity>,
+        val toUpdate: List<ContactFriendSyncUpdate>,
+        val toDemote: List<ContactFriendStatusUpdate>,
+    ) {
+        val totalChanges: Int
+            get() = toInsert.size + toUpdate.size + toDemote.size
+    }
+
+    private fun String?.isMissingOrPlaceholderName(): Boolean = isMissingOrPlaceholderNameStatic(this)
 }

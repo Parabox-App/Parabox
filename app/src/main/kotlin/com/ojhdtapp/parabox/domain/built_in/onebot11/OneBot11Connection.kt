@@ -36,6 +36,7 @@ import cn.chuanwise.onebot.lib.v11.getFriendList
 import cn.chuanwise.onebot.lib.v11.getGroupInfo
 import cn.chuanwise.onebot.lib.v11.getGroupList
 import cn.chuanwise.onebot.lib.v11.getMessage
+import cn.chuanwise.onebot.lib.v11.getLoginInfo
 import cn.chuanwise.onebot.lib.v11.getStrangerInfo
 import cn.chuanwise.onebot.lib.v11.registerListener
 import cn.chuanwise.onebot.lib.v11.registerListenerWithoutQuickOperation
@@ -338,18 +339,55 @@ class OneBot11Connection(
     }
 
     override suspend fun onGetUserBasicInfo(userId: String): ParaboxBasicInfo? {
-        return if (appWebSocketConnection?.isConnected == true) {
-            appWebSocketConnection!!.getStrangerInfo(userId.toLong(), false).let {
+        if (appWebSocketConnection?.isConnected != true) return null
+        if (userId == SELF_USER_ID) {
+            return runCatching {
+                val info = appWebSocketConnection!!.getLoginInfo()
+                ParaboxBasicInfo(
+                    name = info.nickname,
+                    avatar = compatibilityUtil.getUserAvatar(info.userId, 100)?.let {
+                        ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo(it)
+                    } ?: ParaboxResourceInfo.ParaboxEmptyInfo
+                )
+            }.getOrNull()
+        }
+        return runCatching {
+            val uid = userId.toLongOrNull() ?: return null
+            appWebSocketConnection!!.getStrangerInfo(uid, false).let {
                 ParaboxBasicInfo(
                     name = it.nickname,
-                    avatar = compatibilityUtil.getUserAvatar(userId.toLong(), 100)?.let {
+                    avatar = compatibilityUtil.getUserAvatar(uid, 100)?.let {
                         ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo(it)
                     } ?: ParaboxResourceInfo.ParaboxEmptyInfo
                 )
             }
-        } else {
-            null
+        }.getOrNull()
+    }
+
+    override suspend fun onCreateChat(
+        memberUids: List<String>,
+        groupName: String?,
+    ): Pair<ParaboxResult, ParaboxChat?> {
+        if (appWebSocketConnection?.isConnected != true) {
+            return ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "OneBot11 未连接") to null
         }
+        val uids = memberUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (uids.isEmpty()) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "请选择有效的联系人") to null
+        }
+        if (uids.size > 1) {
+            return ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "OneBot11 扩展不支持新建群组") to null
+        }
+        val uid = uids.first()
+        val basicInfo = onGetUserBasicInfo(uid) ?: ParaboxBasicInfo(
+            name = uid,
+            avatar = ParaboxResourceInfo.ParaboxEmptyInfo,
+        )
+        return ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG) to ParaboxChat(
+            basicInfo = basicInfo,
+            type = ParaboxChat.TYPE_PRIVATE,
+            uid = uid,
+        )
     }
 
     override suspend fun onQueryForwardNode(id: String): ParaboxForward.ForwardNode? {

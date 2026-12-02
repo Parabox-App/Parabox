@@ -117,6 +117,7 @@ fun ImageLayout(
     elementId: Long,
     previewerState: ImagePreviewerState,
     onClick: (elementId: Long) -> Unit,
+    onLongClick: () -> Unit = {},
 ) {
     var boxWidth by remember {
         mutableStateOf(128.dp)
@@ -165,10 +166,11 @@ fun ImageLayout(
     TransformImageView(
         modifier = modifier
             .size(boxWidth, boxHeight)
-            .pointerInput(Unit) {
-                detectTapGestures {
-                    onClick(elementId)
-                }
+            .pointerInput(elementId, onClick, onLongClick) {
+                detectTapGestures(
+                    onTap = { onClick(elementId) },
+                    onLongPress = { onLongClick() },
+                )
             },
         key = elementId,
         painter = painter,

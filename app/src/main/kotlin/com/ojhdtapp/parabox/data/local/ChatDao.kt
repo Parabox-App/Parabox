@@ -11,6 +11,7 @@ import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.ojhdtapp.parabox.data.local.entity.ChatArchiveUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatBasicInfoUpdate
+import com.ojhdtapp.parabox.data.local.entity.ChatCompiledUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatHideUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatWithLatestMessageEntity
@@ -118,4 +119,13 @@ interface ChatDao {
 
     @Update(entity = ChatEntity::class)
     fun updateNotificationEnabled(obj: ChatNotificationEnabledUpdate): Int
+
+    @Update(entity = ChatEntity::class)
+    fun updateCompiledChat(obj: ChatCompiledUpdate): Int
+
+    @Query("SELECT * FROM chat_entity WHERE subChatIds != '[]' AND subChatIds != ''")
+    suspend fun getCompiledChats(): List<ChatEntity>
+
+    @Query("SELECT * FROM chat_entity ORDER BY chatId DESC")
+    suspend fun getAllChatsSnapshot(): List<ChatEntity>
 }

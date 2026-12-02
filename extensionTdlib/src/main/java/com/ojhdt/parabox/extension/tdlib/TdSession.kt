@@ -5,11 +5,14 @@ import com.google.protobuf.ByteString
 import com.ojhdt.parabox.extension.tdlib.core.TdAccountMeta
 import com.ojhdt.parabox.extension.tdlib.core.TdClientApi
 import com.ojhdt.parabox.extension.tdlib.core.TdClientCoordinator
+import com.ojhdt.parabox.extension.tdlib.core.TdErrorException
 import com.ojhdt.parabox.extension.tdlib.core.TdProxyConfig
+import com.ojhdt.parabox.extension.tdlib.core.TdSyncStateStore
 import com.ojhdt.parabox.extension.tdlib.core.send
 import com.ojhdt.parabox.extension.tdlib.mapper.TdMediaBridge
 import com.ojhdt.parabox.extension.tdlib.mapper.TdMessageMapper
 import com.ojhdt.parabox.extension.tdlib.mapper.TdResourceUri
+import com.ojhdtapp.parabox.protocol.v2.LifecycleEventProto
 import com.ojhdtapp.parabox.protocol.v2.ResourceChunk
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
@@ -17,16 +20,23 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat
 import com.ojhdtapp.paraboxdevelopmentkit.model.contact.ParaboxContact
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxPlainText
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxQuoteReply
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxConnectionStatus
 import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxSession
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.TdApi
 import org.json.JSONObject
@@ -42,6 +52,16 @@ class TdSession(
     private val mediaBridge: TdMediaBridge,
     private val initTimeoutMs: Long = 25_000L,
     private val sendAckTimeoutMs: Long = 50_000L,
+    private val catchUpChatLimit: Int = DEFAULT_CATCH_UP_CHAT_LIMIT,
+    private val catchUpMessagesPerChat: Int = DEFAULT_CATCH_UP_MESSAGES_PER_CHAT,
+    private val catchUpChatThrottleMs: Long = DEFAULT_CATCH_UP_THROTTLE_MS,
+    private val lastMessageFallbackDebounceMs: Long = DEFAULT_LAST_MESSAGE_FALLBACK_DEBOUNCE_MS,
+    private val reconnectCatchUpThresholdMs: Long = DEFAULT_RECONNECT_CATCH_UP_THRESHOLD_MS,
+    private val periodicSyncForegroundIntervalMs: Long = DEFAULT_PERIODIC_SYNC_FOREGROUND_MS,
+    private val periodicSyncBackgroundIntervalMs: Long = DEFAULT_PERIODIC_SYNC_BACKGROUND_MS,
+    private val periodicSyncProbePacingMs: Long = DEFAULT_PERIODIC_SYNC_PROBE_PACING_MS,
+    private val backgroundHibernateGraceMs: Long = DEFAULT_BACKGROUND_HIBERNATE_GRACE_MS,
+    private val pushWakeWindowMs: Long = DEFAULT_PUSH_WAKE_WINDOW_MS,
 ) : ParaboxSession(sessionId, extra, hostPackageName) {
 
     private sealed interface SendAck {
@@ -51,6 +71,10 @@ class TdSession(
 
     private val accountId: String = extra.optString(TdExtensionProvider.KEY_ACCOUNT_ID)
     private val autoDownloadMedia: Boolean = extra.optBoolean(TdExtensionProvider.KEY_AUTO_DOWNLOAD_MEDIA, true)
+    private val supergroupPeriodicSyncEnabled: Boolean =
+        extra.optBoolean(TdExtensionProvider.KEY_SUPERGROUP_PERIODIC_SYNC, true)
+    private val fcmPushEnabled: Boolean =
+        extra.optBoolean(TdExtensionProvider.KEY_FCM_PUSH_ENABLED, true)
     private val maxDownloadBytes: Long = (extra.optString(TdExtensionProvider.KEY_MAX_DOWNLOAD_MB)
         .toLongOrNull() ?: TdExtensionProvider.DEFAULT_MAX_DOWNLOAD_MB.toLong())
         .coerceIn(1L, 500L) * 1024L * 1024L
@@ -58,9 +82,60 @@ class TdSession(
     @Volatile
     private var client: TdClientApi? = null
 
+    @Volatile
+    private var syncState: TdSyncStateStore? = null
+
     private val userCache = ConcurrentHashMap<Long, TdApi.User>()
     private val chatCache = ConcurrentHashMap<Long, TdApi.Chat>()
     private val pendingSends = ConcurrentHashMap<Pair<Long, Long>, CompletableDeferred<SendAck>>()
+    private val locallySentMessageIds = ConcurrentHashMap<Pair<Long, Long>, Long>()
+    private val recentlyEmittedMessageIds = ConcurrentHashMap<Pair<Long, Long>, Long>()
+    private val lastMessageFallbackJobs = ConcurrentHashMap<Long, Job>()
+
+    private val chatFocusMutex = Mutex()
+    private val catchUpMutex = Mutex()
+
+    @Volatile
+    private var activeOpenChatId: Long? = null
+
+    @Volatile
+    private var selfUserId: Long? = null
+
+    @Volatile
+    private var isHostForeground: Boolean = true
+    private val hostForegroundFlow = MutableStateFlow(true)
+    @Volatile
+    private var lastBackgroundedAtMs: Long = 0L
+
+    @Volatile
+    private var sessionStartedAtMs: Long = 0L
+
+    @Volatile
+    private var floodWaitUntilMs: Long = 0L
+
+    @Volatile
+    private var lastDisconnectedAtMs: Long = 0L
+
+    @Volatile
+    private var lastCatchUpAtMs: Long = 0L
+
+    private var periodicRotateOffset: Int = 0
+    private var periodicSyncJob: Job? = null
+
+    @Volatile
+    private var pendingFcmToken: String? = null
+    @Volatile
+    private var registeredFcmToken: String? = null
+    @Volatile
+    private var isFcmRegistered: Boolean = false
+    @Volatile
+    private var pushReceiverId: Long = 0L
+    @Volatile
+    private var isHibernated: Boolean = false
+    private var backgroundHibernateJob: Job? = null
+    private var pushWakeJob: Job? = null
+    @Volatile
+    private var pendingPushPreview: CompletableDeferred<String>? = null
 
     override suspend fun onInitialize(): Boolean {
         if (accountId.isBlank()) {
@@ -93,8 +168,24 @@ class TdSession(
             return false
         }
 
-        // Apply latest proxy config in case user edited proxy settings after initial login
+        syncState = TdSyncStateStore(coordinator.storage.getSyncStateFile(accountId))
+
+        // Apply latest proxy & network type config (skip NetworkTypeNone on init so we don't block startup)
         tdClient.applyProxy(proxyConfig)
+        coordinator.currentNetworkType()
+            ?.takeIf { it !is TdApi.NetworkTypeNone }
+            ?.let { netType ->
+                runCatching { tdClient.setNetworkType(netType) }
+            }
+
+        // Keep TDLib online so Telegram continues pushing live UpdateNewMessage events for
+        // supergroups/channels while Parabox's foreground service maintains the persistent socket
+        // (Parabox does not use FCM push notifications).
+        runCatching {
+            tdClient.send<TdApi.Ok>(TdApi.SetOption("online", TdApi.OptionValueBoolean(true)))
+            tdClient.send<TdApi.Ok>(TdApi.SetOption("notification_group_count_max", TdApi.OptionValueInteger(5)))
+            tdClient.send<TdApi.Ok>(TdApi.SetOption("notification_group_size_max", TdApi.OptionValueInteger(10)))
+        }
 
         // Refresh saved metadata for account manager UI
         runCatching { tdClient.send<TdApi.User>(TdApi.GetMe()) }.getOrNull()?.let { me ->
@@ -110,49 +201,95 @@ class TdSession(
             )
         }
 
-        updateStatus(ParaboxConnectionStatus.Active)
+        sessionStartedAtMs = System.currentTimeMillis()
+        Log.i(TAG, "[$accountId] onInitialize ready: sessionId=$sessionId, syncInitialized=${syncState?.isInitialized()}")
         observeTdUpdates(tdClient)
+        updateStatus(ParaboxConnectionStatus.Active)
+        sessionScope.launch {
+            pendingFcmToken?.let { token ->
+                registerFcmTokenInternal(tdClient, token)
+            }
+            warmUpAndCatchUp(tdClient, reason = "startup")
+            startPeriodicSupergroupSync(tdClient)
+        }
         return true
     }
 
     private fun observeTdUpdates(tdClient: TdClientApi) {
         sessionScope.launch {
-            tdClient.updates.collect { update ->
-                when (update) {
-                    is TdApi.UpdateAuthorizationState -> handleAuthUpdate(update.authorizationState)
-                    is TdApi.UpdateConnectionState -> handleConnectionUpdate(update.state)
-                    is TdApi.UpdateUser -> userCache[update.user.id] = update.user
-                    is TdApi.UpdateNewChat -> chatCache[update.chat.id] = update.chat
-                    is TdApi.UpdateNewMessage -> {
-                        launch { handleNewMessage(tdClient, update.message) }
-                    }
-                    is TdApi.UpdateMessageSendSucceeded -> {
-                        val key = update.message.chatId to update.oldMessageId
-                        pendingSends.computeIfAbsent(key) { CompletableDeferred() }
-                            .complete(SendAck.Succeeded(update.message.id))
-                    }
-                    is TdApi.UpdateMessageSendFailed -> {
-                        val key = update.message.chatId to update.oldMessageId
-                        val errCode = update.error?.code ?: -1
-                        val errMsg = update.error?.message.orEmpty()
-                        pendingSends.computeIfAbsent(key) { CompletableDeferred() }
-                            .complete(SendAck.Failed(errCode, errMsg))
-                    }
-                    is TdApi.UpdateDeleteMessages -> {
-                        update.messageIds.forEach { msgId ->
-                            pendingSends[update.chatId to msgId]?.complete(
-                                SendAck.Failed(-1, "消息在发送过程中被 Telegram 丢弃或删除")
-                            )
-                        }
-                        if (update.isPermanent && !update.fromCache) {
-                            launch {
+            Log.i(TAG, "[$accountId] observeTdUpdates started")
+            try {
+                tdClient.updates.collect { update ->
+                    try {
+                        when (update) {
+                            is TdApi.UpdateAuthorizationState -> handleAuthUpdate(update.authorizationState)
+                            is TdApi.UpdateConnectionState -> handleConnectionUpdate(tdClient, update.state)
+                            is TdApi.UpdateUser -> userCache[update.user.id] = update.user
+                            is TdApi.UpdateNewChat -> chatCache[update.chat.id] = update.chat
+                            is TdApi.UpdateChatLastMessage -> handleChatLastMessageUpdate(tdClient, update)
+                            is TdApi.UpdateNotificationGroup -> {
+                                sessionScope.launch {
+                                    runCatching {
+                                        handleNotificationGroupUpdate(tdClient, update)
+                                    }.onFailure { err ->
+                                        Log.w(TAG, "[$accountId] handleNotificationGroupUpdate failed: ${err.message}")
+                                    }
+                                }
+                            }
+                            is TdApi.UpdateNewMessage -> {
+                                // Launch on sessionScope (SupervisorJob) so a failure on one message
+                                // can NEVER cancel the parent updates.collect loop.
+                                sessionScope.launch {
+                                    runCatching {
+                                        handleNewMessage(tdClient, update.message)
+                                    }.onFailure { err ->
+                                        Log.e(TAG, "[$accountId] handleNewMessage failed for chat=${update.message.chatId} msg=${update.message.id}", err)
+                                    }
+                                }
+                            }
+                            is TdApi.UpdateMessageSendSucceeded -> {
+                                val key = update.message.chatId to update.oldMessageId
+                                if (pendingSends.containsKey(key) || isLocallySent(update.message.chatId, update.oldMessageId)) {
+                                    recordLocallySent(update.message.chatId, update.message.id)
+                                }
+                                syncState?.advanceWatermark(update.message.chatId, update.message.id, scope = sessionScope)
+                                pendingSends.computeIfAbsent(key) { CompletableDeferred() }
+                                    .complete(SendAck.Succeeded(update.message.id))
+                            }
+                            is TdApi.UpdateMessageSendFailed -> {
+                                val key = update.message.chatId to update.oldMessageId
+                                val errCode = update.error?.code ?: -1
+                                val errMsg = update.error?.message.orEmpty()
+                                pendingSends.computeIfAbsent(key) { CompletableDeferred() }
+                                    .complete(SendAck.Failed(errCode, errMsg))
+                            }
+                            is TdApi.UpdateDeleteMessages -> {
                                 update.messageIds.forEach { msgId ->
-                                    emitRecall(TdMessageMapper.formatMessageUuid(update.chatId, msgId))
+                                    pendingSends[update.chatId to msgId]?.complete(
+                                        SendAck.Failed(-1, "消息在发送过程中被 Telegram 丢弃或删除")
+                                    )
+                                }
+                                if (update.isPermanent && !update.fromCache) {
+                                    sessionScope.launch {
+                                        runCatching {
+                                            update.messageIds.forEach { msgId ->
+                                                emitRecall(TdMessageMapper.formatMessageUuid(update.chatId, msgId))
+                                            }
+                                        }.onFailure { err ->
+                                            Log.w(TAG, "[$accountId] emitRecall failed: ${err.message}")
+                                        }
+                                    }
                                 }
                             }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Log.e(TAG, "[$accountId] Error processing TDLib update ${update.javaClass.simpleName}", e)
                     }
                 }
+            } finally {
+                Log.i(TAG, "[$accountId] observeTdUpdates ended")
             }
         }
     }
@@ -169,22 +306,594 @@ class TdSession(
         }
     }
 
-    private fun handleConnectionUpdate(state: TdApi.ConnectionState) {
+    private fun handleConnectionUpdate(tdClient: TdClientApi, state: TdApi.ConnectionState) {
+        Log.i(TAG, "[$accountId] ConnectionState -> ${state.javaClass.simpleName} (hibernated=$isHibernated)")
+        if (isHibernated) {
+            return
+        }
         when (state) {
-            is TdApi.ConnectionStateReady -> updateStatus(ParaboxConnectionStatus.Active)
+            is TdApi.ConnectionStateReady -> {
+                updateStatus(ParaboxConnectionStatus.Active)
+                val disconnectedAt = lastDisconnectedAtMs
+                lastDisconnectedAtMs = 0L
+                val now = System.currentTimeMillis()
+                val focusedChatId = activeOpenChatId
+                if (focusedChatId != null) {
+                    sessionScope.launch {
+                        runCatching { tdClient.send<TdApi.Ok>(TdApi.OpenChat(focusedChatId)) }
+                        val watermark = syncState?.getWatermark(focusedChatId) ?: 0L
+                        if (watermark > 0L) {
+                            catchUpSingleChat(
+                                tdClient = tdClient,
+                                chatId = focusedChatId,
+                                watermark = watermark,
+                                limit = catchUpMessagesPerChat,
+                                emitAsBackfill = false,
+                            )
+                        }
+                    }
+                }
+                if (disconnectedAt > 0L &&
+                    now - disconnectedAt >= reconnectCatchUpThresholdMs &&
+                    now - lastCatchUpAtMs >= CATCH_UP_MIN_INTERVAL_MS
+                ) {
+                    sessionScope.launch {
+                        warmUpAndCatchUp(tdClient, reason = "reconnect")
+                    }
+                }
+            }
             is TdApi.ConnectionStateUpdating,
             is TdApi.ConnectionStateConnecting,
-            is TdApi.ConnectionStateConnectingToProxy -> updateStatus(ParaboxConnectionStatus.Initializing)
+            is TdApi.ConnectionStateConnectingToProxy -> {
+                if (lastDisconnectedAtMs == 0L) {
+                    lastDisconnectedAtMs = System.currentTimeMillis()
+                }
+                updateStatus(ParaboxConnectionStatus.Initializing)
+            }
             is TdApi.ConnectionStateWaitingForNetwork -> {
+                if (lastDisconnectedAtMs == 0L) {
+                    lastDisconnectedAtMs = System.currentTimeMillis()
+                }
                 updateStatus(ParaboxConnectionStatus.Reconnecting(1, "等待网络恢复"))
             }
         }
     }
 
-    private suspend fun handleNewMessage(tdClient: TdClientApi, message: TdApi.Message) {
-        if (message.isOutgoing) return
+    private fun handleChatLastMessageUpdate(
+        tdClient: TdClientApi,
+        update: TdApi.UpdateChatLastMessage,
+    ) {
+        chatCache[update.chatId]?.let { cached ->
+            cached.lastMessage = update.lastMessage
+        }
+        val lastMsg = update.lastMessage ?: return
+        if (lastMsg.sendingState != null) return
+        if (isLocallySent(update.chatId, lastMsg.id) || wasRecentlyEmitted(update.chatId, lastMsg.id)) return
+        val store = syncState ?: return
+        if (!store.isInitialized()) return
+        val watermark = store.getWatermark(update.chatId)
+        val lastMsgTsMs = lastMsg.date.toLong() * 1000L
+        if (watermark > 0L) {
+            if (lastMsg.id <= watermark) return
+        } else {
+            // For chats not in the initial top-30 seed, still recover genuinely fresh messages
+            // arriving after this session started rather than silently dropping them.
+            if (lastMsgTsMs < sessionStartedAtMs - NEW_CHAT_GRACE_MS) return
+        }
+
+        // Safety net for Telegram channelDifferenceTooLong (>100 missed channel messages)
+        // where TDLib skips individual UpdateNewMessage events and only fires UpdateChatLastMessage.
+        // Emit as live messages (emitAsBackfill = false) so notifications fire for live channel updates.
+        lastMessageFallbackJobs.remove(update.chatId)?.cancel()
+        lastMessageFallbackJobs[update.chatId] = sessionScope.launch {
+            if (lastMessageFallbackDebounceMs > 0L) {
+                delay(lastMessageFallbackDebounceMs)
+            }
+            val currentWatermark = store.getWatermark(update.chatId)
+            if ((currentWatermark > 0L && lastMsg.id <= currentWatermark) ||
+                isLocallySent(update.chatId, lastMsg.id) ||
+                wasRecentlyEmitted(update.chatId, lastMsg.id)
+            ) {
+                return@launch
+            }
+            val recovered = catchUpSingleChat(
+                tdClient = tdClient,
+                chatId = update.chatId,
+                watermark = currentWatermark,
+                limit = FALLBACK_GAP_LIMIT,
+                minTimestampMs = if (currentWatermark == 0L) sessionStartedAtMs - NEW_CHAT_GRACE_MS else 0L,
+                emitAsBackfill = false,
+            )
+            if (recovered > 0) {
+                Log.i(TAG, "[$accountId] UpdateChatLastMessage fallback recovered $recovered live msgs for chat=${update.chatId}")
+            }
+        }
+    }
+
+    private fun startPeriodicSupergroupSync(tdClient: TdClientApi) {
+        if (!supergroupPeriodicSyncEnabled) {
+            Log.i(TAG, "[$accountId] Periodic supergroup sync disabled by config")
+            return
+        }
+        if (periodicSyncForegroundIntervalMs <= 0L && periodicSyncBackgroundIntervalMs <= 0L) return
+        periodicSyncJob?.cancel()
+        periodicSyncJob = sessionScope.launch {
+            Log.i(
+                TAG,
+                "[$accountId] Periodic supergroup sync started (fg=${periodicSyncForegroundIntervalMs}ms, bg=${periodicSyncBackgroundIntervalMs}ms)"
+            )
+            while (client === tdClient) {
+                val intervalMs = if (isHostForeground) {
+                    periodicSyncForegroundIntervalMs
+                } else {
+                    periodicSyncBackgroundIntervalMs
+                }
+                if (intervalMs <= 0L) {
+                    if (!isHostForeground) {
+                        hostForegroundFlow.first { it }
+                        continue
+                    } else {
+                        break
+                    }
+                }
+                val switchedToBackground = if (isHostForeground && periodicSyncBackgroundIntervalMs <= 0L) {
+                    withTimeoutOrNull(intervalMs.coerceAtLeast(1_000L)) {
+                        hostForegroundFlow.first { !it }
+                        true
+                    } == true
+                } else {
+                    delay(intervalMs.coerceAtLeast(1_000L))
+                    false
+                }
+                if (switchedToBackground) continue
+                if (client !== tdClient) break
+                val now = System.currentTimeMillis()
+                if (now < floodWaitUntilMs) {
+                    Log.w(TAG, "[$accountId] Skipping periodic sync due to FloodWait (${(floodWaitUntilMs - now) / 1000}s left)")
+                    continue
+                }
+                if (tdClient.connectionState.value !is TdApi.ConnectionStateReady) continue
+                runCatching {
+                    runPeriodicSupergroupSyncCycle(tdClient)
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    Log.w(TAG, "[$accountId] Periodic supergroup sync cycle error: ${err.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Periodically probes unopened supergroups/channels using a gentle serialized
+     * `OpenChat -> GetChatHistory(limit=5) -> CloseChat` sweep.
+     *
+     * Per TDLib's architecture, Telegram servers withhold real-time `UpdateNewMessage` pushes for
+     * unopened large supergroups/channels. Probing top recent supergroups + a rotating window of
+     * remaining chats ensures timely message delivery & notifications without keeping dozens of
+     * chats permanently open or hitting Telegram FloodWait limits.
+     */
+    internal suspend fun runPeriodicSupergroupSyncCycle(tdClient: TdClientApi): Int {
+        val store = syncState ?: return 0
+        if (!store.isInitialized()) return 0
+
+        val chatsResp = runCatching {
+            tdClient.send<TdApi.Chats>(TdApi.GetChats(TdApi.ChatListMain(), catchUpChatLimit))
+        }.getOrNull() ?: return 0
+
+        val supergroupIds = ArrayList<Long>()
+        for (chatId in chatsResp.chatIds) {
+            if (chatId == activeOpenChatId) continue
+            val chat = getOrFetchChat(tdClient, chatId) ?: continue
+            if (chat.type is TdApi.ChatTypeSupergroup) {
+                supergroupIds.add(chatId)
+            }
+        }
+        if (supergroupIds.isEmpty()) return 0
+
+        // Always probe top 10 most recent supergroups + a rotating slice of up to 10 from the rest
+        val prioritySlice = supergroupIds.take(PERIODIC_PRIORITY_COUNT)
+        val tail = if (supergroupIds.size > PERIODIC_PRIORITY_COUNT) {
+            supergroupIds.drop(PERIODIC_PRIORITY_COUNT)
+        } else {
+            emptyList()
+        }
+        val rotatingSlice = if (tail.isNotEmpty()) {
+            val start = periodicRotateOffset % tail.size
+            periodicRotateOffset = (start + PERIODIC_ROTATING_COUNT) % tail.size
+            List(minOf(PERIODIC_ROTATING_COUNT, tail.size)) { idx ->
+                tail[(start + idx) % tail.size]
+            }
+        } else {
+            emptyList()
+        }
+
+        val targets = prioritySlice + rotatingSlice
+        var totalRecovered = 0
+        for (chatId in targets) {
+            if (client !== tdClient) break
+            if (System.currentTimeMillis() < floodWaitUntilMs) break
+            if (chatId == activeOpenChatId) continue
+
+            val recovered = probeSingleSupergroup(tdClient, chatId, store)
+            totalRecovered += recovered
+            if (periodicSyncProbePacingMs > 0L) {
+                delay(periodicSyncProbePacingMs)
+            }
+        }
+        if (totalRecovered > 0) {
+            Log.i(TAG, "[$accountId] Periodic supergroup sync probed ${targets.size} chats, delivered $totalRecovered new messages")
+        }
+        return totalRecovered
+    }
+
+    private suspend fun probeSingleSupergroup(
+        tdClient: TdClientApi,
+        chatId: Long,
+        store: TdSyncStateStore,
+    ): Int {
+        var openedByProbe = false
+        try {
+            // Only open if the user is not already focusing this chat
+            chatFocusMutex.withLock {
+                if (activeOpenChatId == chatId) return 0
+                tdClient.send<TdApi.Ok>(TdApi.OpenChat(chatId))
+                openedByProbe = true
+            }
+
+            // Trigger server history check (forces fresh messages even when channelDifferenceTooLong)
+            val response = tdClient.send<TdApi.Messages>(
+                TdApi.GetChatHistory(chatId, 0L, 0, PERIODIC_PROBE_FETCH_LIMIT, false)
+            )
+            val batch = response.messages?.filterNotNull().orEmpty()
+            if (batch.isEmpty()) return 0
+
+            val watermark = store.getWatermark(chatId)
+            val newestId = batch.maxOfOrNull { it.id } ?: 0L
+            if (watermark > 0L && newestId <= watermark) {
+                return 0
+            }
+
+            // If we have a known watermark and the entire 5-message probe batch is still newer than
+            // watermark, run a deeper paginated catch-up so no messages in the gap are skipped.
+            val oldestInBatch = batch.minOfOrNull { it.id } ?: 0L
+            if (watermark > 0L && batch.size >= PERIODIC_PROBE_FETCH_LIMIT && oldestInBatch > watermark) {
+                return catchUpSingleChat(
+                    tdClient = tdClient,
+                    chatId = chatId,
+                    watermark = watermark,
+                    limit = catchUpMessagesPerChat,
+                    emitAsBackfill = false,
+                )
+            }
+
+            val cutoffMs = if (watermark == 0L) sessionStartedAtMs - NEW_CHAT_GRACE_MS else 0L
+            val candidates = batch
+                .asSequence()
+                .filter { msg -> watermark == 0L || msg.id > watermark }
+                .filter { msg -> cutoffMs <= 0L || msg.date.toLong() * 1000L >= cutoffMs }
+                .filter { msg -> msg.sendingState == null }
+                .filterNot { msg -> isLocallySent(msg.chatId, msg.id) || wasRecentlyEmitted(msg.chatId, msg.id) }
+                .sortedWith(compareBy<TdApi.Message> { it.date }.thenBy { it.id })
+                .toList()
+
+            if (candidates.isEmpty()) {
+                if (newestId > watermark) {
+                    store.advanceWatermark(chatId, newestId, scope = sessionScope)
+                }
+                return 0
+            }
+
+            var delivered = 0
+            for (msg in candidates) {
+                if (wasRecentlyEmitted(msg.chatId, msg.id)) continue
+                recordEmitted(msg.chatId, msg.id)
+                val receiveMessage = buildReceiveMessage(tdClient, msg) ?: continue
+                val ack = emitMessage(receiveMessage, isBackfill = false)
+                if (ack.code == ParaboxResult.SUCCESS) {
+                    store.advanceWatermark(msg.chatId, msg.id, scope = sessionScope)
+                    delivered += 1
+                } else {
+                    recentlyEmittedMessageIds.remove(msg.chatId to msg.id)
+                    break
+                }
+            }
+            return delivered
+        } catch (e: TdErrorException) {
+            if (e.code == 429) {
+                val retrySec = parseFloodWaitSeconds(e.message)
+                floodWaitUntilMs = System.currentTimeMillis() + (retrySec + 5L) * 1000L
+                Log.w(TAG, "[$accountId] FloodWait 429 during supergroup probe: pausing for ${retrySec + 5}s (${e.message})")
+            } else {
+                Log.d(TAG, "[$accountId] probeSingleSupergroup chat=$chatId error (${e.code}): ${e.message}")
+            }
+            return 0
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, "[$accountId] probeSingleSupergroup chat=$chatId failed: ${e.message}")
+            return 0
+        } finally {
+            if (openedByProbe) {
+                chatFocusMutex.withLock {
+                    // Never close if the user entered this exact chat while the probe was running
+                    if (activeOpenChatId != chatId) {
+                        runCatching { tdClient.send<TdApi.Ok>(TdApi.CloseChat(chatId)) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun parseFloodWaitSeconds(message: String): Long {
+        val match = FLOOD_WAIT_REGEX.find(message)
+        return match?.groupValues?.getOrNull(1)?.toLongOrNull()?.coerceIn(10L, 600L) ?: 60L
+    }
+
+    internal suspend fun warmUpAndCatchUp(tdClient: TdClientApi, reason: String) {
+        val store = syncState ?: return
+        // Wait for TDLib to reach ConnectionStateReady so LoadChats / GetChat / GetChatHistory
+        // query live Telegram server state instead of stale local cache during ConnectionStateConnecting.
+        if (tdClient.connectionState.value !is TdApi.ConnectionStateReady) {
+            Log.i(TAG, "[$accountId] Catch-up ($reason) waiting for ConnectionStateReady (current=${tdClient.connectionState.value?.javaClass?.simpleName})")
+            val ready = withTimeoutOrNull(CATCH_UP_READY_TIMEOUT_MS) {
+                tdClient.connectionState.first { it is TdApi.ConnectionStateReady }
+            }
+            if (ready == null) {
+                Log.w(TAG, "[$accountId] Catch-up ($reason) timed out waiting for ConnectionStateReady")
+                return
+            }
+        }
+        catchUpMutex.withLock {
+            loadMainChats(tdClient, targetLimit = maxOf(catchUpChatLimit, 50))
+            val chats = runCatching {
+                tdClient.send<TdApi.Chats>(TdApi.GetChats(TdApi.ChatListMain(), catchUpChatLimit))
+            }.getOrNull() ?: return@withLock
+
+            val nowMs = System.currentTimeMillis()
+            if (!store.isInitialized()) {
+                val seeds = LinkedHashMap<Long, Long>()
+                for (chatId in chats.chatIds) {
+                    val chat = fetchFreshChat(tdClient, chatId) ?: continue
+                    val lastId = chat.lastMessage?.id ?: 0L
+                    if (lastId > 0L) {
+                        seeds[chatId] = lastId
+                    }
+                }
+                store.markInitialized(seeds, nowMs = nowMs, scope = sessionScope)
+                lastCatchUpAtMs = nowMs
+                Log.d(TAG, "[$accountId] Seeded initial sync watermarks for ${seeds.size} chats ($reason)")
+                return@withLock
+            }
+
+            val previousActiveMs = store.lastActiveMs()
+            val newChatCutoffMs = (previousActiveMs - NEW_CHAT_GRACE_MS).coerceAtLeast(0L)
+            val emitAsBackfill = reason == "startup" || reason == "foreground_resume"
+            var backfilledCount = 0
+            for (chatId in chats.chatIds) {
+                val chat = fetchFreshChat(tdClient, chatId) ?: continue
+                val lastMsg = chat.lastMessage ?: continue
+                val watermark = store.getWatermark(chatId)
+                val lastMsgTsMs = lastMsg.date.toLong() * 1000L
+
+                if (watermark > 0L) {
+                    if (lastMsg.id <= watermark) continue
+                    backfilledCount += catchUpSingleChat(
+                        tdClient = tdClient,
+                        chatId = chatId,
+                        watermark = watermark,
+                        limit = catchUpMessagesPerChat,
+                        emitAsBackfill = emitAsBackfill,
+                    )
+                } else {
+                    if (previousActiveMs > 0L && lastMsgTsMs >= newChatCutoffMs) {
+                        backfilledCount += catchUpSingleChat(
+                            tdClient = tdClient,
+                            chatId = chatId,
+                            watermark = 0L,
+                            limit = catchUpMessagesPerChat,
+                            minTimestampMs = newChatCutoffMs,
+                            emitAsBackfill = emitAsBackfill,
+                        )
+                    } else if (lastMsg.id > 0L) {
+                        store.advanceWatermark(chatId, lastMsg.id, nowMs = nowMs, scope = sessionScope)
+                    }
+                }
+                if (catchUpChatThrottleMs > 0L) {
+                    delay(catchUpChatThrottleMs)
+                }
+            }
+            store.touchActive(nowMs = nowMs, scope = sessionScope)
+            lastCatchUpAtMs = System.currentTimeMillis()
+            Log.i(TAG, "[$accountId] Catch-up ($reason) checked ${chats.chatIds.size} chats, synced $backfilledCount messages (isBackfill=$emitAsBackfill)")
+        }
+    }
+
+    private suspend fun loadMainChats(tdClient: TdClientApi, targetLimit: Int) {
+        val batchSize = targetLimit.coerceIn(10, 100)
+        repeat(LOAD_CHATS_MAX_ROUNDS) {
+            try {
+                tdClient.send<TdApi.Ok>(TdApi.LoadChats(TdApi.ChatListMain(), batchSize))
+            } catch (e: TdErrorException) {
+                if (e.code == 404) return
+                Log.w(TAG, "[$accountId] LoadChats returned error (${e.code}): ${e.message}")
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "[$accountId] LoadChats failed: ${e.message}")
+                return
+            }
+        }
+    }
+
+    private suspend fun catchUpSingleChat(
+        tdClient: TdClientApi,
+        chatId: Long,
+        watermark: Long,
+        limit: Int,
+        minTimestampMs: Long = 0L,
+        emitAsBackfill: Boolean = true,
+    ): Int {
+        val store = syncState ?: return 0
+        val history = fetchChatHistoryLoop(
+            tdClient = tdClient,
+            chatId = chatId,
+            fromMessageId = 0L,
+            limit = limit,
+            stopAtMessageId = watermark,
+        )
+        if (history.isEmpty()) return 0
+
+        val candidates = history
+            .asSequence()
+            .filter { msg -> msg.id > watermark }
+            .filter { msg -> minTimestampMs <= 0L || msg.date.toLong() * 1000L >= minTimestampMs }
+            .filter { msg -> msg.sendingState == null }
+            .filterNot { msg -> isLocallySent(msg.chatId, msg.id) || wasRecentlyEmitted(msg.chatId, msg.id) }
+            .sortedWith(compareBy<TdApi.Message> { it.date }.thenBy { it.id })
+            .toList()
+
+        if (candidates.isEmpty()) {
+            val highestId = history.maxOfOrNull { it.id } ?: 0L
+            if (highestId > watermark) {
+                store.advanceWatermark(chatId, highestId, scope = sessionScope)
+            }
+            return 0
+        }
+
+        var synced = 0
+        for (msg in candidates) {
+            val receiveMessage = buildReceiveMessage(tdClient, msg) ?: continue
+            val ack = emitMessage(receiveMessage, isBackfill = emitAsBackfill)
+            if (ack.code == ParaboxResult.SUCCESS) {
+                recordEmitted(msg.chatId, msg.id)
+                store.advanceWatermark(msg.chatId, msg.id, scope = sessionScope)
+                synced += 1
+            } else {
+                Log.w(TAG, "[$accountId] catchUpSingleChat ACK failed for chat=$chatId msg=${msg.id}: code=${ack.code} ${ack.message}")
+                // Stop advancing this chat's watermark if the host rejected or disconnected
+                break
+            }
+        }
+        return synced
+    }
+
+    internal suspend fun fetchChatHistoryLoop(
+        tdClient: TdClientApi,
+        chatId: Long,
+        fromMessageId: Long,
+        limit: Int,
+        stopAtMessageId: Long = 0L,
+        maxRounds: Int = HISTORY_LOOP_MAX_ROUNDS,
+        throwOnFirstError: Boolean = false,
+    ): List<TdApi.Message> {
+        val target = limit.coerceIn(1, MAX_SYNC_LATEST_LIMIT)
+        val collected = ArrayList<TdApi.Message>(target)
+        val seenIds = HashSet<Long>(target * 2)
+        var cursorId = fromMessageId
+
+        for (round in 0 until maxRounds) {
+            val remaining = target - collected.size
+            if (remaining <= 0) break
+            val response = try {
+                tdClient.send<TdApi.Messages>(
+                    TdApi.GetChatHistory(chatId, cursorId, 0, remaining, false)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (throwOnFirstError && collected.isEmpty()) {
+                    throw e
+                }
+                Log.w(TAG, "[$accountId] GetChatHistory round=$round chat=$chatId cursor=$cursorId failed: ${e.message}")
+                break
+            }
+
+            val batch = response.messages?.filterNotNull().orEmpty()
+            if (batch.isEmpty()) break
+
+            var reachedStop = false
+            var addedInRound = 0
+            for (msg in batch) {
+                if (stopAtMessageId > 0L && msg.id <= stopAtMessageId) {
+                    reachedStop = true
+                    break
+                }
+                if (seenIds.add(msg.id)) {
+                    collected.add(msg)
+                    addedInRound += 1
+                    if (collected.size >= target) break
+                }
+            }
+            if (reachedStop || collected.size >= target) break
+
+            val nextCursor = batch.last().id
+            if (nextCursor == 0L || nextCursor == cursorId || addedInRound == 0) break
+            cursorId = nextCursor
+        }
+        return collected
+    }
+
+    internal suspend fun handleNewMessage(tdClient: TdClientApi, message: TdApi.Message) {
+        if (!shouldSyncUpdateNewMessage(message)) {
+            Log.d(TAG, "[$accountId] Skip UpdateNewMessage chat=${message.chatId} msg=${message.id} outgoing=${message.isOutgoing} pending=${message.sendingState != null}")
+            return
+        }
+        if (wasRecentlyEmitted(message.chatId, message.id)) return
+        lastMessageFallbackJobs.remove(message.chatId)?.cancel()
+        recordEmitted(message.chatId, message.id)
         val receiveMessage = buildReceiveMessage(tdClient, message) ?: return
-        emitMessage(receiveMessage)
+        val ack = emitMessage(receiveMessage, isBackfill = false)
+        Log.i(TAG, "[$accountId] UpdateNewMessage emitted chat=${message.chatId} msg=${message.id} outgoing=${message.isOutgoing} ack=${ack.code}")
+        if (ack.code == ParaboxResult.SUCCESS) {
+            syncState?.advanceWatermark(message.chatId, message.id, scope = sessionScope)
+        } else {
+            recentlyEmittedMessageIds.remove(message.chatId to message.id)
+        }
+    }
+
+    internal fun shouldSyncUpdateNewMessage(message: TdApi.Message): Boolean {
+        if (!message.isOutgoing) return true
+        // Local sends enter TDLib with pending/failed sendingState or are tracked in locallySentMessageIds
+        if (message.sendingState != null) return false
+        if (isLocallySent(message.chatId, message.id)) return false
+        return true
+    }
+
+    internal fun recordLocallySent(chatId: Long, messageId: Long) {
+        if (chatId == 0L || messageId == 0L) return
+        val now = System.currentTimeMillis()
+        locallySentMessageIds[chatId to messageId] = now
+        if (locallySentMessageIds.size > LOCAL_SENT_MAX_ENTRIES) {
+            val cutoff = now - LOCAL_SENT_TTL_MS
+            locallySentMessageIds.entries.removeIf { it.value < cutoff }
+        }
+    }
+
+    private fun isLocallySent(chatId: Long, messageId: Long): Boolean {
+        val recordedAt = locallySentMessageIds[chatId to messageId] ?: return false
+        if (System.currentTimeMillis() - recordedAt > LOCAL_SENT_TTL_MS) {
+            locallySentMessageIds.remove(chatId to messageId, recordedAt)
+            return false
+        }
+        return true
+    }
+
+    private fun recordEmitted(chatId: Long, messageId: Long) {
+        if (chatId == 0L || messageId == 0L) return
+        val now = System.currentTimeMillis()
+        recentlyEmittedMessageIds[chatId to messageId] = now
+        if (recentlyEmittedMessageIds.size > RECENTLY_EMITTED_MAX_ENTRIES) {
+            val cutoff = now - RECENTLY_EMITTED_TTL_MS
+            recentlyEmittedMessageIds.entries.removeIf { it.value < cutoff }
+        }
+    }
+
+    private fun wasRecentlyEmitted(chatId: Long, messageId: Long): Boolean {
+        val recordedAt = recentlyEmittedMessageIds[chatId to messageId] ?: return false
+        if (System.currentTimeMillis() - recordedAt > RECENTLY_EMITTED_TTL_MS) {
+            recentlyEmittedMessageIds.remove(chatId to messageId, recordedAt)
+            return false
+        }
+        return true
     }
 
     internal suspend fun buildReceiveMessage(
@@ -227,6 +936,7 @@ class TdSession(
             ),
             timestamp = message.date.toLong() * 1000L,
             uuid = TdMessageMapper.formatMessageUuid(message.chatId, message.id),
+            sentByMe = message.isOutgoing,
         )
     }
 
@@ -445,6 +1155,7 @@ class TdSession(
 
             var lastConfirmedId: Long? = null
             for (queued in queuedMessages) {
+                recordLocallySent(chatId, queued.id)
                 when (val sendingState = queued.sendingState) {
                     null -> {
                         lastConfirmedId = queued.id
@@ -461,6 +1172,7 @@ class TdSession(
                         val ack = awaitSendAck(chatId, queued.id)
                         when (ack) {
                             is SendAck.Succeeded -> {
+                                recordLocallySent(chatId, ack.finalMessageId)
                                 lastConfirmedId = ack.finalMessageId
                             }
                             is SendAck.Failed -> {
@@ -480,7 +1192,10 @@ class TdSession(
                 }
             }
 
-            val finalUuid = lastConfirmedId?.let { TdMessageMapper.formatMessageUuid(chatId, it) }
+            val finalUuid = lastConfirmedId?.let { confirmedId ->
+                syncState?.advanceWatermark(chatId, confirmedId, scope = sessionScope)
+                TdMessageMapper.formatMessageUuid(chatId, confirmedId)
+            }
             ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG, messageUuid = finalUuid)
         } catch (e: Exception) {
             Log.e(TAG, "[$accountId] onSendMessage failed", e)
@@ -586,22 +1301,462 @@ class TdSession(
     }
 
     override suspend fun onQueryMessageHistory(uuid: String): List<ReceiveMessage> {
-        val tdClient = client ?: return emptyList()
+        val tdClient = client
+            ?: throw IllegalStateException("TDLib session not initialized")
         val (chatId, fromMsgId) = TdMessageMapper.parseMessageUuid(uuid) ?: return emptyList()
-        val history = runCatching {
-            tdClient.send<TdApi.Messages>(TdApi.GetChatHistory(chatId, fromMsgId, 0, 20, false))
-        }.getOrNull() ?: return emptyList()
-        return history.messages.mapNotNull { msg ->
+        val history = fetchChatHistoryLoop(
+            tdClient = tdClient,
+            chatId = chatId,
+            fromMessageId = fromMsgId,
+            limit = HISTORY_QUERY_LIMIT,
+            throwOnFirstError = true,
+        )
+        val mapped = history
+            .filter { it.sendingState == null }
+            .mapNotNull { msg -> buildReceiveMessage(tdClient, msg) }
+        Log.i(TAG, "[$accountId] onQueryMessageHistory uuid=$uuid -> returned=${mapped.size}")
+        return mapped
+    }
+
+    override suspend fun onSyncChatLatestMessages(chatUid: String, limit: Int): List<ReceiveMessage> {
+        val tdClient = client ?: return emptyList()
+        val chatId = chatUid.toLongOrNull() ?: return emptyList()
+        val safeLimit = limit.coerceIn(1, MAX_SYNC_LATEST_LIMIT)
+        // Ensure chat metadata is available before fetching history
+        getOrFetchChat(tdClient, chatId)
+        val rawMessages = fetchChatHistoryLoop(
+            tdClient = tdClient,
+            chatId = chatId,
+            fromMessageId = 0L,
+            limit = safeLimit,
+        )
+        if (rawMessages.isEmpty()) return emptyList()
+
+        val sorted = rawMessages
+            .filter { it.sendingState == null }
+            .sortedWith(compareBy<TdApi.Message> { it.date }.thenBy { it.id })
+
+        val mapped = sorted.mapNotNull { msg ->
             buildReceiveMessage(tdClient, msg)
+        }
+        val highestId = sorted.maxOfOrNull { it.id } ?: 0L
+        if (highestId > 0L) {
+            syncState?.advanceWatermark(chatId, highestId, scope = sessionScope)
+        }
+        Log.i(TAG, "[$accountId] onSyncChatLatestMessages chat=$chatId limit=$safeLimit returned=${mapped.size}")
+        return mapped
+    }
+
+    override suspend fun onSearchMessages(
+        chatUid: String,
+        query: String,
+        senderUid: String?,
+        minTimestamp: Long,
+        maxTimestamp: Long,
+        contentType: Int,
+        limit: Int,
+    ): List<ReceiveMessage> {
+        val tdClient = client ?: return emptyList()
+        val chatId = chatUid.toLongOrNull() ?: return emptyList()
+        val safeLimit = limit.coerceIn(1, 100)
+        getOrFetchChat(tdClient, chatId)
+
+        val senderId: TdApi.MessageSender? = senderUid
+            ?.takeIf { it.isNotBlank() }
+            ?.toLongOrNull()
+            ?.let { TdApi.MessageSenderUser(it) }
+
+        val filter: TdApi.SearchMessagesFilter? = when (contentType) {
+            ParaboxMessageElement.Companion.TYPE.IMAGE.ordinal -> TdApi.SearchMessagesFilterPhoto()
+            ParaboxMessageElement.Companion.TYPE.VIDEO.ordinal -> TdApi.SearchMessagesFilterVideo()
+            ParaboxMessageElement.Companion.TYPE.AUDIO.ordinal -> TdApi.SearchMessagesFilterVoiceNote()
+            ParaboxMessageElement.Companion.TYPE.FILE.ordinal -> TdApi.SearchMessagesFilterDocument()
+            else -> null
+        }
+
+        val found = runCatching {
+            tdClient.send<TdApi.FoundChatMessages>(
+                TdApi.SearchChatMessages(
+                    chatId,
+                    query,
+                    senderId,
+                    0L,
+                    0,
+                    safeLimit,
+                    filter,
+                    0L,
+                    0L,
+                )
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "[$accountId] onSearchMessages chat=$chatId query='$query' failed: ${err.message}")
+        }.getOrNull() ?: return emptyList()
+
+        val rawMessages = found.messages?.toList().orEmpty()
+        val filtered = rawMessages.filter { msg ->
+            if (msg.sendingState != null) return@filter false
+            val tsMs = msg.date.toLong() * 1000L
+            if (minTimestamp > 0L && tsMs < minTimestamp) return@filter false
+            if (maxTimestamp > 0L && tsMs > maxTimestamp) return@filter false
+            true
+        }
+        val mapped = filtered.mapNotNull { msg -> buildReceiveMessage(tdClient, msg) }
+        Log.i(TAG, "[$accountId] onSearchMessages chat=$chatId query='$query' returned=${mapped.size}")
+        return mapped
+    }
+
+    override suspend fun onChatFocusChanged(chatUid: String, opened: Boolean) {
+        val tdClient = client ?: return
+        val chatId = chatUid.toLongOrNull() ?: return
+        chatFocusMutex.withLock {
+            if (opened) {
+                val previous = activeOpenChatId
+                if (previous != null && previous != chatId) {
+                    Log.i(TAG, "[$accountId] CloseChat($previous) before switching to $chatId")
+                    runCatching { tdClient.send<TdApi.Ok>(TdApi.CloseChat(previous)) }
+                }
+                activeOpenChatId = chatId
+                Log.i(TAG, "[$accountId] OpenChat($chatId)")
+                runCatching { tdClient.send<TdApi.Ok>(TdApi.OpenChat(chatId)) }
+            } else if (activeOpenChatId == chatId) {
+                activeOpenChatId = null
+                Log.i(TAG, "[$accountId] CloseChat($chatId)")
+                runCatching { tdClient.send<TdApi.Ok>(TdApi.CloseChat(chatId)) }
+            }
+        }
+    }
+
+    override suspend fun onLifecycleEvent(event: LifecycleEventProto) {
+        val tdClient = client ?: return
+        Log.d(TAG, "[$accountId] onLifecycleEvent: $event")
+        when (event) {
+            LifecycleEventProto.LIFECYCLE_RESUME -> {
+                val bgDurationMs = if (!isHostForeground && lastBackgroundedAtMs > 0L) {
+                    System.currentTimeMillis() - lastBackgroundedAtMs
+                } else {
+                    0L
+                }
+                val wasHibernated = isHibernated
+                isHostForeground = true
+                hostForegroundFlow.value = true
+                lastBackgroundedAtMs = 0L
+                backgroundHibernateJob?.cancel()
+                backgroundHibernateJob = null
+                pushWakeJob?.cancel()
+                pushWakeJob = null
+                if (wasHibernated) {
+                    isHibernated = false
+                    restoreActiveNetworkType(tdClient)
+                }
+                runCatching {
+                    tdClient.send<TdApi.Ok>(TdApi.SetOption("online", TdApi.OptionValueBoolean(true)))
+                }
+                activeOpenChatId?.let { openId ->
+                    runCatching { tdClient.send<TdApi.Ok>(TdApi.OpenChat(openId)) }
+                }
+                val now = System.currentTimeMillis()
+                if ((wasHibernated || bgDurationMs >= FOREGROUND_RESUME_CATCH_UP_THRESHOLD_MS) &&
+                    now - lastCatchUpAtMs >= CATCH_UP_MIN_INTERVAL_MS
+                ) {
+                    sessionScope.launch {
+                        warmUpAndCatchUp(tdClient, reason = "foreground_resume")
+                    }
+                }
+            }
+            LifecycleEventProto.LIFECYCLE_PAUSE,
+            LifecycleEventProto.LIFECYCLE_STOP -> {
+                if (isHostForeground) {
+                    lastBackgroundedAtMs = System.currentTimeMillis()
+                }
+                isHostForeground = false
+                hostForegroundFlow.value = false
+                runCatching {
+                    tdClient.send<TdApi.Ok>(TdApi.SetOption("online", TdApi.OptionValueBoolean(false)))
+                }
+                syncState?.flushNow()
+                scheduleBackgroundHibernationIfEligible(tdClient)
+            }
+            else -> Unit
+        }
+    }
+
+    override suspend fun onRegisterPushToken(fcmToken: String): ParaboxResult {
+        val trimmed = fcmToken.trim()
+        pendingFcmToken = trimmed.ifEmpty { null }
+        val tdClient = client ?: return ParaboxResult(ParaboxResult.SUCCESS, "Deferred until TDLib ready")
+        if (!fcmPushEnabled) {
+            if (isFcmRegistered) {
+                runCatching {
+                    tdClient.send<TdApi.PushReceiverId>(
+                        TdApi.RegisterDevice(TdApi.DeviceTokenFirebaseCloudMessaging("", true), longArrayOf())
+                    )
+                }
+            }
+            isFcmRegistered = false
+            registeredFcmToken = null
+            pushReceiverId = 0L
+            return ParaboxResult(ParaboxResult.SUCCESS, "FCM push disabled by config")
+        }
+        if (trimmed.isEmpty()) {
+            isFcmRegistered = false
+            registeredFcmToken = null
+            pushReceiverId = 0L
+            return ParaboxResult(ParaboxResult.SUCCESS, "Empty FCM token ignored")
+        }
+        return registerFcmTokenInternal(tdClient, trimmed)
+    }
+
+    override suspend fun onProcessPushPayload(payloadJson: String): ParaboxResult {
+        val tdClient = client
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, "TDLib client not ready")
+        if (payloadJson.isBlank()) {
+            return ParaboxResult(ParaboxResult.SUCCESS, "Empty push payload ignored")
+        }
+
+        // Route push to matching account in multi-account setups
+        val targetReceiverId = runCatching {
+            tdClient.send<TdApi.PushReceiverId>(TdApi.GetPushReceiverId(payloadJson)).id
+        }.getOrNull()
+        if (pushReceiverId != 0L && targetReceiverId != null && targetReceiverId != 0L && targetReceiverId != pushReceiverId) {
+            Log.d(TAG, "[$accountId] Ignoring push for different receiverId=$targetReceiverId (mine=$pushReceiverId)")
+            return ParaboxResult(ParaboxResult.SUCCESS, "Push belongs to another account")
+        }
+
+        val previewDeferred = CompletableDeferred<String>()
+        pendingPushPreview = previewDeferred
+        val processResult = runCatching {
+            tdClient.send<TdApi.Ok>(TdApi.ProcessPushNotification(payloadJson))
+        }
+        if (processResult.isFailure) {
+            pendingPushPreview = null
+            Log.i(
+                TAG,
+                "[$accountId] ProcessPushNotification offline unsupported (${processResult.exceptionOrNull()?.message}); staying hibernated until foreground"
+            )
+            // Stay hibernated (do NOT reconnect); surface a generic notification preview
+            val fallbackPreview = buildPushPreviewJson(
+                chatUid = "",
+                title = "Telegram",
+                body = "收到一条新消息，点击打开查看",
+                timestamp = System.currentTimeMillis(),
+            )
+            return ParaboxResult(ParaboxResult.SUCCESS, fallbackPreview)
+        }
+
+        // Wait briefly for TDLib's synchronous/local UpdateNotificationGroup emission
+        val previewOrHandled = withTimeoutOrNull(PUSH_OFFLINE_PARSE_WAIT_MS) {
+            previewDeferred.await()
+        }
+        if (pendingPushPreview === previewDeferred) {
+            pendingPushPreview = null
+        }
+        return ParaboxResult(
+            ParaboxResult.SUCCESS,
+            previewOrHandled?.takeIf { it.isNotBlank() } ?: ParaboxResult.SUCCESS_MSG,
+        )
+    }
+
+    private suspend fun handleNotificationGroupUpdate(
+        tdClient: TdClientApi,
+        update: TdApi.UpdateNotificationGroup,
+    ) {
+        if (isHostForeground) return
+        val added = update.addedNotifications ?: return
+        if (added.isEmpty()) return
+
+        for (notification in added) {
+            val push = notification.type as? TdApi.NotificationTypeNewPushMessage ?: continue
+            if (push.isOutgoing) continue
+            val chatId = update.chatId
+            val msgId = push.messageId
+            if (msgId > 0L && wasRecentlyEmitted(chatId, msgId)) continue
+
+            val timestampMs = if (notification.date > 0) notification.date.toLong() * 1000L else System.currentTimeMillis()
+            val cachedChat = chatCache[chatId] ?: runCatching {
+                tdClient.send<TdApi.Chat>(TdApi.GetChat(chatId))
+            }.getOrNull()?.also { chatCache[chatId] = it }
+
+            val content = push.content
+            if (content is TdApi.PushMessageContentText && content.text.isNotBlank()) {
+                // Plan A: plain text push is complete -> emit directly into Room + standard notification
+                val senderUid = when (val s = push.senderId) {
+                    is TdApi.MessageSenderUser -> s.userId.toString()
+                    is TdApi.MessageSenderChat -> s.chatId.toString()
+                    else -> chatId.toString()
+                }
+                val senderName = push.senderName?.takeIf { it.isNotBlank() } ?: cachedChat?.title?.takeIf { it.isNotBlank() } ?: senderUid
+                val chatTitle = cachedChat?.title?.takeIf { it.isNotBlank() } ?: senderName
+                val chatType = cachedChat?.let { TdMessageMapper.mapChatType(it.type) } ?: ParaboxChat.TYPE_PRIVATE
+                val chatAvatar = if (cachedChat?.photo?.small != null) {
+                    TdResourceUri.chatAvatar(sessionId, chatId)
+                } else {
+                    ParaboxResourceInfo.ParaboxEmptyInfo
+                }
+                val receiveMsg = ReceiveMessage(
+                    contents = listOf(ParaboxPlainText(content.text)),
+                    sender = ParaboxContact(
+                        basicInfo = ParaboxBasicInfo(name = senderName, avatar = ParaboxResourceInfo.ParaboxEmptyInfo),
+                        uid = senderUid,
+                    ),
+                    chat = ParaboxChat(
+                        basicInfo = ParaboxBasicInfo(name = chatTitle, avatar = chatAvatar),
+                        type = chatType,
+                        uid = chatId.toString(),
+                    ),
+                    timestamp = timestampMs,
+                    uuid = TdMessageMapper.formatMessageUuid(chatId, msgId),
+                    sentByMe = false,
+                )
+                if (msgId > 0L) {
+                    recordEmitted(chatId, msgId)
+                }
+                // Do NOT advance syncState watermark so foreground catch-up can still reconcile full metadata
+                val ack = emitMessage(receiveMsg, isBackfill = false)
+                Log.i(TAG, "[$accountId] Offline FCM text emitted chat=$chatId msg=$msgId ack=${ack.code}")
+                pendingPushPreview?.complete("")
+            } else {
+                // Plan A: media / non-text push -> notify only without inserting placeholder into Room
+                val senderName = push.senderName?.takeIf { it.isNotBlank() }
+                val chatTitle = cachedChat?.title?.takeIf { it.isNotBlank() } ?: senderName ?: "Telegram"
+                val previewBody = formatPushContentPreview(content)
+                val fullBody = if (senderName != null && senderName != chatTitle) {
+                    "$senderName: $previewBody"
+                } else {
+                    previewBody
+                }
+                Log.i(TAG, "[$accountId] Offline FCM media preview chat=$chatId msg=$msgId body=$fullBody")
+                pendingPushPreview?.complete(
+                    buildPushPreviewJson(
+                        chatUid = chatId.toString(),
+                        title = chatTitle,
+                        body = fullBody,
+                        timestamp = timestampMs,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun formatPushContentPreview(content: TdApi.PushMessageContent?): String = when (content) {
+        is TdApi.PushMessageContentText -> content.text.ifBlank { "收到一条新消息" }
+        is TdApi.PushMessageContentPhoto -> if (content.caption.isNullOrBlank()) "[图片]" else "[图片] ${content.caption}"
+        is TdApi.PushMessageContentVideo -> if (content.caption.isNullOrBlank()) "[视频]" else "[视频] ${content.caption}"
+        is TdApi.PushMessageContentVoiceNote -> "[语音]"
+        is TdApi.PushMessageContentVideoNote -> "[视频消息]"
+        is TdApi.PushMessageContentAudio -> "[音频]"
+        is TdApi.PushMessageContentAnimation -> if (content.caption.isNullOrBlank()) "[动图]" else "[动图] ${content.caption}"
+        is TdApi.PushMessageContentSticker -> if (content.emoji.isNullOrBlank()) "[贴纸]" else "[贴纸] ${content.emoji}"
+        is TdApi.PushMessageContentDocument -> "[文件]"
+        is TdApi.PushMessageContentLocation -> "[位置]"
+        is TdApi.PushMessageContentContact -> "[联系人]"
+        is TdApi.PushMessageContentPoll -> "[投票]"
+        is TdApi.PushMessageContentHidden -> "收到一条新消息"
+        else -> "收到一条新消息"
+    }
+
+    private fun buildPushPreviewJson(
+        chatUid: String,
+        title: String,
+        body: String,
+        timestamp: Long,
+    ): String = JSONObject()
+        .put(PUSH_PREVIEW_MARKER_KEY, true)
+        .put("chatUid", chatUid)
+        .put("title", title)
+        .put("body", body)
+        .put("timestamp", timestamp)
+        .toString()
+
+    private suspend fun registerFcmTokenInternal(tdClient: TdClientApi, token: String): ParaboxResult {
+        if (isFcmRegistered && registeredFcmToken == token) {
+            return ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+        }
+        return try {
+            val receiver = tdClient.send<TdApi.PushReceiverId>(
+                TdApi.RegisterDevice(
+                    TdApi.DeviceTokenFirebaseCloudMessaging(token, true),
+                    longArrayOf(),
+                )
+            )
+            pushReceiverId = receiver.id
+            registeredFcmToken = token
+            isFcmRegistered = true
+            Log.i(TAG, "[$accountId] Registered FCM push device, pushReceiverId=${receiver.id}")
+            if (!isHostForeground) {
+                scheduleBackgroundHibernationIfEligible(tdClient)
+            }
+            ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
+        } catch (e: Exception) {
+            isFcmRegistered = false
+            registeredFcmToken = null
+            val msg = e.message ?: "RegisterDevice failed"
+            if (msg.contains("APP_PUSH_APIKEY_MISSING", ignoreCase = true)) {
+                Log.w(
+                    TAG,
+                    "[$accountId] FCM registration failed (APP_PUSH_APIKEY_MISSING): upload Firebase Service Account JSON to my.telegram.org; falling back to low-power socket mode"
+                )
+            } else {
+                Log.w(TAG, "[$accountId] FCM registration failed: $msg")
+            }
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, msg)
+        }
+    }
+
+    private suspend fun restoreActiveNetworkType(tdClient: TdClientApi) {
+        val netType = coordinator.currentNetworkType()
+            ?.takeIf { it !is TdApi.NetworkTypeNone }
+            ?: TdApi.NetworkTypeOther()
+        runCatching { tdClient.setNetworkType(netType) }
+    }
+
+    private fun scheduleBackgroundHibernationIfEligible(tdClient: TdClientApi) {
+        if (!fcmPushEnabled || !isFcmRegistered || isHostForeground) return
+        backgroundHibernateJob?.cancel()
+        backgroundHibernateJob = sessionScope.launch {
+            if (backgroundHibernateGraceMs > 0L) {
+                delay(backgroundHibernateGraceMs)
+            }
+            if (client !== tdClient || isHostForeground || !isFcmRegistered || !fcmPushEnabled) return@launch
+            isHibernated = true
+            updateStatus(ParaboxConnectionStatus.Standby())
+            Log.i(TAG, "[$accountId] Hibernating TDLib network in background (FCM push active)")
+            runCatching { tdClient.setNetworkType(TdApi.NetworkTypeNone()) }
+        }
+    }
+
+    private fun schedulePushRehibernate(tdClient: TdClientApi) {
+        if (!fcmPushEnabled || !isFcmRegistered || isHostForeground) return
+        pushWakeJob?.cancel()
+        pushWakeJob = sessionScope.launch {
+            if (pushWakeWindowMs > 0L) {
+                delay(pushWakeWindowMs)
+            }
+            if (client !== tdClient || isHostForeground || !isFcmRegistered || !fcmPushEnabled) return@launch
+            isHibernated = true
+            updateStatus(ParaboxConnectionStatus.Standby())
+            Log.i(TAG, "[$accountId] Re-hibernating TDLib network after FCM push wake window")
+            runCatching { tdClient.setNetworkType(TdApi.NetworkTypeNone()) }
         }
     }
 
     override suspend fun onGetUserBasicInfo(userId: String): ParaboxBasicInfo? {
         val tdClient = client ?: return null
-        val uid = userId.toLongOrNull() ?: return null
-        val user = getOrFetchUser(tdClient, uid) ?: return null
+        val user = if (userId == SELF_USER_ID) {
+            val cachedSelfId = selfUserId
+            if (cachedSelfId != null) {
+                getOrFetchUser(tdClient, cachedSelfId)
+            } else {
+                runCatching { tdClient.send<TdApi.User>(TdApi.GetMe()) }.getOrNull()?.also { me ->
+                    selfUserId = me.id
+                    userCache[me.id] = me
+                }
+            }
+        } else {
+            val uid = userId.toLongOrNull() ?: return null
+            getOrFetchUser(tdClient, uid)
+        } ?: return null
         val avatar = if (user.profilePhoto?.small != null) {
-            TdResourceUri.userAvatar(sessionId, uid)
+            TdResourceUri.userAvatar(sessionId, user.id)
         } else {
             ParaboxResourceInfo.ParaboxEmptyInfo
         }
@@ -624,6 +1779,46 @@ class TdSession(
             name = chat.title.ifBlank { null },
             avatar = avatar,
         )
+    }
+
+    override suspend fun onCreateChat(
+        memberUids: List<String>,
+        groupName: String?,
+    ): Pair<ParaboxResult, ParaboxChat?> {
+        val tdClient = client
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG) to null
+        val userIds = memberUids.mapNotNull { it.trim().toLongOrNull() }.distinct()
+        if (userIds.isEmpty()) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "请选择有效的联系人") to null
+        }
+        return try {
+            val createdChat: TdApi.Chat = if (userIds.size == 1) {
+                tdClient.send(TdApi.CreatePrivateChat(userIds.first(), false))
+            } else {
+                val title = groupName?.trim().takeIf { !it.isNullOrBlank() } ?: "新建群组"
+                val created = tdClient.send<TdApi.CreatedBasicGroupChat>(
+                    TdApi.CreateNewBasicGroupChat(userIds.toLongArray(), title, 0)
+                )
+                tdClient.send(TdApi.GetChat(created.chatId))
+            }
+            chatCache[createdChat.id] = createdChat
+            val avatar = if (createdChat.photo?.small != null) {
+                TdResourceUri.chatAvatar(sessionId, createdChat.id)
+            } else {
+                ParaboxResourceInfo.ParaboxEmptyInfo
+            }
+            val paraboxChat = ParaboxChat(
+                basicInfo = ParaboxBasicInfo(
+                    name = createdChat.title.ifBlank { null },
+                    avatar = avatar,
+                ),
+                type = TdMessageMapper.mapChatType(createdChat.type),
+                uid = createdChat.id.toString(),
+            )
+            ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG) to paraboxChat
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "新建会话失败") to null
+        }
     }
 
     override fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = flow {
@@ -755,7 +1950,22 @@ class TdSession(
     }
 
     override suspend fun onClose() {
+        periodicSyncJob?.cancel()
+        periodicSyncJob = null
+        backgroundHibernateJob?.cancel()
+        backgroundHibernateJob = null
+        pushWakeJob?.cancel()
+        pushWakeJob = null
+        lastMessageFallbackJobs.values.forEach { it.cancel() }
+        lastMessageFallbackJobs.clear()
         val active = client
+        val openChat = activeOpenChatId
+        activeOpenChatId = null
+        if (active != null && openChat != null) {
+            runCatching { active.send<TdApi.Ok>(TdApi.CloseChat(openChat)) }
+        }
+        syncState?.flushNow()
+        syncState = null
         client = null
         if (active != null && accountId.isNotBlank()) {
             coordinator.closeSessionClient(accountId, expectedClient = active)
@@ -766,6 +1976,8 @@ class TdSession(
             deferred.complete(SendAck.Failed(-2, "Telegram 会话已关闭"))
         }
         pendingSends.clear()
+        locallySentMessageIds.clear()
+        recentlyEmittedMessageIds.clear()
     }
 
     private suspend fun getOrFetchUser(tdClient: TdClientApi, userId: Long): TdApi.User? {
@@ -777,6 +1989,10 @@ class TdSession(
 
     private suspend fun getOrFetchChat(tdClient: TdClientApi, chatId: Long): TdApi.Chat? {
         chatCache[chatId]?.let { return it }
+        return fetchFreshChat(tdClient, chatId)
+    }
+
+    private suspend fun fetchFreshChat(tdClient: TdClientApi, chatId: Long): TdApi.Chat? {
         return runCatching { tdClient.send<TdApi.Chat>(TdApi.GetChat(chatId)) }.getOrNull()?.also {
             chatCache[chatId] = it
         }
@@ -788,5 +2004,34 @@ class TdSession(
         private const val STREAM_CHUNK_BYTES = 64 * 1024
         private const val STREAM_DOWNLOAD_TIMEOUT_MS = 20_000L
         private const val QUOTE_FETCH_TIMEOUT_MS = 3_000L
+        private const val LOCAL_SENT_TTL_MS = 5 * 60 * 1000L
+        private const val LOCAL_SENT_MAX_ENTRIES = 512
+        private const val RECENTLY_EMITTED_TTL_MS = 5 * 60 * 1000L
+        private const val RECENTLY_EMITTED_MAX_ENTRIES = 1024
+        private const val DEFAULT_CATCH_UP_CHAT_LIMIT = 30
+        private const val DEFAULT_CATCH_UP_MESSAGES_PER_CHAT = 30
+        private const val DEFAULT_CATCH_UP_THROTTLE_MS = 50L
+        private const val DEFAULT_LAST_MESSAGE_FALLBACK_DEBOUNCE_MS = 1_500L
+        private const val DEFAULT_RECONNECT_CATCH_UP_THRESHOLD_MS = 15_000L
+        private const val CATCH_UP_READY_TIMEOUT_MS = 20_000L
+        private const val CATCH_UP_MIN_INTERVAL_MS = 10_000L
+        private const val NEW_CHAT_GRACE_MS = 60_000L
+        private const val FALLBACK_GAP_LIMIT = 20
+        private const val LOAD_CHATS_MAX_ROUNDS = 3
+        private const val HISTORY_LOOP_MAX_ROUNDS = 6
+        private const val HISTORY_QUERY_LIMIT = 30
+        private const val MAX_SYNC_LATEST_LIMIT = 100
+        private const val DEFAULT_PERIODIC_SYNC_FOREGROUND_MS = 45_000L
+        private const val DEFAULT_PERIODIC_SYNC_BACKGROUND_MS = 0L
+        private const val FOREGROUND_RESUME_CATCH_UP_THRESHOLD_MS = 60_000L
+        private const val DEFAULT_BACKGROUND_HIBERNATE_GRACE_MS = 30_000L
+        private const val DEFAULT_PUSH_WAKE_WINDOW_MS = 15_000L
+        private const val PUSH_OFFLINE_PARSE_WAIT_MS = 1_500L
+        private const val PUSH_PREVIEW_MARKER_KEY = "__parabox_push_preview__"
+        private const val DEFAULT_PERIODIC_SYNC_PROBE_PACING_MS = 350L
+        private const val PERIODIC_PRIORITY_COUNT = 10
+        private const val PERIODIC_ROTATING_COUNT = 10
+        private const val PERIODIC_PROBE_FETCH_LIMIT = 5
+        private val FLOOD_WAIT_REGEX = Regex("retry after (\\d+)", RegexOption.IGNORE_CASE)
     }
 }

@@ -14,4 +14,26 @@ interface MessageRepository {
     fun getMessageById(messageId: Long): Flow<Resource<Message>>
     fun getMessageWithLimit(limit: Int): Flow<Resource<List<QueryMessage>>>
     fun queryMessageWithLimit(query: String, limit: Int): Flow<Resource<List<QueryMessage>>>
+    suspend fun getOldestMessageByChatIds(chatIdList: List<Long>): Message?
+    suspend fun searchMessagesInChats(
+        chatIdList: List<Long>,
+        query: String,
+        senderFilter: MessageFilter.SenderFilter = MessageFilter.SenderFilter.All,
+        dateFilter: MessageFilter.DateFilter = MessageFilter.DateFilter.All,
+        contentTypeFilter: MessageFilter.ContentTypeFilter = MessageFilter.ContentTypeFilter.All,
+        extensionFilter: MessageFilter.ExtensionFilter = MessageFilter.ExtensionFilter.All,
+        limit: Int = 200,
+    ): List<MessageWithSenderEntity>
+
+    suspend fun getMessagesWithSenderByUids(
+        pkg: String,
+        extensionId: Long,
+        uids: List<String>,
+    ): List<MessageWithSenderEntity>
+
+    suspend fun countMessagesNewerThan(
+        chatIdList: List<Long>,
+        timestamp: Long,
+        messageId: Long,
+    ): Int
 }

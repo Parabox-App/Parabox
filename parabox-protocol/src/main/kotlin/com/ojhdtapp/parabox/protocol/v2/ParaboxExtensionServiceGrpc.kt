@@ -74,6 +74,12 @@ object ParaboxExtensionServiceGrpc {
     val queryMessageHistoryMethod: MethodDescriptor<QueryHistoryRequest, MessageListResponse> =
         unaryMethod("QueryMessageHistory", QueryHistoryRequest.getDefaultInstance(), MessageListResponse.getDefaultInstance())
 
+    val syncChatLatestMessagesMethod: MethodDescriptor<SyncChatLatestRequest, MessageListResponse> =
+        unaryMethod("SyncChatLatestMessages", SyncChatLatestRequest.getDefaultInstance(), MessageListResponse.getDefaultInstance())
+
+    val searchMessagesMethod: MethodDescriptor<SearchMessagesRequest, MessageListResponse> =
+        unaryMethod("SearchMessages", SearchMessagesRequest.getDefaultInstance(), MessageListResponse.getDefaultInstance())
+
     val getGroupBasicInfoMethod: MethodDescriptor<BasicInfoRequest, BasicInfoResponse> =
         unaryMethod("GetGroupBasicInfo", BasicInfoRequest.getDefaultInstance(), BasicInfoResponse.getDefaultInstance())
 
@@ -82,6 +88,15 @@ object ParaboxExtensionServiceGrpc {
 
     val queryForwardNodeMethod: MethodDescriptor<ForwardNodeRequest, ForwardNodeResponse> =
         unaryMethod("QueryForwardNode", ForwardNodeRequest.getDefaultInstance(), ForwardNodeResponse.getDefaultInstance())
+
+    val registerPushTokenMethod: MethodDescriptor<RegisterPushTokenRequest, ActionResult> =
+        unaryMethod("RegisterPushToken", RegisterPushTokenRequest.getDefaultInstance(), ActionResult.getDefaultInstance())
+
+    val processPushPayloadMethod: MethodDescriptor<ProcessPushPayloadRequest, ActionResult> =
+        unaryMethod("ProcessPushPayload", ProcessPushPayloadRequest.getDefaultInstance(), ActionResult.getDefaultInstance())
+
+    val createChatMethod: MethodDescriptor<CreateChatRequest, CreateChatResponse> =
+        unaryMethod("CreateChat", CreateChatRequest.getDefaultInstance(), CreateChatResponse.getDefaultInstance())
 
     val streamResourceMethod: MethodDescriptor<ResourceStreamRequest, ResourceChunk> =
         MethodDescriptor.newBuilder<ResourceStreamRequest, ResourceChunk>()
@@ -104,9 +119,14 @@ object ParaboxExtensionServiceGrpc {
         .addMethod(getContactsMethod)
         .addMethod(getChatsMethod)
         .addMethod(queryMessageHistoryMethod)
+        .addMethod(syncChatLatestMessagesMethod)
+        .addMethod(searchMessagesMethod)
         .addMethod(getGroupBasicInfoMethod)
         .addMethod(getUserBasicInfoMethod)
         .addMethod(queryForwardNodeMethod)
+        .addMethod(registerPushTokenMethod)
+        .addMethod(processPushPayloadMethod)
+        .addMethod(createChatMethod)
         .addMethod(streamResourceMethod)
         .build()
 }
@@ -201,6 +221,20 @@ object ParaboxExtensionServiceGrpcKt {
             channel, ParaboxExtensionServiceGrpc.queryMessageHistoryMethod, request, callOptions, headers
         )
 
+        suspend fun syncChatLatestMessages(
+            request: SyncChatLatestRequest,
+            headers: Metadata = Metadata(),
+        ): MessageListResponse = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.syncChatLatestMessagesMethod, request, callOptions, headers
+        )
+
+        suspend fun searchMessages(
+            request: SearchMessagesRequest,
+            headers: Metadata = Metadata(),
+        ): MessageListResponse = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.searchMessagesMethod, request, callOptions, headers
+        )
+
         suspend fun getGroupBasicInfo(
             request: BasicInfoRequest,
             headers: Metadata = Metadata(),
@@ -220,6 +254,27 @@ object ParaboxExtensionServiceGrpcKt {
             headers: Metadata = Metadata(),
         ): ForwardNodeResponse = ClientCalls.unaryRpc(
             channel, ParaboxExtensionServiceGrpc.queryForwardNodeMethod, request, callOptions, headers
+        )
+
+        suspend fun registerPushToken(
+            request: RegisterPushTokenRequest,
+            headers: Metadata = Metadata(),
+        ): ActionResult = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.registerPushTokenMethod, request, callOptions, headers
+        )
+
+        suspend fun processPushPayload(
+            request: ProcessPushPayloadRequest,
+            headers: Metadata = Metadata(),
+        ): ActionResult = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.processPushPayloadMethod, request, callOptions, headers
+        )
+
+        suspend fun createChat(
+            request: CreateChatRequest,
+            headers: Metadata = Metadata(),
+        ): CreateChatResponse = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.createChatMethod, request, callOptions, headers
         )
 
         fun streamResource(
@@ -267,6 +322,12 @@ object ParaboxExtensionServiceGrpcKt {
         open suspend fun queryMessageHistory(request: QueryHistoryRequest): MessageListResponse =
             throw UnsupportedOperationException("Method QueryMessageHistory is unimplemented")
 
+        open suspend fun syncChatLatestMessages(request: SyncChatLatestRequest): MessageListResponse =
+            throw UnsupportedOperationException("Method SyncChatLatestMessages is unimplemented")
+
+        open suspend fun searchMessages(request: SearchMessagesRequest): MessageListResponse =
+            throw UnsupportedOperationException("Method SearchMessages is unimplemented")
+
         open suspend fun getGroupBasicInfo(request: BasicInfoRequest): BasicInfoResponse =
             throw UnsupportedOperationException("Method GetGroupBasicInfo is unimplemented")
 
@@ -275,6 +336,15 @@ object ParaboxExtensionServiceGrpcKt {
 
         open suspend fun queryForwardNode(request: ForwardNodeRequest): ForwardNodeResponse =
             throw UnsupportedOperationException("Method QueryForwardNode is unimplemented")
+
+        open suspend fun registerPushToken(request: RegisterPushTokenRequest): ActionResult =
+            throw UnsupportedOperationException("Method RegisterPushToken is unimplemented")
+
+        open suspend fun processPushPayload(request: ProcessPushPayloadRequest): ActionResult =
+            throw UnsupportedOperationException("Method ProcessPushPayload is unimplemented")
+
+        open suspend fun createChat(request: CreateChatRequest): CreateChatResponse =
+            throw UnsupportedOperationException("Method CreateChat is unimplemented")
 
         open fun streamResource(request: ResourceStreamRequest): Flow<ResourceChunk> =
             throw UnsupportedOperationException("Method StreamResource is unimplemented")
@@ -361,6 +431,20 @@ object ParaboxExtensionServiceGrpcKt {
                 .addMethod(
                     ServerCalls.unaryServerMethodDefinition(
                         context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.syncChatLatestMessagesMethod,
+                        implementation = ::syncChatLatestMessages,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.searchMessagesMethod,
+                        implementation = ::searchMessages,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
                         descriptor = ParaboxExtensionServiceGrpc.getGroupBasicInfoMethod,
                         implementation = ::getGroupBasicInfo,
                     )
@@ -377,6 +461,27 @@ object ParaboxExtensionServiceGrpcKt {
                         context = this.context,
                         descriptor = ParaboxExtensionServiceGrpc.queryForwardNodeMethod,
                         implementation = ::queryForwardNode,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.registerPushTokenMethod,
+                        implementation = ::registerPushToken,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.processPushPayloadMethod,
+                        implementation = ::processPushPayload,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.createChatMethod,
+                        implementation = ::createChat,
                     )
                 )
                 .addMethod(

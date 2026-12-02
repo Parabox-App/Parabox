@@ -32,9 +32,14 @@ service ParaboxExtensionService {
   rpc GetContacts(SessionScopedRequest) returns (ContactListResponse);
   rpc GetChats(SessionScopedRequest) returns (ChatListResponse);
   rpc QueryMessageHistory(QueryHistoryRequest) returns (MessageListResponse);
+  rpc SyncChatLatestMessages(SyncChatLatestRequest) returns (MessageListResponse);
+  rpc SearchMessages(SearchMessagesRequest) returns (MessageListResponse);
   rpc GetGroupBasicInfo(BasicInfoRequest) returns (BasicInfoResponse);
   rpc GetUserBasicInfo(BasicInfoRequest) returns (BasicInfoResponse);
   rpc QueryForwardNode(ForwardNodeRequest) returns (ForwardNodeResponse);
+  rpc RegisterPushToken(RegisterPushTokenRequest) returns (ActionResult);
+  rpc ProcessPushPayload(ProcessPushPayloadRequest) returns (ActionResult);
+  rpc CreateChat(CreateChatRequest) returns (CreateChatResponse);
 
   // 5. Large media streaming fallback (remote bridges or payloads exceeding URI transfer)
   rpc StreamResource(ResourceStreamRequest) returns (stream ResourceChunk);
@@ -56,6 +61,7 @@ enum ExtensionCapability {
   CAPABILITY_FORWARD_NODE = 3;
   CAPABILITY_EXTERNAL_AUTH = 4;
   CAPABILITY_STREAM_RESOURCE = 5;
+  CAPABILITY_SEARCH_MESSAGES = 6;
 }
 
 message ExtensionDescriptor {
@@ -240,6 +246,7 @@ enum ConnectionStateProto {
   CONNECTION_STATE_ACTIVE = 2;
   CONNECTION_STATE_RECONNECTING = 3;
   CONNECTION_STATE_ERROR = 4;
+  CONNECTION_STATE_STANDBY = 5;
 }
 
 enum LifecycleEventProto {
@@ -268,12 +275,18 @@ message MessageAckFrame {
   ActionResult result = 2;
 }
 
+message ChatFocusFrame {
+  string chat_uid = 1;
+  bool opened = 2;
+}
+
 message HostSessionFrame {
   oneof payload {
     SessionInitFrame init = 1;
     HeartbeatFrame ping = 2;
     LifecycleEventProto lifecycle = 3;
     MessageAckFrame ack = 4;
+    ChatFocusFrame chat_focus = 5;
   }
 }
 
@@ -286,6 +299,7 @@ message StatusChangedFrame {
 message ReceiveMessageEventFrame {
   string ack_id = 1;
   ReceiveMessageProto message = 2;
+  bool is_backfill = 3;
 }
 
 message RecallMessageEventFrame {
@@ -462,6 +476,7 @@ message ReceiveMessageProto {
   ChatProto chat = 3;
   int64 timestamp = 4;
   string uuid = 5;
+  bool sent_by_me = 6;
 }
 
 message SendMessageProto {
@@ -498,6 +513,23 @@ message QueryHistoryRequest {
   string message_uuid = 2;
 }
 
+message SyncChatLatestRequest {
+  string session_id = 1;
+  string chat_uid = 2;
+  int32 limit = 3;
+}
+
+message SearchMessagesRequest {
+  string session_id = 1;
+  string chat_uid = 2;
+  string query = 3;
+  string sender_uid = 4;
+  int64 min_timestamp = 5;
+  int64 max_timestamp = 6;
+  int32 content_type = 7;
+  int32 limit = 8;
+}
+
 message MessageListResponse {
   repeated ReceiveMessageProto messages = 1;
 }
@@ -520,6 +552,27 @@ message ForwardNodeRequest {
 message ForwardNodeResponse {
   bool found = 1;
   ForwardNodeProto node = 2;
+}
+
+message RegisterPushTokenRequest {
+  string session_id = 1;
+  string fcm_token = 2;
+}
+
+message ProcessPushPayloadRequest {
+  string session_id = 1;
+  string payload_json = 2;
+}
+
+message CreateChatRequest {
+  string session_id = 1;
+  repeated string member_uids = 2;
+  string group_name = 3;
+}
+
+message CreateChatResponse {
+  ActionResult result = 1;
+  ChatProto chat = 2;
 }
 
 // ============================================================================

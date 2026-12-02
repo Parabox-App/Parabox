@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
+import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.ui.base.UiState
 import com.ojhdtapp.parabox.ui.message.chat.AudioRecorderState
 import com.ojhdtapp.parabox.ui.message.chat.EditAreaMode
@@ -43,8 +44,10 @@ data class MessagePageState(
         val imagePreviewerState: ImagePreviewerState = ImagePreviewerState(),
         val editAreaState: EditAreaState = EditAreaState(),
         val infoAreaState: InfoAreaState = InfoAreaState(),
+        val chatSearchState: ChatSearchState = ChatSearchState(),
         val atCache: Map<String, Resource<Contact>> = emptyMap(),
         val sendingStates: Map<Long, MessageSendStatus> = emptyMap(),
+        val historySyncState: com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus = com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus.IDLE,
     )
 
     data class EditAreaState @OptIn(ExperimentalFoundationApi::class) constructor(
@@ -62,7 +65,11 @@ data class MessagePageState(
         val locationPickerState: LocationPickerState = LocationPickerState(),
         val toolbarState: ToolbarState = ToolbarState.Tools,
         val iconShrink: Boolean = false,
-        val mode: EditAreaMode = EditAreaMode.NORMAL
+        val mode: EditAreaMode = EditAreaMode.NORMAL,
+        val availableSubChats: List<Chat> = emptyList(),
+        val selectedSubChat: Chat? = null,
+        val showSubChatRoleDialog: Boolean = false,
+        val subChatExtensionNames: Map<Long, String> = emptyMap(),
     )
 
     data class InfoAreaState(
@@ -70,6 +77,28 @@ data class MessagePageState(
         val realTimeChat: Chat? = null,
         val loadState: LoadState = LoadState.LOADING,
     )
+
+    data class ChatSearchState(
+        val isActive: Boolean = false,
+        val query: String = "",
+        val senderFilter: MessageFilter.SenderFilter = MessageFilter.SenderFilter.All,
+        val dateFilter: MessageFilter.DateFilter = MessageFilter.DateFilter.All,
+        val contentTypeFilter: MessageFilter.ContentTypeFilter = MessageFilter.ContentTypeFilter.All,
+        val extensionFilter: MessageFilter.ExtensionFilter = MessageFilter.ExtensionFilter.All,
+        val availableExtensions: List<Pair<Long, String>> = emptyList(),
+        val localLoadState: LoadState = LoadState.SUCCESS,
+        val localResults: List<ChatPageUiModel.MessageWithSender> = emptyList(),
+        val remoteLoadState: LoadState = LoadState.SUCCESS,
+        val remoteResults: List<ChatPageUiModel.MessageWithSender> = emptyList(),
+        val remoteErrorMessage: String? = null,
+    ) {
+        val hasActiveCriteria: Boolean
+            get() = query.isNotBlank() ||
+                senderFilter !is MessageFilter.SenderFilter.All ||
+                dateFilter !is MessageFilter.DateFilter.All ||
+                contentTypeFilter !is MessageFilter.ContentTypeFilter.All ||
+                extensionFilter !is MessageFilter.ExtensionFilter.All
+    }
 
     data class ImagePreviewerState(
         val showToolbar: Boolean = true,

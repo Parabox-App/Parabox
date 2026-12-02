@@ -7,6 +7,7 @@ import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.data.local.AppDatabase
 import com.ojhdtapp.parabox.data.local.entity.ChatArchiveUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatBeanEntity
+import com.ojhdtapp.parabox.data.local.entity.ChatCompiledUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatHideUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatNotificationEnabledUpdate
@@ -214,5 +215,113 @@ class ChatRepositoryImpl @Inject constructor(
                 emit(Resource.Error("unknown error" + e.message))
             }
         }
+    }
+
+    override suspend fun getChatsByIds(ids: List<Long>): List<Chat> {
+        if (ids.isEmpty()) return emptyList()
+        return db.chatDao.getChatsByIds(ids).map { it.toChat() }
+    }
+
+    override suspend fun getAllChatsSnapshot(): List<Chat> = withContext(Dispatchers.IO) {
+        db.chatDao.getAllChatsSnapshot().map { it.toChat() }
+    }
+
+    override suspend fun createOrGetChatFromExtension(
+        paraboxChat: com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat,
+        pkg: String,
+        extensionId: Long,
+    ): Chat? = withContext(Dispatchers.IO) {
+        val existingId = db.chatDao.checkChat(pkg, extensionId, paraboxChat.uid)
+        val chatId = if (existingId != null && existingId > 0L) {
+            existingId
+        } else {
+            db.chatDao.insertChat(
+                ChatEntity(
+                    name = paraboxChat.basicInfo.name,
+                    avatar = paraboxChat.basicInfo.avatar,
+                    latestMessageId = null,
+                    isHidden = false,
+                    isPinned = false,
+                    isArchived = false,
+                    isNotificationEnabled = true,
+                    tags = emptyList(),
+                    subChatIds = emptyList(),
+                    type = paraboxChat.type,
+                    pkg = pkg,
+                    uid = paraboxChat.uid,
+                    extensionId = extensionId,
+                )
+            )
+        }
+        if (chatId > 0L) db.chatDao.getChatByIdWithoutObserve(chatId)?.toChat() else null
+    }
+
+    override suspend fun saveCompiledChat(
+        name: String,
+        avatar: com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo,
+        subChatIds: List<Long>,
+        editingChatId: Long?,
+    ): Chat? = withContext(Dispatchers.IO) {
+        val selectedChats = db.chatDao.getChatsByIds(subChatIds)
+        val flattenedLeafIds = buildList {
+            selectedChats.forEach { c ->
+                if (c.chatId == editingChatId) return@forEach
+                if (c.subChatIds.isNotEmpty()) {
+                    addAll(c.subChatIds)
+                } else {
+                    add(c.chatId)
+                }
+            }
+        }.distinct()
+        if (flattenedLeafIds.isEmpty()) return@withContext null
+
+        val leafChats = db.chatDao.getChatsByIds(flattenedLeafIds)
+        val resolvedAvatar = if (avatar !is com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxEmptyInfo) {
+            avatar
+        } else {
+            leafChats.firstOrNull()?.toChat()?.avatar
+                ?: com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxEmptyInfo
+        }
+        val latestMsgId = leafChats.mapNotNull { it.latestMessageId }
+            .mapNotNull { id -> db.messageDao.getMessageById(id) }
+            .maxByOrNull { it.timestamp }
+            ?.messageId
+
+        val targetId = if (editingChatId != null && editingChatId > 0L) {
+            db.chatDao.updateCompiledChat(
+                ChatCompiledUpdate(
+                    chatId = editingChatId,
+                    name = name,
+                    avatar = resolvedAvatar,
+                    subChatIds = flattenedLeafIds,
+                    latestMessageId = latestMsgId,
+                )
+            )
+            editingChatId
+        } else {
+            db.chatDao.insertChat(
+                ChatEntity(
+                    name = name,
+                    avatar = resolvedAvatar,
+                    latestMessageId = latestMsgId,
+                    unreadMessageNum = leafChats.sumOf { it.unreadMessageNum },
+                    isHidden = false,
+                    isPinned = false,
+                    isArchived = false,
+                    isNotificationEnabled = true,
+                    tags = emptyList(),
+                    subChatIds = flattenedLeafIds,
+                    type = com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat.TYPE_OTHER,
+                    pkg = COMPILED_CHAT_PKG,
+                    uid = "compiled_${java.util.UUID.randomUUID()}",
+                    extensionId = null,
+                )
+            )
+        }
+        if (targetId > 0L) db.chatDao.getChatByIdWithoutObserve(targetId)?.toChat() else null
+    }
+
+    companion object {
+        const val COMPILED_CHAT_PKG = "com.ojhdtapp.parabox.compiled"
     }
 }

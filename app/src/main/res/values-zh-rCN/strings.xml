@@ -239,7 +239,10 @@
     <string name="msg_type_plain_text">纯文本</string>
     <string name="msg_type_image">图片</string>
     <string name="msg_type_audio">语音</string>
+    <string name="msg_type_video">视频</string>
     <string name="msg_type_file">文件</string>
+    <string name="msg_type_location">位置</string>
+    <string name="msg_type_forward">转发记录</string>
     <string name="msg_type_at">艾特</string>
     <string name="msg_type_quote_reply">引用回复</string>
     <string name="settings">设置</string>
@@ -526,6 +529,27 @@
     <string name="notification_service_state_channel_des">后台服务状态</string>
     <string name="notification_service_state_title">没有已连接的扩展</string>
     <string name="notification_service_state_ticker">Parabox 正在后台运行</string>
+    <string name="notification_service_state_title_all_connected">已连接 %1$d 个扩展</string>
+    <string name="notification_service_state_title_partial_connected">已连接 %1$d/%2$d 个扩展</string>
+    <string name="notification_service_state_all_normal">全部运行正常</string>
+    <string name="notification_service_state_all_standby">低功耗休眠</string>
+    <string name="notification_service_state_status_active">运行中</string>
+    <string name="notification_service_state_status_standby">低功耗休眠</string>
+    <string name="notification_service_state_status_connecting">连接中</string>
+    <string name="notification_service_state_status_reconnecting">重连中</string>
+    <string name="notification_service_state_status_reconnecting_attempt">重连中（第 %1$d 次）</string>
+    <string name="notification_service_state_status_error">已断开</string>
+    <string name="notification_service_state_bucket_active">运行中 %1$d</string>
+    <string name="notification_service_state_bucket_standby">低功耗休眠 %1$d</string>
+    <string name="notification_service_state_bucket_connecting">连接中 %1$d</string>
+    <string name="notification_service_state_bucket_reconnecting">重连中 %1$d</string>
+    <string name="notification_service_state_bucket_error">已断开 %1$d</string>
+    <string name="notification_service_state_more_items">另有 %1$d 个扩展…</string>
+    <string name="notification_extension_disconnect_channel_name">扩展连接异常</string>
+    <string name="notification_extension_disconnect_channel_des">当扩展连接断开或发生错误时发送通知</string>
+    <string name="notification_extension_disconnect_title">扩展连接已断开：%1$s</string>
+    <string name="notification_extension_disconnect_reason">原因：%1$s</string>
+    <string name="notification_extension_disconnect_unknown_reason">未知原因</string>
     <string name="reply_label">输入回复</string>
     <string name="notification_group_summary">%1$d条新消息</string>
     <string name="notification_group_title">新消息</string>
@@ -561,4 +585,5 @@
     <string name="get_chat_filter_group">群组</string>
     <string name="get_chat_filter_group_des">仅来自群组</string>
     <string name="message_filter_type_all">类型</string>
+    <string name="message_filter_extension_all">来源扩展</string>
 </resources>

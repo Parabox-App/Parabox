@@ -7,6 +7,7 @@ import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
+import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.ui.base.UiEvent
 import com.ojhdtapp.parabox.ui.message.chat.AudioRecorderState
 import com.ojhdtapp.parabox.ui.message.chat.EditAreaMode
@@ -41,12 +42,26 @@ sealed interface MessagePageEvent : UiEvent {
     data class ExpandImagePreviewerToolbar(val expand: Boolean): MessagePageEvent
     data class UpdateImagePreviewerSnapshotList(val list: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>, val targetElementIndex: Int) : MessagePageEvent
     data class AddMeme(val meme: Uri, val onSuccess: (path: File) -> Unit, val onFailure: () -> Unit): MessagePageEvent
+    data class AddImagesToMeme(val images: List<ParaboxImage>) : MessagePageEvent
+    data class UpdateMemeList(val list: List<Uri>) : MessagePageEvent
     data class RemoveMeme(val meme: Uri, val onSuccess: () -> Unit, val onFailure: () -> Unit): MessagePageEvent
-    data class SaveImageToLocal(val image: ParaboxImage,  val onSuccess: (path: File) -> Unit, val onFailure: () -> Unit): MessagePageEvent
+    data class SaveImageToLocal(
+        val image: ParaboxImage,
+        val onSuccess: (path: File) -> Unit = {},
+        val onFailure: () -> Unit = {},
+    ) : MessagePageEvent
+    data class SaveImagesToLocal(val images: List<ParaboxImage>) : MessagePageEvent
     data class ChooseImageUri(val imageUri: Uri): MessagePageEvent
     data class ChooseQuoteReply(val model: ChatPageUiModel.MessageWithSender?): MessagePageEvent
     data class ShowVoicePermissionDeniedDialog(val open: Boolean): MessagePageEvent
     data class ShowLocationPermissionDeniedDialog(val open: Boolean): MessagePageEvent
+    data class UpdateAvailableSubChats(
+        val subChats: List<Chat>,
+        val extensionNames: Map<Long, String>,
+        val defaultSelected: Chat?,
+    ) : MessagePageEvent
+    data class SelectSubChatRole(val subChat: Chat) : MessagePageEvent
+    data class ShowSubChatRoleDialog(val show: Boolean) : MessagePageEvent
     data class UpdateIconShrink(val shouldShrink: Boolean): MessagePageEvent
     data object SendMessage: MessagePageEvent
     data class SendAudioMessage(val audioFile: File, val durationMs: Long = 0L): MessagePageEvent
@@ -58,6 +73,10 @@ sealed interface MessagePageEvent : UiEvent {
     data class UpdateMessageSendStatus(
         val messageId: Long,
         val status: MessagePageState.MessageSendStatus?,
+    ): MessagePageEvent
+    data class UpdateHistorySyncState(
+        val chatId: Long,
+        val status: com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus,
     ): MessagePageEvent
     data class ShowSendErrorNotice(val message: String): MessagePageEvent
     data class AddOrRemoveSelectedMessage(val msg: Message) : MessagePageEvent
@@ -73,4 +92,27 @@ sealed interface MessagePageEvent : UiEvent {
         override val lock: Boolean
             get() = true
     }
+
+    data class ToggleChatSearch(val active: Boolean) : MessagePageEvent
+    data class UpdateChatSearchQuery(val query: String) : MessagePageEvent
+    data object SubmitChatSearch : MessagePageEvent
+    data class UpdateChatSearchSenderFilter(val filter: MessageFilter.SenderFilter) : MessagePageEvent
+    data class UpdateChatSearchDateFilter(val filter: MessageFilter.DateFilter) : MessagePageEvent
+    data class UpdateChatSearchContentTypeFilter(val filter: MessageFilter.ContentTypeFilter) : MessagePageEvent
+    data class UpdateChatSearchExtensionFilter(val filter: MessageFilter.ExtensionFilter) : MessagePageEvent
+    data class UpdateChatSearchAvailableExtensions(val extensions: List<Pair<Long, String>>) : MessagePageEvent
+    data class UpdateChatSearchLocalResult(
+        val results: List<ChatPageUiModel.MessageWithSender>,
+        val loadState: LoadState,
+    ) : MessagePageEvent
+    data class UpdateChatSearchRemoteResult(
+        val results: List<ChatPageUiModel.MessageWithSender>,
+        val loadState: LoadState,
+        val errorMessage: String? = null,
+    ) : MessagePageEvent
+    data class JumpToMessage(
+        val messageId: Long,
+        val uid: String,
+        val timestamp: Long,
+    ) : MessagePageEvent
 }

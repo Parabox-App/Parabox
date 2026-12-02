@@ -5,10 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.coroutineScope
 import com.ojhdtapp.parabox.core.util.Resource
@@ -26,6 +29,7 @@ import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionTranspor
 import com.ojhdtapp.parabox.protocol.v2.ExecuteConfigActionRequest
 import com.ojhdtapp.parabox.protocol.v2.GetConfigSchemaRequest
 import com.ojhdtapp.parabox.protocol.v2.InitStepRequest
+import com.ojhdtapp.parabox.protocol.v2.LifecycleEventProto
 import com.ojhdtapp.parabox.protocol.v2.ParaboxExtensionServiceGrpcKt
 import com.ojhdtapp.parabox.protocol.v2.ValidateConfigRequest
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
@@ -54,6 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -61,6 +66,7 @@ class ExtensionManager @Inject constructor(
     @ApplicationContext val context: Context,
     val mainRepository: MainRepository,
     val connectionInfoRepository: ConnectionInfoRepository,
+    private val notificationUtil: com.ojhdtapp.parabox.core.util.NotificationUtil,
     private val transport: ExtensionTransport,
     private val trustStore: ExtensionTrustStore,
     private val discovery: ExtensionDiscovery,
@@ -86,6 +92,9 @@ class ExtensionManager @Inject constructor(
     val initActionStateFlow = _initActionStateFlow.asStateFlow()
 
     private var awaitInitActionResJob: Job? = null
+    private val currentFcmToken = MutableStateFlow<String?>(null)
+    private val lastContactSyncAtMs = ConcurrentHashMap<Long, Long>()
+    private val inFlightContactSync = ConcurrentHashMap.newKeySet<Long>()
 
     private val extensionPackageActionReceiver: ExtensionPackageActionReceiver by lazy {
         ExtensionPackageActionReceiver()
@@ -99,6 +108,7 @@ class ExtensionManager @Inject constructor(
         extensionPackageActionReceiver.register()
         manageLifecycleOfExtensions(owner.lifecycle)
         reloadExtension()
+        refreshFcmTokenAsync()
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
@@ -112,6 +122,82 @@ class ExtensionManager @Inject constructor(
         managerScope.cancel()
         attachedLifecycle = null
         super.onDestroy(owner)
+    }
+
+    fun dispatchHostLifecycle(event: LifecycleEventProto) {
+        _connectionFlow.value
+            .filterIsInstance<Connection.ConnectionSuccess>()
+            .forEach { conn ->
+                conn.sendLifecycleEvent(event)
+            }
+    }
+
+    fun updateFcmToken(token: String) {
+        val trimmed = token.trim()
+        if (trimmed.isEmpty()) return
+        currentFcmToken.value = trimmed
+        managerScope.launch {
+            _connectionFlow.value
+                .filterIsInstance<Connection.ConnectionSuccess>()
+                .forEach { conn ->
+                    launch {
+                        runCatching { conn.registerPushToken(trimmed) }
+                            .onFailure { Log.w(TAG, "registerPushToken failed for ${conn.alias}: ${it.message}") }
+                    }
+                }
+        }
+    }
+
+    suspend fun dispatchPushPayload(payloadJson: String) {
+        if (payloadJson.isBlank()) return
+        val targets = _connectionFlow.value.filterIsInstance<Connection.ConnectionSuccess>().ifEmpty {
+            kotlinx.coroutines.withTimeoutOrNull(PUSH_WAKE_CONNECTION_WAIT_MS) {
+                connectionFlow.filter { list -> list.any { it is Connection.ConnectionSuccess } }
+                    .firstOrNull()
+                    ?.filterIsInstance<Connection.ConnectionSuccess>()
+            }.orEmpty()
+        }
+        if (targets.isEmpty()) {
+            Log.w(TAG, "dispatchPushPayload: no active extension connections available")
+            return
+        }
+        kotlinx.coroutines.coroutineScope {
+            targets.forEach { conn ->
+                launch {
+                    runCatching {
+                        val res = conn.processPushPayload(payloadJson)
+                        if (res.code == ParaboxResult.SUCCESS && res.message.startsWith("{")) {
+                            val json = runCatching { JSONObject(res.message) }.getOrNull()
+                            if (json?.optBoolean(PUSH_PREVIEW_MARKER_KEY, false) == true) {
+                                notificationUtil.sendPushPreviewNotification(
+                                    connectionInfo = conn.toExtensionInfo(),
+                                    chatUid = json.optString("chatUid"),
+                                    title = json.optString("title"),
+                                    body = json.optString("body"),
+                                    timestamp = json.optLong("timestamp", System.currentTimeMillis()),
+                                )
+                            }
+                        }
+                    }.onFailure { Log.w(TAG, "processPushPayload failed for ${conn.alias}: ${it.message}") }
+                }
+            }
+        }
+    }
+
+    private fun refreshFcmTokenAsync() {
+        runCatching {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    if (!token.isNullOrBlank()) {
+                        updateFcmToken(token)
+                    }
+                }
+                .addOnFailureListener { err ->
+                    Log.w(TAG, "Unable to fetch FCM token (GMS may be unavailable): ${err.message}")
+                }
+        }.onFailure { err ->
+            Log.w(TAG, "FirebaseMessaging unavailable: ${err.message}")
+        }
     }
 
     fun reloadExtension() {
@@ -405,11 +491,22 @@ class ExtensionManager @Inject constructor(
         }
     }
 
+    private fun safeRemoveLifecycleObserver(observer: LifecycleObserver) {
+        val lifecycle = attachedLifecycle ?: return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            lifecycle.removeObserver(observer)
+        } else {
+            Handler(Looper.getMainLooper()).post {
+                lifecycle.removeObserver(observer)
+            }
+        }
+    }
+
     fun restartConnection(connectionId: Long, needReloadExtra: Boolean) {
         _connectionFlow.value.find { it.connectionId == connectionId }?.also { conn ->
             when (conn) {
                 is Connection.ConnectionSuccess -> {
-                    attachedLifecycle?.removeObserver(conn)
+                    safeRemoveLifecycleObserver(conn)
                     conn.closeSession()
                     updateConnections(listOf(conn.toPending(needReloadExtra = needReloadExtra)))
                 }
@@ -524,8 +621,12 @@ class ExtensionManager @Inject constructor(
 
         lateinit var connectionSuccess: Connection.ConnectionSuccess
         val inboundHandler = object : SessionInboundHandler {
-            override suspend fun onReceiveMessage(message: ReceiveMessage): ParaboxResult {
-                return mainRepository.receiveMessage(msg = message, ext = connectionSuccess)
+            override suspend fun onReceiveMessage(message: ReceiveMessage, isBackfill: Boolean): ParaboxResult {
+                return mainRepository.receiveMessage(
+                    msg = message,
+                    ext = connectionSuccess,
+                    isBackfill = isBackfill,
+                )
             }
 
             override suspend fun onRecallMessage(messageUuid: String): ParaboxResult {
@@ -547,7 +648,67 @@ class ExtensionManager @Inject constructor(
         connectionSuccess = pending.toSuccess(sessionClient, updatedExtra)
         lifecycle.addObserver(connectionSuccess)
         sessionClient.start()
+        managerScope.launch {
+            sessionClient.status.collect { status ->
+                if (status is com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxConnectionStatus.Active) {
+                    val token = currentFcmToken.value
+                    if (!token.isNullOrBlank()) {
+                        runCatching { connectionSuccess.registerPushToken(token) }
+                            .onFailure { Log.w(TAG, "Auto registerPushToken failed for ${connectionSuccess.alias}: ${it.message}") }
+                    }
+                    managerScope.launch {
+                        syncContactsInternal(connectionSuccess, force = false)
+                    }
+                }
+            }
+        }
         return connectionSuccess
+    }
+
+    suspend fun syncContactsForConnection(connectionId: Long, force: Boolean = true): Int {
+        val conn = _connectionFlow.value
+            .filterIsInstance<Connection.ConnectionSuccess>()
+            .find { it.connectionId == connectionId }
+            ?: return 0
+        return syncContactsInternal(conn, force = force)
+    }
+
+    private suspend fun syncContactsInternal(
+        connection: Connection.ConnectionSuccess,
+        force: Boolean,
+    ): Int {
+        val connId = connection.connectionId
+        val now = System.currentTimeMillis()
+        if (!force) {
+            val lastSync = lastContactSyncAtMs[connId] ?: 0L
+            if (now - lastSync < CONTACT_SYNC_MIN_INTERVAL_MS) {
+                return 0
+            }
+        }
+        if (!inFlightContactSync.add(connId)) return 0
+        return try {
+            val contacts = connection.getContacts()
+            if (contacts.isEmpty()) {
+                0
+            } else {
+                val changed = mainRepository.syncFriendContacts(
+                    pkg = connection.toExtensionInfo().pkg,
+                    connectionId = connId,
+                    friends = contacts,
+                )
+                lastContactSyncAtMs[connId] = System.currentTimeMillis()
+                Log.i(
+                    TAG,
+                    "Synced ${contacts.size} friend contacts (changed=$changed) for ${connection.alias} (connId=$connId)",
+                )
+                changed
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Auto syncContacts failed for ${connection.alias} (connId=$connId): ${e.message}")
+            0
+        } finally {
+            inFlightContactSync.remove(connId)
+        }
     }
 
     private suspend fun resolveEndpointForConnection(connection: Connection): ExtensionEndpoint? {
@@ -591,7 +752,7 @@ class ExtensionManager @Inject constructor(
             .filterIsInstance<Connection.ConnectionSuccess.ExtendConnectionSuccess>()
             .filter { it.pkg == packageName }
             .map { conn ->
-                attachedLifecycle?.removeObserver(conn)
+                safeRemoveLifecycleObserver(conn)
                 conn.closeSession()
                 Connection.ConnectionFail.ExtendConnectionFail(conn.toExtensionInfo(), reason)
             }
@@ -670,6 +831,9 @@ class ExtensionManager @Inject constructor(
         private const val ALIAS_KEY = "alias"
         private const val RPC_TIMEOUT_SECONDS = 12L
         private const val WIZARD_RPC_TIMEOUT_SECONDS = 45L
+        private const val PUSH_WAKE_CONNECTION_WAIT_MS = 8_000L
+        private const val CONTACT_SYNC_MIN_INTERVAL_MS = 10 * 60_000L
+        private const val PUSH_PREVIEW_MARKER_KEY = "__parabox_push_preview__"
 
         private val aliasAction = ParaboxInitAction.TextInputAction(
             key = ALIAS_KEY,

@@ -296,11 +296,48 @@ sealed interface Connection {
 
         suspend fun queryMessageHistory(uuid: String): List<ReceiveMessage> = sessionClient.queryMessageHistory(uuid)
 
+        suspend fun queryMessageHistoryOrThrow(uuid: String): List<ReceiveMessage> =
+            sessionClient.queryMessageHistoryOrThrow(uuid)
+
+        suspend fun syncChatLatestMessages(chatUid: String, limit: Int = 30): List<ReceiveMessage> =
+            sessionClient.syncChatLatestMessages(chatUid, limit)
+
+        suspend fun searchMessages(
+            chatUid: String,
+            query: String,
+            senderUid: String? = null,
+            minTimestamp: Long = 0L,
+            maxTimestamp: Long = 0L,
+            contentType: Int = -1,
+            limit: Int = 50,
+        ): List<ReceiveMessage> = sessionClient.searchMessages(
+            chatUid = chatUid,
+            query = query,
+            senderUid = senderUid,
+            minTimestamp = minTimestamp,
+            maxTimestamp = maxTimestamp,
+            contentType = contentType,
+            limit = limit,
+        )
+
+        fun notifyChatFocus(chatUid: String, opened: Boolean) = sessionClient.notifyChatFocus(chatUid, opened)
+
+        fun sendLifecycleEvent(event: LifecycleEventProto) = sessionClient.sendLifecycleEvent(event)
+
         suspend fun getGroupBasicInfo(groupId: String): ParaboxBasicInfo? = sessionClient.getGroupBasicInfo(groupId)
 
         suspend fun getUserBasicInfo(userId: String): ParaboxBasicInfo? = sessionClient.getUserBasicInfo(userId)
 
         suspend fun queryForwardNode(nodeId: String): ParaboxForward.ForwardNode? = sessionClient.queryForwardNode(nodeId)
+
+        suspend fun registerPushToken(fcmToken: String): ParaboxResult = sessionClient.registerPushToken(fcmToken)
+
+        suspend fun processPushPayload(payloadJson: String): ParaboxResult = sessionClient.processPushPayload(payloadJson)
+
+        suspend fun createChat(
+            memberUids: List<String>,
+            groupName: String? = null,
+        ): Pair<ParaboxResult, ParaboxChat?> = sessionClient.createChat(memberUids, groupName)
 
         fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> =
             sessionClient.streamResource(resourceId, offset)

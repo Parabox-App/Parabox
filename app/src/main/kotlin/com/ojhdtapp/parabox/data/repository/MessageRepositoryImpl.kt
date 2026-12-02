@@ -11,6 +11,7 @@ import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.model.QueryMessage
 import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.domain.repository.MessageRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
@@ -79,47 +80,132 @@ class MessageRepositoryImpl @Inject constructor(
     override fun getMessageById(messageId: Long): Flow<Resource<Message>> {
         return flow {
             emit(Resource.Loading())
-            try {
-                emit(db.messageDao.getMessageById(messageId)?.toMessage()?.let {
+            val result = try {
+                db.messageDao.getMessageById(messageId)?.toMessage()?.let {
                     Resource.Success(it)
-                } ?: Resource.Error("not found"))
+                } ?: Resource.Error("not found")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                emit(Resource.Error("unknown error"))
+                Resource.Error("unknown error")
             }
+            emit(result)
         }
     }
 
     override fun getMessageWithLimit(limit: Int): Flow<Resource<List<QueryMessage>>> {
         return flow {
             emit(Resource.Loading())
-            try {
-                emit(
-                    Resource.Success(db.messageDao.getMessageWithLimit(limit).map { it.toQueryMessage() })
-                )
+            val result = try {
+                Resource.Success(db.messageDao.getMessageWithLimit(limit).map { it.toQueryMessage() })
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
-                emit(Resource.Error("unknown error"))
+                Resource.Error("unknown error")
             }
+            emit(result)
         }
     }
 
     override fun queryMessageWithLimit(query: String, limit: Int): Flow<Resource<List<QueryMessage>>> {
         return flow {
             emit(Resource.Loading())
-            try {
+            val result = try {
                 if (limit == 0) {
-                    emit(
-                        Resource.Success(db.messageDao.queryMessage(query).map { it.toQueryMessage() })
-                    )
+                    Resource.Success(db.messageDao.queryMessage(query).map { it.toQueryMessage() })
                 } else {
-                    emit(
-                        Resource.Success(db.messageDao.queryMessageWithLimit(query, limit).map { it.toQueryMessage() })
-                    )
+                    Resource.Success(db.messageDao.queryMessageWithLimit(query, limit).map { it.toQueryMessage() })
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                emit(Resource.Error("unknown error"))
+                Resource.Error("unknown error")
             }
+            emit(result)
         }
     }
 
+    override suspend fun getOldestMessageByChatIds(chatIdList: List<Long>): Message? {
+        if (chatIdList.isEmpty()) return null
+        return db.messageDao.getOldestMessageByChatIds(chatIdList)?.toMessage()
+    }
+
+    override suspend fun searchMessagesInChats(
+        chatIdList: List<Long>,
+        query: String,
+        senderFilter: MessageFilter.SenderFilter,
+        dateFilter: MessageFilter.DateFilter,
+        contentTypeFilter: MessageFilter.ContentTypeFilter,
+        extensionFilter: MessageFilter.ExtensionFilter,
+        limit: Int,
+    ): List<MessageWithSenderEntity> {
+        if (chatIdList.isEmpty()) return emptyList()
+        val args = mutableListOf<Any>()
+        val sql = buildString {
+            append("SELECT message_entity.* FROM message_entity WHERE chatId IN (")
+            append(chatIdList.joinToString(",") { "?" })
+            args.addAll(chatIdList)
+            append(") ")
+
+            val trimmed = query.trim()
+            if (trimmed.isNotEmpty()) {
+                append("AND contentString LIKE ? ")
+                args.add("%$trimmed%")
+            }
+
+            if (senderFilter is MessageFilter.SenderFilter.Custom) {
+                if (senderFilter.sentByMeOnly) {
+                    append("AND sentByMe = 1 ")
+                } else {
+                    append("AND senderId = ? ")
+                    args.add(senderFilter.senderId)
+                }
+            }
+
+            val (minTs, maxTs) = dateFilter.timeRangeMillis()
+            if (minTs != null) {
+                append("AND timestamp >= ? ")
+                args.add(minTs)
+            }
+            if (maxTs != null) {
+                append("AND timestamp <= ? ")
+                args.add(maxTs)
+            }
+
+            if (contentTypeFilter !is MessageFilter.ContentTypeFilter.All && contentTypeFilter.andValue > 0) {
+                append("AND (contentTypes & ?) > 0 ")
+                args.add(contentTypeFilter.andValue)
+            }
+
+            if (extensionFilter is MessageFilter.ExtensionFilter.Custom) {
+                append("AND extensionId = ? ")
+                args.add(extensionFilter.extensionId)
+            }
+
+            append("ORDER BY timestamp DESC, messageId DESC LIMIT ?")
+            args.add(limit.coerceIn(1, 500))
+        }
+        return db.messageDao.searchMessagesWithSender(SimpleSQLiteQuery(sql, args.toTypedArray()))
+    }
+
+    override suspend fun getMessagesWithSenderByUids(
+        pkg: String,
+        extensionId: Long,
+        uids: List<String>,
+    ): List<MessageWithSenderEntity> {
+        if (uids.isEmpty()) return emptyList()
+        return uids.distinct().chunked(200).flatMap { chunk ->
+            db.messageDao.getMessagesWithSenderByUids(pkg, extensionId, chunk)
+        }
+    }
+
+    override suspend fun countMessagesNewerThan(
+        chatIdList: List<Long>,
+        timestamp: Long,
+        messageId: Long,
+    ): Int {
+        if (chatIdList.isEmpty()) return 0
+        return db.messageDao.countMessagesNewerThan(chatIdList, timestamp, messageId)
+    }
 }

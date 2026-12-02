@@ -7,6 +7,7 @@ import com.ojhdtapp.parabox.protocol.v2.HostSessionFrame
 import com.ojhdtapp.parabox.protocol.v2.InitStepRequest
 import com.ojhdtapp.parabox.protocol.v2.MessageAckFrame
 import com.ojhdtapp.parabox.protocol.v2.ParaboxExtensionServiceGrpcKt
+import com.ojhdtapp.parabox.protocol.v2.SearchMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.SendMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.SessionInitFrame
 import com.ojhdtapp.parabox.protocol.v2.ValidateConfigRequest
@@ -112,6 +113,31 @@ class ParaboxExtensionGrpcEngineTest {
                 updateStatus(ParaboxConnectionStatus.Active)
                 return true
             }
+
+            override suspend fun onSearchMessages(
+                chatUid: String,
+                query: String,
+                senderUid: String?,
+                minTimestamp: Long,
+                maxTimestamp: Long,
+                contentType: Int,
+                limit: Int,
+            ): List<ReceiveMessage> = listOf(
+                ReceiveMessage(
+                    contents = listOf(ParaboxPlainText("found:$chatUid:$query:$senderUid:$contentType")),
+                    sender = ParaboxContact(
+                        basicInfo = ParaboxBasicInfo("Searcher", ParaboxResourceInfo.ParaboxEmptyInfo),
+                        uid = senderUid ?: "u-0",
+                    ),
+                    chat = ParaboxChat(
+                        basicInfo = ParaboxBasicInfo("Room", ParaboxResourceInfo.ParaboxEmptyInfo),
+                        type = ParaboxChat.TYPE_PRIVATE,
+                        uid = chatUid,
+                    ),
+                    timestamp = 2000L,
+                    uuid = "search-1",
+                )
+            )
 
             override suspend fun onSendMessage(message: SendMessage): ParaboxResult {
                 val text = (message.contents.firstOrNull() as? ParaboxPlainText)?.text.orEmpty()
@@ -294,6 +320,20 @@ class ParaboxExtensionGrpcEngineTest {
             )
             assertTrue(userInfo.found)
             assertEquals("User-42", userInfo.basicInfo.name)
+
+            val searchResp = stub.searchMessages(
+                SearchMessagesRequest.newBuilder()
+                    .setSessionId("conn-1")
+                    .setChatUid("room-1")
+                    .setQuery("hello")
+                    .setSenderUid("u-7")
+                    .setContentType(5)
+                    .setLimit(20)
+                    .build()
+            )
+            assertEquals(1, searchResp.messagesCount)
+            val searchedMsg = searchResp.getMessages(0).toDomain()
+            assertEquals("found:room-1:hello:u-7:5", (searchedMsg.contents.first() as ParaboxPlainText).text)
 
             outbound.close()
             streamJob.join()

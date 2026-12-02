@@ -27,8 +27,10 @@ import com.ojhdtapp.parabox.protocol.v2.RecallMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.ReceiveMessageEventFrame
 import com.ojhdtapp.parabox.protocol.v2.ResourceChunk
 import com.ojhdtapp.parabox.protocol.v2.ResourceStreamRequest
+import com.ojhdtapp.parabox.protocol.v2.SearchMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.SendMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.SessionScopedRequest
+import com.ojhdtapp.parabox.protocol.v2.SyncChatLatestRequest
 import com.ojhdtapp.parabox.protocol.v2.ValidateConfigRequest
 import com.ojhdtapp.parabox.protocol.v2.ValidationResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
@@ -191,7 +193,7 @@ class ParaboxExtensionGrpcEngine(
                         }
                         val sessionScope = CoroutineScope(SupervisorJob() + ioDispatcher + exceptionHandler)
                         val emitter = object : ParaboxSessionEmitter {
-                            override suspend fun emitMessage(message: ReceiveMessage): ParaboxResult {
+                            override suspend fun emitMessage(message: ReceiveMessage, isBackfill: Boolean): ParaboxResult {
                                 val ackId = UUID.randomUUID().toString()
                                 val deferred = CompletableDeferred<ParaboxResult>()
                                 pendingAcks[ackId] = deferred
@@ -200,6 +202,7 @@ class ParaboxExtensionGrpcEngine(
                                         ReceiveMessageEventFrame.newBuilder()
                                             .setAckId(ackId)
                                             .setMessage(message.toProto())
+                                            .setIsBackfill(isBackfill)
                                             .build()
                                     )
                                     .build()
@@ -292,6 +295,16 @@ class ParaboxExtensionGrpcEngine(
                             ?.complete(frame.ack.result.toDomain())
                     }
 
+                    HostSessionFrame.PayloadCase.CHAT_FOCUS -> {
+                        val sid = boundSessionId ?: return@collect
+                        val focus = frame.chatFocus
+                        activeSessions[sid]?.let { holder ->
+                            holder.scope.launch {
+                                runCatching { holder.session.onChatFocusChanged(focus.chatUid, focus.opened) }
+                            }
+                        }
+                    }
+
                     HostSessionFrame.PayloadCase.PAYLOAD_NOT_SET, null -> Unit
                 }
             }
@@ -339,8 +352,49 @@ class ParaboxExtensionGrpcEngine(
     }
 
     override suspend fun queryMessageHistory(request: QueryHistoryRequest): MessageListResponse {
+        val holder = activeSessions[request.sessionId]
+            ?: throw StatusException(
+                Status.FAILED_PRECONDITION.withDescription("Session not initialized: ${request.sessionId}")
+            )
+        val messages = try {
+            holder.session.onQueryMessageHistory(request.messageUuid)
+        } catch (e: StatusException) {
+            throw e
+        } catch (e: Exception) {
+            throw StatusException(
+                Status.INTERNAL.withDescription(e.message ?: "queryMessageHistory failed").withCause(e)
+            )
+        }
+        return MessageListResponse.newBuilder()
+            .addAllMessages(messages.map { it.toProto() })
+            .build()
+    }
+
+    override suspend fun syncChatLatestMessages(request: SyncChatLatestRequest): MessageListResponse {
         val holder = activeSessions[request.sessionId] ?: return MessageListResponse.getDefaultInstance()
-        val messages = runCatching { holder.session.onQueryMessageHistory(request.messageUuid) }.getOrDefault(emptyList())
+        val limit = request.limit.takeIf { it > 0 } ?: 30
+        val messages = runCatching {
+            holder.session.onSyncChatLatestMessages(request.chatUid, limit)
+        }.getOrDefault(emptyList())
+        return MessageListResponse.newBuilder()
+            .addAllMessages(messages.map { it.toProto() })
+            .build()
+    }
+
+    override suspend fun searchMessages(request: SearchMessagesRequest): MessageListResponse {
+        val holder = activeSessions[request.sessionId] ?: return MessageListResponse.getDefaultInstance()
+        val limit = request.limit.takeIf { it > 0 } ?: 50
+        val messages = runCatching {
+            holder.session.onSearchMessages(
+                chatUid = request.chatUid,
+                query = request.query,
+                senderUid = request.senderUid.ifBlank { null },
+                minTimestamp = request.minTimestamp,
+                maxTimestamp = request.maxTimestamp,
+                contentType = request.contentType,
+                limit = limit,
+            )
+        }.getOrDefault(emptyList())
         return MessageListResponse.newBuilder()
             .addAllMessages(messages.map { it.toProto() })
             .build()
@@ -366,6 +420,31 @@ class ParaboxExtensionGrpcEngine(
             .build()
     }
 
+    override suspend fun createChat(request: com.ojhdtapp.parabox.protocol.v2.CreateChatRequest): com.ojhdtapp.parabox.protocol.v2.CreateChatResponse {
+        val holder = activeSessions[request.sessionId]
+            ?: return com.ojhdtapp.parabox.protocol.v2.CreateChatResponse.newBuilder()
+                .setResult(ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG).toProto())
+                .build()
+        return try {
+            val (result, chat) = holder.session.onCreateChat(
+                memberUids = request.memberUidsList,
+                groupName = request.groupName.ifBlank { null },
+            )
+            com.ojhdtapp.parabox.protocol.v2.CreateChatResponse.newBuilder()
+                .setResult(result.toProto())
+                .apply {
+                    if (chat != null) {
+                        setChat(chat.toProto())
+                    }
+                }
+                .build()
+        } catch (e: Exception) {
+            com.ojhdtapp.parabox.protocol.v2.CreateChatResponse.newBuilder()
+                .setResult(ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto())
+                .build()
+        }
+    }
+
     override suspend fun queryForwardNode(request: ForwardNodeRequest): ForwardNodeResponse {
         val holder = activeSessions[request.sessionId] ?: return ForwardNodeResponse.getDefaultInstance()
         val node = runCatching { holder.session.onQueryForwardNode(request.nodeId) }.getOrNull()
@@ -374,6 +453,26 @@ class ParaboxExtensionGrpcEngine(
             .setFound(true)
             .setNode(node.toProto())
             .build()
+    }
+
+    override suspend fun registerPushToken(request: com.ojhdtapp.parabox.protocol.v2.RegisterPushTokenRequest): ActionResult {
+        val holder = activeSessions[request.sessionId]
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, "Session not found").toProto()
+        return try {
+            holder.session.onRegisterPushToken(request.fcmToken).toProto()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto()
+        }
+    }
+
+    override suspend fun processPushPayload(request: com.ojhdtapp.parabox.protocol.v2.ProcessPushPayloadRequest): ActionResult {
+        val holder = activeSessions[request.sessionId]
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, "Session not found").toProto()
+        return try {
+            holder.session.onProcessPushPayload(request.payloadJson).toProto()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto()
+        }
     }
 
     override fun streamResource(request: ResourceStreamRequest): Flow<ResourceChunk> {

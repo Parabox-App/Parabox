@@ -17,6 +17,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -30,9 +32,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.window.core.layout.WindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +46,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.flowWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -72,6 +78,8 @@ import com.ojhdtapp.parabox.core.util.backup.LocalRoomBackup
 import com.ojhdtapp.parabox.data.local.AppDatabase
 import com.ojhdtapp.parabox.domain.cloud.LocalCloudService
 import com.ojhdtapp.parabox.domain.service.ExtensionServiceConnection
+import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
+import com.ojhdtapp.parabox.protocol.v2.LifecycleEventProto
 import com.ojhdtapp.parabox.ui.MainSharedEffect
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedViewModel
@@ -81,7 +89,10 @@ import com.ojhdtapp.parabox.ui.common.ChatPickerDialog
 import com.ojhdtapp.parabox.ui.common.ContactPickerDialog
 import com.ojhdtapp.parabox.ui.common.DateRangePickerDialog
 import com.ojhdtapp.parabox.ui.common.FixedInsets
+import com.ojhdtapp.parabox.ui.common.AccountStatusPanelOverlay
+import com.ojhdtapp.parabox.ui.common.LocalAccountPanelSharedTransitionScope
 import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.common.NewChatBottomSheet
 import com.ojhdtapp.parabox.ui.common.LocalFixedInsets
 import com.ojhdtapp.parabox.ui.common.LocalSystemUiController
 import com.ojhdtapp.parabox.ui.common.SystemUiController
@@ -117,6 +128,7 @@ import com.ojhdtapp.parabox.ui.setting.SettingPageWrapperUi
 import com.ojhdtapp.parabox.ui.theme.AppTheme
 import com.ojhdtapp.parabox.ui.theme.FontSize
 import com.ojhdtapp.parabox.ui.theme.LocalFontSize
+import com.ojhdtapp.parabox.ui.theme.isDarkTheme
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxCloudService
 import dagger.hilt.android.AndroidEntryPoint
 import de.raphaelebner.roomdatabasebackup.core.RoomBackup
@@ -140,6 +152,9 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var audioPlayer: AudioPlayer
 
+    @Inject
+    lateinit var extensionManager: ExtensionManager
+
     lateinit var roomBackup: RoomBackup
 
     private lateinit var extensionServiceConnection: ExtensionServiceConnection
@@ -152,6 +167,15 @@ class MainActivity : AppCompatActivity() {
         extensionServiceConnection = ExtensionServiceConnection(baseContext)
         lifecycle.addObserver(extensionServiceConnection)
         lifecycle.addObserver(notificationUtil)
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onResume(owner: LifecycleOwner) {
+                extensionManager.dispatchHostLifecycle(LifecycleEventProto.LIFECYCLE_RESUME)
+            }
+
+            override fun onPause(owner: LifecycleOwner) {
+                extensionManager.dispatchHostLifecycle(LifecycleEventProto.LIFECYCLE_PAUSE)
+            }
+        })
 
         if (DeviceUtil.isMIUI(this)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
@@ -191,7 +215,16 @@ class MainActivity : AppCompatActivity() {
         window.decorView.setViewTreeNavigationEventDispatcherOwner(this)
 
         setContent {
-            val darkTheme = isSystemInDarkTheme()
+            val mainSharedViewModel = hiltViewModel<MainSharedViewModel>()
+            val messagePageViewModel = hiltViewModel<MessagePageViewModel>()
+            val filePageViewModel = hiltViewModel<FilePageViewModel>()
+            val contactPageViewModel = hiltViewModel<ContactPageViewModel>()
+            val settingPageViewModel = hiltViewModel<SettingPageViewModel>()
+
+            val mainSharedState by mainSharedViewModel.uiState.collectAsState()
+            val messageState by messagePageViewModel.uiState.collectAsState()
+
+            val darkTheme = mainSharedState.datastore.darkMode.isDarkTheme()
             DisposableEffect(darkTheme) {
                 enableTransparentNavigationBar(
                     statusBarStyle = SystemBarStyle.auto(
@@ -213,34 +246,8 @@ class MainActivity : AppCompatActivity() {
                     navigationBarHeight = systemBarsPadding.calculateBottomPadding(),
                 )
             }
-            val mainSharedViewModel = hiltViewModel<MainSharedViewModel>()
-            val messagePageViewModel = hiltViewModel<MessagePageViewModel>()
-            val filePageViewModel = hiltViewModel<FilePageViewModel>()
-            val contactPageViewModel = hiltViewModel<ContactPageViewModel>()
-            val settingPageViewModel = hiltViewModel<SettingPageViewModel>()
 
-            val mainSharedState by mainSharedViewModel.uiState.collectAsState()
-            val messageState by messagePageViewModel.uiState.collectAsState()
-
-            LaunchedEffect(mainSharedState.datastore.darkMode) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val manager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-                    when (mainSharedState.datastore.darkMode) {
-                        DataStoreKeys.DarkMode.YES -> manager.nightMode = UiModeManager.MODE_NIGHT_YES
-                        DataStoreKeys.DarkMode.NO -> manager.nightMode = UiModeManager.MODE_NIGHT_NO
-                        DataStoreKeys.DarkMode.FOLLOW_SYSTEM -> manager.nightMode = UiModeManager.MODE_NIGHT_AUTO
-                    }
-                } else {
-                    when (mainSharedState.datastore.darkMode) {
-                        DataStoreKeys.DarkMode.YES -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-                        DataStoreKeys.DarkMode.NO -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-                        DataStoreKeys.DarkMode.FOLLOW_SYSTEM -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-                    }
-                    delegate.applyDayNight()
-                }
-            }
-
-            AppTheme {
+            AppTheme(useDarkTheme = darkTheme) {
                 CompositionLocalProvider(
                     values = arrayOf(
                         LocalNavigationEventDispatcherOwner provides this,
@@ -336,8 +343,17 @@ class MainActivity : AppCompatActivity() {
                     LaunchedEffect(Unit) {
                         mainSharedViewModel.uiEffect
                             .flowWithLifecycle(lifecycleOwner.lifecycle, Lifecycle.State.STARTED)
-                            .collectLatest { effect ->
+                            .collect { effect ->
                                 when (effect) {
+                                    is MainSharedEffect.LoadMessage -> {
+                                        while (rootBackStack.size > 1) {
+                                            rootBackStack.removeLastOrNull()
+                                        }
+                                        messagePageViewModel.sendEvent(
+                                            MessagePageEvent.LoadMessage(effect.chat, effect.scrollToMessageId)
+                                        )
+                                        openChatDetail()
+                                    }
                                     is MainSharedEffect.MenuNavigate -> {
                                         while (rootBackStack.size > 1) {
                                             rootBackStack.removeLastOrNull()
@@ -408,6 +424,8 @@ class MainActivity : AppCompatActivity() {
                         entryProvider = entryProvider {
                             entry<RootRoute.Main> {
                                 val currentRoute = menuBackStack.lastOrNull() as? MenuRoute ?: MenuRoute.MessageList
+                                val isCompactWidth = !currentWindowAdaptiveInfo().windowSizeClass
+                                    .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
                                 val paneDirective = rememberAppPaneScaffoldDirective()
                                 val layoutType = paneDirective.toLayoutType()
                                 val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>(
@@ -430,8 +448,13 @@ class MainActivity : AppCompatActivity() {
                                     onEvent = messagePageViewModel::sendEvent,
                                 )
 
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    NavigationSuite(
+                                @OptIn(ExperimentalSharedTransitionApi::class)
+                                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                                    CompositionLocalProvider(
+                                        LocalAccountPanelSharedTransitionScope provides this
+                                    ) {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            NavigationSuite(
                                         mainSharedViewModel = mainSharedViewModel,
                                         currentTab = currentRoute.tab,
                                         isAtTopLevel = currentRoute.isTopLevel,
@@ -450,8 +473,28 @@ class MainActivity : AppCompatActivity() {
                                             backStack = menuBackStack,
                                             sceneStrategy = listDetailStrategy,
                                             onBack = { popMenuBack() },
-                                            transitionSpec = { AppNavTransitions.forwardTransition() },
-                                            popTransitionSpec = { AppNavTransitions.popTransition() },
+                                            transitionSpec = {
+                                                val initialTab = initialState.entries.lastOrNull()
+                                                    ?.metadata?.get(AppNavTransitions.MENU_TAB_METADATA_KEY) as? MenuTab
+                                                val targetTab = targetState.entries.lastOrNull()
+                                                    ?.metadata?.get(AppNavTransitions.MENU_TAB_METADATA_KEY) as? MenuTab
+                                                if (initialTab != null && targetTab != null && initialTab != targetTab) {
+                                                    AppNavTransitions.topLevelTabTransition(initialTab, targetTab, isCompactWidth)
+                                                } else {
+                                                    AppNavTransitions.forwardTransition()
+                                                }
+                                            },
+                                            popTransitionSpec = {
+                                                val initialTab = initialState.entries.lastOrNull()
+                                                    ?.metadata?.get(AppNavTransitions.MENU_TAB_METADATA_KEY) as? MenuTab
+                                                val targetTab = targetState.entries.lastOrNull()
+                                                    ?.metadata?.get(AppNavTransitions.MENU_TAB_METADATA_KEY) as? MenuTab
+                                                if (initialTab != null && targetTab != null && initialTab != targetTab) {
+                                                    AppNavTransitions.topLevelTabTransition(initialTab, targetTab, isCompactWidth)
+                                                } else {
+                                                    AppNavTransitions.popTransition()
+                                                }
+                                            },
                                             predictivePopTransitionSpec = { swipeEdge -> AppNavTransitions.predictivePopTransition(swipeEdge) },
                                             entryProvider = entryProvider {
                                                 entry<MenuRoute.MessageList>(
@@ -460,7 +503,7 @@ class MainActivity : AppCompatActivity() {
                                                         detailPlaceholder = {
                                                             EmptyChatPage(layoutType = layoutType)
                                                         },
-                                                    ),
+                                                    ) + AppNavTransitions.menuTabMetadata(MenuTab.Message),
                                                 ) {
                                                     MessagePage(
                                                         modifier = Modifier.paneFocusAnchor(),
@@ -474,7 +517,7 @@ class MainActivity : AppCompatActivity() {
                                                 entry<MenuRoute.ChatDetail>(
                                                     metadata = ListDetailSceneStrategy.detailPane(
                                                         sceneKey = SceneKeys.MESSAGE,
-                                                    ),
+                                                    ) + AppNavTransitions.menuTabMetadata(MenuTab.Message),
                                                 ) {
                                                     ChatPage(
                                                         modifier = Modifier.paneFocusAnchor(),
@@ -494,7 +537,7 @@ class MainActivity : AppCompatActivity() {
                                                 entry<MenuRoute.ChatInfo>(
                                                     metadata = ListDetailSceneStrategy.extraPane(
                                                         sceneKey = SceneKeys.MESSAGE,
-                                                    ),
+                                                    ) + AppNavTransitions.menuTabMetadata(MenuTab.Message),
                                                 ) {
                                                     ChatInfoExtraPane(
                                                         modifier = Modifier.paneFocusAnchor(),
@@ -509,7 +552,9 @@ class MainActivity : AppCompatActivity() {
                                                     )
                                                 }
 
-                                                entry<MenuRoute.FileList> {
+                                                entry<MenuRoute.FileList>(
+                                                    metadata = AppNavTransitions.menuTabMetadata(MenuTab.File),
+                                                ) {
                                                     FilePage(modifier = Modifier.fillMaxSize())
                                                 }
 
@@ -519,7 +564,7 @@ class MainActivity : AppCompatActivity() {
                                                         detailPlaceholder = {
                                                             ContactDetailPlaceholder()
                                                         },
-                                                    ),
+                                                    ) + AppNavTransitions.menuTabMetadata(MenuTab.Contact),
                                                 ) {
                                                     ContactPage(
                                                         modifier = Modifier.paneFocusAnchor(),
@@ -534,7 +579,7 @@ class MainActivity : AppCompatActivity() {
                                                 entry<MenuRoute.ContactDetail>(
                                                     metadata = ListDetailSceneStrategy.detailPane(
                                                         sceneKey = SceneKeys.CONTACT,
-                                                    ),
+                                                    ) + AppNavTransitions.menuTabMetadata(MenuTab.Contact),
                                                 ) {
                                                     ContactDetailPage(
                                                         modifier = Modifier.paneFocusAnchor(),
@@ -549,13 +594,32 @@ class MainActivity : AppCompatActivity() {
                                         )
                                     }
 
-                                    // Fullscreen media previewer with Google-spec predictive back overlay
-                                    MyImagePreviewer(
-                                        previewerState = previewerState,
-                                        state = messageState.chatDetail,
-                                        layoutType = layoutType,
-                                        onEvent = messagePageViewModel::sendEvent,
-                                    )
+                                            // Fullscreen media previewer with Google-spec predictive back overlay
+                                            MyImagePreviewer(
+                                                previewerState = previewerState,
+                                                state = messageState.chatDetail,
+                                                layoutType = layoutType,
+                                                onEvent = messagePageViewModel::sendEvent,
+                                            )
+
+                                            // Material You account & connection status popup panel
+                                            AccountStatusPanelOverlay(
+                                                mainSharedState = mainSharedState,
+                                                onEvent = mainSharedViewModel::sendEvent,
+                                                onOpenExtensionSettings = { openSettings(com.ojhdtapp.parabox.ui.setting.Setting.ADDONS) },
+                                            )
+
+                                            // Material You New Chat / Compile Chat BottomSheet
+                                            NewChatBottomSheet(
+                                                state = mainSharedState.newChatSheet,
+                                                onEvent = mainSharedViewModel::sendEvent,
+                                                onChatReady = { chat ->
+                                                    messagePageViewModel.sendEvent(MessagePageEvent.LoadMessage(chat))
+                                                    openChatDetail()
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
 

@@ -61,7 +61,7 @@ fun GeneralSettingPage(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding(),
-            color = MaterialTheme.colorScheme.background,
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(24.dp)
         ) {
             Column(
@@ -131,42 +131,7 @@ private fun Content(
 ) =
     LazyColumn(modifier = modifier) {
         item {
-            SettingHeader(text = "消息页")
-        }
-        item {
-            SettingItem(
-                title = "滚动名称",
-                subTitle = "在会话名称超出屏幕宽度时滚动展示",
-                selected = false,
-                layoutType = layoutType,
-                trailingIcon = {
-                    Switch(
-                        thumbContent = {
-                            if (mainSharedState.datastore.enableMarqueeEffectOnChatName) {
-                                Icon(
-                                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    imageVector = Icons.Outlined.Check,
-                                    contentDescription = "check"
-                                )
-                            }
-                        },
-                        checked = mainSharedState.datastore.enableMarqueeEffectOnChatName,
-                        onCheckedChange = {
-                        onMainSharedEvent(
-                            MainSharedEvent.UpdateSettingSwitch(
-                                DataStoreKeys.SETTINGS_ENABLE_MARQUEE_EFFECT_ON_CHAT_NAME,
-                                it
-                            )
-                        )
-                    })
-                }) {
-                onMainSharedEvent(
-                    MainSharedEvent.UpdateSettingSwitch(
-                        DataStoreKeys.SETTINGS_ENABLE_MARQUEE_EFFECT_ON_CHAT_NAME,
-                        !mainSharedState.datastore.enableMarqueeEffectOnChatName
-                    )
-                )
-            }
+            SettingHeader(text = "消息列表")
         }
         item {
             SettingItem(
@@ -203,73 +168,7 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "聊天页")
-        }
-        item {
-            SettingItem(title = "展示头像",
-                subTitle = "在顶栏展示当前会话头像",
-                selected = false,
-                layoutType = layoutType,
-                trailingIcon = {
-                    Switch(
-                        thumbContent = {
-                            if (mainSharedState.datastore.displayAvatarOnTopAppBar) {
-                                Icon(
-                                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    imageVector = Icons.Outlined.Check,
-                                    contentDescription = "check"
-                                )
-                            }
-                        },
-                        checked = mainSharedState.datastore.displayAvatarOnTopAppBar, onCheckedChange = {
-                        onMainSharedEvent(
-                            MainSharedEvent.UpdateSettingSwitch(
-                                DataStoreKeys.SETTINGS_DISPLAY_AVATAR_ON_TOP_APPBAR,
-                                it
-                            )
-                        )
-                    })
-                }) {
-                onMainSharedEvent(
-                    MainSharedEvent.UpdateSettingSwitch(
-                        DataStoreKeys.SETTINGS_DISPLAY_AVATAR_ON_TOP_APPBAR,
-                        !mainSharedState.datastore.displayAvatarOnTopAppBar
-                    )
-                )
-            }
-        }
-        item {
-            SettingItem(title = "展示消息接收时间",
-                subTitle = "在每条消息上展示接收时间",
-                selected = false,
-                layoutType = layoutType,
-                trailingIcon = {
-                    Switch(
-                        thumbContent = {
-                            if (mainSharedState.datastore.displayTimeOnEachMsg) {
-                                Icon(
-                                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    imageVector = Icons.Outlined.Check,
-                                    contentDescription = "check"
-                                )
-                            }
-                        },
-                        checked = mainSharedState.datastore.displayTimeOnEachMsg, onCheckedChange = {
-                        onMainSharedEvent(
-                            MainSharedEvent.UpdateSettingSwitch(
-                                DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG,
-                                it
-                            )
-                        )
-                    })
-                }) {
-                onMainSharedEvent(
-                    MainSharedEvent.UpdateSettingSwitch(
-                        DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG,
-                        !mainSharedState.datastore.displayTimeOnEachMsg
-                    )
-                )
-            }
+            SettingHeader(text = "对话窗口")
         }
         item {
             SettingItem(title = "使用回车键发送消息",
@@ -299,6 +198,43 @@ private fun Content(
                     MainSharedEvent.UpdateSettingSwitch(
                         DataStoreKeys.SETTINGS_SEND_VIA_ENTER,
                         !mainSharedState.datastore.sendViaEnter
+                    )
+                )
+            }
+        }
+        item {
+            SettingItem(
+                title = "历史消息补全",
+                subTitle = "向上滑动浏览聊天记录时，后台检查并尝试补齐缺失的历史消息",
+                selected = false,
+                layoutType = layoutType,
+                trailingIcon = {
+                    Switch(
+                        thumbContent = {
+                            if (mainSharedState.datastore.enableHistoryGapHeal) {
+                                Icon(
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "check"
+                                )
+                            }
+                        },
+                        checked = mainSharedState.datastore.enableHistoryGapHeal,
+                        onCheckedChange = {
+                            onMainSharedEvent(
+                                MainSharedEvent.UpdateSettingSwitch(
+                                    DataStoreKeys.SETTINGS_ENABLE_HISTORY_GAP_HEAL,
+                                    it
+                                )
+                            )
+                        }
+                    )
+                }
+            ) {
+                onMainSharedEvent(
+                    MainSharedEvent.UpdateSettingSwitch(
+                        DataStoreKeys.SETTINGS_ENABLE_HISTORY_GAP_HEAL,
+                        !mainSharedState.datastore.enableHistoryGapHeal
                     )
                 )
             }

@@ -49,4 +49,45 @@ class GetMessage @Inject constructor(
     fun byId(messageId: Long): Flow<Resource<Message>> {
         return repository.getMessageById(messageId)
     }
+
+    suspend fun oldestByChatIds(chatIdList: List<Long>): Message? {
+        return repository.getOldestMessageByChatIds(chatIdList)
+    }
+
+    suspend fun searchInChats(
+        chatIdList: List<Long>,
+        query: String,
+        senderFilter: MessageFilter.SenderFilter = MessageFilter.SenderFilter.All,
+        dateFilter: MessageFilter.DateFilter = MessageFilter.DateFilter.All,
+        contentTypeFilter: MessageFilter.ContentTypeFilter = MessageFilter.ContentTypeFilter.All,
+        extensionFilter: MessageFilter.ExtensionFilter = MessageFilter.ExtensionFilter.All,
+        limit: Int = 200,
+    ): List<ChatPageUiModel.MessageWithSender> {
+        return repository.searchMessagesInChats(
+            chatIdList = chatIdList,
+            query = query,
+            senderFilter = senderFilter,
+            dateFilter = dateFilter,
+            contentTypeFilter = contentTypeFilter,
+            extensionFilter = extensionFilter,
+            limit = limit,
+        ).map { it.toMessageWithSender() }
+    }
+
+    suspend fun byUidsWithSender(
+        pkg: String,
+        extensionId: Long,
+        uids: List<String>,
+    ): List<ChatPageUiModel.MessageWithSender> {
+        return repository.getMessagesWithSenderByUids(pkg, extensionId, uids)
+            .map { it.toMessageWithSender() }
+    }
+
+    suspend fun countNewerThan(
+        chatIdList: List<Long>,
+        timestamp: Long,
+        messageId: Long,
+    ): Int {
+        return repository.countMessagesNewerThan(chatIdList, timestamp, messageId)
+    }
 }

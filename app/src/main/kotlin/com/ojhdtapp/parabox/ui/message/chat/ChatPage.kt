@@ -1,17 +1,25 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import android.os.Build
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,12 +33,12 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
@@ -42,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -51,8 +60,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -60,14 +71,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.flowWithLifecycle
 import androidx.paging.compose.LazyPagingItems
@@ -92,7 +107,9 @@ import com.origeek.imageViewer.previewer.rememberPreviewerState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun rememberChatImagePreviewerState(
@@ -256,6 +273,7 @@ fun ChatInfoExtraPane(
                 },
                 onClose = onClose,
                 onEvent = onEvent,
+                onMainSharedEvent = onMainSharedEvent,
             )
         }
     }
@@ -292,10 +310,156 @@ fun NormalChatPage(
         }
     }
 
-    LaunchedEffect(messageLazyPagingItems.itemCount) {
-        if (lazyListState.firstVisibleItemIndex == 1 && lazyListState.firstVisibleItemScrollOffset < 100) {
-            delay(50)
-            lazyListState.animateScrollToItem(0)
+    val density = LocalDensity.current
+    val currentChat = state.chatDetail.chat
+    val chatId = currentChat?.chatId
+    val atLatestOffsetThresholdPx = remember(density) { with(density) { 24.dp.roundToPx() } }
+
+    LaunchedEffect(chatId, lazyListState, atLatestOffsetThresholdPx) {
+        val tracker = ChatLatestScrollTracker(atLatestOffsetThresholdPx)
+        var isUserDragging = false
+        var autoScrollJob: kotlinx.coroutines.Job? = null
+
+        launch {
+            lazyListState.interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is DragInteraction.Start -> {
+                        isUserDragging = true
+                        autoScrollJob?.cancel()
+                    }
+
+                    is DragInteraction.Stop,
+                    is DragInteraction.Cancel,
+                    -> {
+                        isUserDragging = false
+                    }
+                }
+            }
+        }
+
+        snapshotFlow {
+            val firstItem = messageLazyPagingItems.itemSnapshotList.firstOrNull()
+            ChatScrollObservation(
+                latestItemId = firstItem?.id,
+                latestSentByMe = (firstItem as? ChatPageUiModel.MessageWithSender)?.message?.sentByMe == true,
+                firstVisibleItemIndex = lazyListState.firstVisibleItemIndex,
+                firstVisibleItemScrollOffset = lazyListState.firstVisibleItemScrollOffset,
+                isUserDragging = isUserDragging,
+                isAutoScrolling = autoScrollJob?.isActive == true,
+            )
+        }.collect { observation ->
+            if (tracker.onObservation(observation)) {
+                autoScrollJob?.cancel()
+                autoScrollJob = launch {
+                    withFrameNanos {}
+                    if (lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0) {
+                        lazyListState.animateScrollToItem(0)
+                    }
+                }
+            }
+        }
+    }
+
+    // Trigger A: fetch older remote history immediately when local Room pages are exhausted
+    LaunchedEffect(chatId, lazyListState) {
+        val chat = currentChat ?: return@LaunchedEffect
+        snapshotFlow {
+            val totalItems = messageLazyPagingItems.itemCount
+            val lastVisibleIndex = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val localAppendEnded = messageLazyPagingItems.loadState.append.endOfPaginationReached
+            localAppendEnded && totalItems > 0 && lastVisibleIndex >= totalItems - 8
+        }.collect { shouldFetchBoundary ->
+            if (shouldFetchBoundary) {
+                viewModel.loadOlderHistory(chat)
+            }
+        }
+    }
+
+    // Trigger B: optional sliding-window gap healing while scrolling through history
+    val enableHistoryGapHeal = mainSharedState.datastore.enableHistoryGapHeal
+    LaunchedEffect(chatId, lazyListState, enableHistoryGapHeal) {
+        val chat = currentChat ?: return@LaunchedEffect
+        if (!enableHistoryGapHeal) return@LaunchedEffect
+        var lastHealedIndex = 0
+        var settleJob: kotlinx.coroutines.Job? = null
+
+        fun resolveViewportTarget(firstVisible: Int, lastVisible: Int): PendingGapHealRequest? {
+            val snapshot = messageLazyPagingItems.itemSnapshotList
+            if (snapshot.isEmpty()) return null
+            val start = firstVisible.coerceIn(0, snapshot.lastIndex)
+            val end = lastVisible.coerceIn(start, snapshot.lastIndex)
+            val visibleAnchors = ArrayList<VisibleMessageAnchor>(end - start + 1)
+            for (i in start..end) {
+                val entry = snapshot[i] as? ChatPageUiModel.MessageWithSender ?: continue
+                visibleAnchors.add(
+                    VisibleMessageAnchor(
+                        uid = entry.message.uid,
+                        timestamp = entry.message.timestamp,
+                        verified = entry.message.verified,
+                    )
+                )
+            }
+            return HistoryGapAnchorSelector.select(visibleAnchors)
+        }
+
+        fun dispatchGapHeal(target: PendingGapHealRequest) {
+            viewModel.healHistoryGapAt(
+                chat = chat,
+                anchorUid = target.anchorUid,
+                anchorTimestamp = target.anchorTimestamp,
+                targetOlderUid = target.targetOlderUid,
+                targetOlderTimestamp = target.targetOlderTimestamp,
+            )
+        }
+
+        data class GapHealViewportState(
+            val firstVisible: Int,
+            val lastVisible: Int,
+            val isScrolling: Boolean,
+            val target: PendingGapHealRequest?,
+        )
+
+        snapshotFlow {
+            val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
+            val firstVisible = visibleItems.firstOrNull()?.index ?: -1
+            val lastVisible = visibleItems.lastOrNull()?.index ?: -1
+            // Read itemSnapshotList inside snapshotFlow so replacing Paging placeholders
+            // at the stopped viewport automatically re-triggers gap heal with real items.
+            val target = if (firstVisible >= 0 && lastVisible >= firstVisible) {
+                resolveViewportTarget(firstVisible, lastVisible)
+            } else {
+                null
+            }
+            GapHealViewportState(
+                firstVisible = firstVisible,
+                lastVisible = lastVisible,
+                isScrolling = lazyListState.isScrollInProgress,
+                target = target,
+            )
+        }.collect { vp ->
+            // Skip at the very bottom (index 0) where onChatFocusEnter already syncs the latest 30 messages
+            if (vp.firstVisible <= 0 && vp.lastVisible <= 12) {
+                settleJob?.cancel()
+                return@collect
+            }
+            val target = vp.target ?: run {
+                settleJob?.cancel()
+                return@collect
+            }
+            if (kotlin.math.abs(vp.lastVisible - lastHealedIndex) >= 15) {
+                settleJob?.cancel()
+                lastHealedIndex = vp.lastVisible
+                dispatchGapHeal(target)
+            } else if (!vp.isScrolling) {
+                settleJob?.cancel()
+                settleJob = launch {
+                    delay(300L)
+                    lastHealedIndex = vp.lastVisible
+                    dispatchGapHeal(target)
+                }
+            } else {
+                settleJob?.cancel()
+            }
         }
     }
 
@@ -311,13 +475,45 @@ fun NormalChatPage(
     }
 
     val imeInsets = WindowInsets.ime
-    val density = LocalDensity.current
     val imeVisible = WindowInsets.isImeVisible
     val hasImeInset by remember(imeInsets, density) {
         derivedStateOf { imeInsets.getBottom(density) > 0 }
     }
     val imeOccupiesBottom = imeVisible || hasImeInset
     val editState = state.chatDetail.editAreaState
+
+    DisposableEffect(chatId, lifecycleOwner) {
+        if (currentChat != null) {
+            viewModel.onChatFocusEnter(currentChat)
+        }
+        var firstResumeSeen = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (firstResumeSeen && currentChat != null) {
+                    viewModel.onChatFocusEnter(currentChat, forceSync = true)
+                }
+                firstResumeSeen = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (currentChat != null) {
+                viewModel.onChatFocusExit(currentChat)
+            }
+        }
+    }
+    val editorRequester = remember(chatId) { FocusRequester() }
+    var editorFocused by remember(chatId) { mutableStateOf(false) }
+    val chatSearchState = state.chatDetail.chatSearchState
+    val imeScrollModifier = rememberChatImeScrollModifier(
+        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && chatId != null &&
+            !chatSearchState.isActive && !editState.expanded && editState.mode == EditAreaMode.NORMAL,
+        chatId = chatId,
+        listState = lazyListState,
+        editorRequester = editorRequester,
+        editorFocused = editorFocused,
+    )
     val snackBarHostState = remember { SnackbarHostState() }
     var snackBarJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var highlightedMessageUid by remember { mutableStateOf<String?>(null) }
@@ -371,28 +567,100 @@ fun NormalChatPage(
         }
     }
 
+    fun scrollAndHighlightMessage(messageId: Long, uid: String, estimatedIndex: Int) {
+        coroutineScope.launch {
+            fun findInSnapshot(): Int {
+                val snapshot = messageLazyPagingItems.itemSnapshotList
+                for (i in 0 until snapshot.size) {
+                    val entry = snapshot[i] as? ChatPageUiModel.MessageWithSender ?: continue
+                    if (entry.message.messageId == messageId || (uid.isNotBlank() && entry.message.uid == uid)) {
+                        return i
+                    }
+                }
+                return -1
+            }
+
+            var targetIndex = findInSnapshot()
+            if (targetIndex < 0 && messageLazyPagingItems.itemCount > 0) {
+                val clamped = estimatedIndex.coerceIn(0, messageLazyPagingItems.itemCount - 1)
+                lazyListState.scrollToItem(clamped)
+                val found = withTimeoutOrNull(2500L) {
+                    snapshotFlow { findInSnapshot() }.firstOrNull { it >= 0 }
+                }
+                if (found != null) {
+                    targetIndex = found
+                } else if (messageLazyPagingItems.itemCount > 0) {
+                    // TimeDivider items can shift the raw SQL offset slightly; probe forward a bit.
+                    val retryIndex = (clamped + 12).coerceIn(0, messageLazyPagingItems.itemCount - 1)
+                    if (retryIndex != clamped) {
+                        lazyListState.scrollToItem(retryIndex)
+                        targetIndex = withTimeoutOrNull(1500L) {
+                            snapshotFlow { findInSnapshot() }.firstOrNull { it >= 0 }
+                        } ?: -1
+                    }
+                }
+            }
+
+            if (targetIndex >= 0) {
+                lazyListState.animateScrollToItem(targetIndex)
+                val highlightKey = uid.ifBlank { messageId.toString() }
+                highlightJob?.cancel()
+                highlightedMessageUid = highlightKey
+                highlightJob = launch {
+                    delay(2000)
+                    if (highlightedMessageUid == highlightKey) {
+                        highlightedMessageUid = null
+                    }
+                }
+            } else {
+                snackBarJob?.cancel()
+                snackBarJob = launch {
+                    snackBarHostState.showSnackbar(
+                        message = "未能定位到目标消息",
+                        withDismissAction = true,
+                    )
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.uiEffect.flowWithLifecycle(lifecycleOwner.lifecycle, Lifecycle.State.STARTED)
             .collectLatest { effect ->
-                if (effect is MessagePageEffect.ShowSnackBar) {
-                    snackBarJob?.cancel()
-                    snackBarJob = launch {
-                        delay(4000)
-                        snackBarHostState.currentSnackbarData?.dismiss()
+                when (effect) {
+                    is MessagePageEffect.ShowSnackBar -> {
+                        snackBarJob?.cancel()
+                        snackBarJob = launch {
+                            delay(4000)
+                            snackBarHostState.currentSnackbarData?.dismiss()
+                        }
+                        val result = snackBarHostState.showSnackbar(
+                            message = effect.message,
+                            actionLabel = effect.label,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            effect.callback?.invoke()
+                        }
                     }
-                    val result = snackBarHostState.showSnackbar(
-                        message = effect.message,
-                        actionLabel = effect.label,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        effect.callback?.invoke()
+
+                    is MessagePageEffect.ScrollToMessage -> {
+                        scrollAndHighlightMessage(
+                            messageId = effect.messageId,
+                            uid = effect.uid,
+                            estimatedIndex = effect.estimatedIndex,
+                        )
                     }
+
+                    else -> Unit
                 }
             }
     }
 
     // Single priority-ordered transient back handler (never shadows route navigation or sheets/previewers)
     val transientBackAction: (() -> Unit)? = when {
+        chatSearchState.isActive -> {
+            { onEvent(MessagePageEvent.ToggleChatSearch(false)) }
+        }
         state.chatDetail.selectedMessageList.isNotEmpty() -> {
             { onEvent(MessagePageEvent.ClearSelectedMessage) }
         }
@@ -404,11 +672,11 @@ fun NormalChatPage(
         }
         else -> null
     }
-    BackHandler(enabled = transientBackAction != null && !imeOccupiesBottom) {
+    BackHandler(enabled = transientBackAction != null && (!imeOccupiesBottom || chatSearchState.isActive)) {
         transientBackAction?.invoke()
     }
 
-    val composerBackground = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+    val composerBackground = MaterialTheme.colorScheme.surfaceContainer
     Box(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
@@ -428,7 +696,7 @@ fun NormalChatPage(
                 ),
         ) {
             val compact = isCompactChatInput(maxHeight)
-            val showHeader = showChatHeader(maxHeight, imeOccupiesBottom)
+            val showHeader = showChatHeader(maxHeight, imeOccupiesBottom) || chatSearchState.isActive
             Scaffold(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(hostState = snackBarHostState) },
@@ -507,9 +775,7 @@ fun NormalChatPage(
                             Box(modifier = Modifier.weight(1f)) {
                                 SelectionContainer(modifier = Modifier.fillMaxSize()) {
                                     LazyColumn(
-                                        modifier = Modifier.fillMaxSize().then(
-                                            if (editState.expanded) Modifier else Modifier.imeNestedScroll(),
-                                        ),
+                                        modifier = Modifier.fillMaxSize().then(imeScrollModifier),
                                         state = lazyListState,
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         reverseLayout = true,
@@ -533,7 +799,9 @@ fun NormalChatPage(
                                                         isLast = !((after as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
                                                             item.sender,
                                                         ) ?: false),
-                                                        isHighlighted = highlightedMessageUid != null && item.message.uid == highlightedMessageUid,
+                                                        isHighlighted = highlightedMessageUid != null &&
+                                                            (item.message.uid == highlightedMessageUid ||
+                                                                item.message.messageId.toString() == highlightedMessageUid),
                                                         shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
                                                         onImageClick = { elementId ->
                                                             coroutineScope.launch {
@@ -564,6 +832,48 @@ fun NormalChatPage(
                                                 else -> Unit
                                             }
                                         }
+                                        when (state.chatDetail.historySyncState) {
+                                            HistorySyncStatus.LOADING -> {
+                                                item(key = "history_sync_loading") {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(vertical = 12.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        CircularProgressIndicator(
+                                                            modifier = Modifier.size(20.dp),
+                                                            strokeWidth = 2.dp,
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            HistorySyncStatus.ERROR -> {
+                                                item(key = "history_sync_error") {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(vertical = 8.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        TextButton(
+                                                            onClick = {
+                                                                currentChat?.let { chat ->
+                                                                    viewModel.loadOlderHistory(chat, forceRetry = true)
+                                                                }
+                                                            }
+                                                        ) {
+                                                            Text(text = "历史消息加载失败，点击重试")
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            HistorySyncStatus.IDLE,
+                                            HistorySyncStatus.END_REACHED,
+                                            -> Unit
+                                        }
                                     }
                                 }
                                 androidx.compose.animation.AnimatedVisibility(
@@ -588,13 +898,34 @@ fun NormalChatPage(
                             EditArea(
                                 modifier = Modifier.background(composerBackground),
                                 compact = compact,
-                                state = state.chatDetail.editAreaState,
+                                editorRequester = editorRequester,
+                                onEditorFocusChanged = { editorFocused = it },
+                                state = editState,
                                 onQuoteReplyClick = { quoteUid ->
                                     jumpToMessageByUid(quoteUid)
                                 },
                                 onEvent = onEvent,
                             )
                         }
+                    }
+                    AnimatedVisibility(
+                        visible = chatSearchState.isActive,
+                        enter = expandVertically(
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(tween(durationMillis = 200)),
+                        exit = shrinkVertically(
+                            animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(tween(durationMillis = 150)),
+                    ) {
+                        ChatSearchPanel(
+                            modifier = Modifier.fillMaxSize(),
+                            searchState = chatSearchState,
+                            contactPagingDataFlow = viewModel.contactPagingDataFlow,
+                            onEvent = onEvent,
+                            onMainSharedEvent = onMainSharedEvent,
+                        )
                     }
                 }
             }
