@@ -337,6 +337,44 @@ private fun Content(
             }
         }
         item {
+            val enableStatusBarBlur = mainSharedState.datastore.enableStatusBarBlur
+            SettingItem(
+                title = stringResource(R.string.status_bar_blur_title),
+                subTitle = stringResource(R.string.status_bar_blur_subtitle),
+                selected = false,
+                layoutType = layoutType,
+                trailingIcon = {
+                    Switch(
+                        thumbContent = {
+                            if (enableStatusBarBlur) {
+                                Icon(
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "check",
+                                )
+                            }
+                        },
+                        checked = enableStatusBarBlur,
+                        onCheckedChange = {
+                            onMainSharedEvent(
+                                MainSharedEvent.UpdateSettingSwitch(
+                                    DataStoreKeys.SETTINGS_ENABLE_STATUS_BAR_BLUR,
+                                    it,
+                                )
+                            )
+                        },
+                    )
+                },
+            ) {
+                onMainSharedEvent(
+                    MainSharedEvent.UpdateSettingSwitch(
+                        DataStoreKeys.SETTINGS_ENABLE_STATUS_BAR_BLUR,
+                        !enableStatusBarBlur,
+                    )
+                )
+            }
+        }
+        item {
             SettingHeader(text = "语言")
         }
         item {

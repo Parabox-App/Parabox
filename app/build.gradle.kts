@@ -200,6 +200,9 @@ dependencies {
     // Window
     implementation("androidx.window:window:1.3.0")
 
+    // Haze (progressive status bar blur)
+    implementation("dev.chrisbanes.haze:haze:1.7.0")
+
     // hilt
     val hiltVersion = "2.56.2"
     implementation("com.google.dagger:hilt-android:$hiltVersion")

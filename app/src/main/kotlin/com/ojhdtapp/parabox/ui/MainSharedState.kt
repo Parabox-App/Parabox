@@ -43,6 +43,7 @@ data class MainSharedState(
         val enableHistoryGapHeal: Boolean = true,
         val enableDynamicColor: Boolean = true,
         val useFloatingNavigation: Boolean = true,
+        val enableStatusBarBlur: Boolean = true,
         val enableForegroundNotification: Boolean = false,
         val theme: Theme = Theme.WILLOW,
         val darkMode: DataStoreKeys.DarkMode = DataStoreKeys.DarkMode.FOLLOW_SYSTEM,

@@ -42,7 +42,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -95,7 +98,10 @@ import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.NewChatBottomSheet
 import com.ojhdtapp.parabox.ui.common.LocalFixedInsets
 import com.ojhdtapp.parabox.ui.common.LocalSystemUiController
+import com.ojhdtapp.parabox.ui.common.StatusBarProgressiveBlurOverlay
 import com.ojhdtapp.parabox.ui.common.SystemUiController
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.ojhdtapp.parabox.ui.common.enableTransparentNavigationBar
 import com.ojhdtapp.parabox.ui.contact.ContactDetailPage
 import com.ojhdtapp.parabox.ui.contact.ContactDetailPlaceholder
@@ -414,9 +420,19 @@ class MainActivity : AppCompatActivity() {
                         onEvent = mainSharedViewModel::sendEvent,
                     )
 
+                    val statusBarHazeState = rememberHazeState()
+                    var suppressStatusBarBlur by remember { mutableStateOf(false) }
+                    val showStatusBarBlur = mainSharedState.datastore.enableStatusBarBlur && !suppressStatusBarBlur
+
                     // Unified Root Navigation 3 NavDisplay (Main <-> Settings with M3 Predictive Back)
+                    Box(modifier = Modifier.fillMaxSize()) {
                     NavDisplay(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (showStatusBarBlur) Modifier.hazeSource(statusBarHazeState)
+                                else Modifier
+                            ),
                         backStack = rootBackStack,
                         onBack = { exitSettings() },
                         transitionSpec = { AppNavTransitions.forwardTransition() },
@@ -435,6 +451,12 @@ class MainActivity : AppCompatActivity() {
                                 )
                                 val previewerState = rememberChatImagePreviewerState(messageState)
                                 val messageLazyPagingItems = messagePageViewModel.messagePagingDataFlow.collectAsLazyPagingItems()
+                                LaunchedEffect(previewerState.canClose) {
+                                    suppressStatusBarBlur = previewerState.canClose
+                                }
+                                DisposableEffect(Unit) {
+                                    onDispose { suppressStatusBarBlur = false }
+                                }
 
                                 MessageDialogsHost(
                                     mainSharedViewModel = mainSharedViewModel,
@@ -641,6 +663,12 @@ class MainActivity : AppCompatActivity() {
                             }
                         },
                     )
+                    StatusBarProgressiveBlurOverlay(
+                        hazeState = statusBarHazeState,
+                        enabled = showStatusBarBlur,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    }
                 }
             }
         }
