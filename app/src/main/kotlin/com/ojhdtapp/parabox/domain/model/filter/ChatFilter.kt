@@ -83,17 +83,50 @@ sealed class ChatFilter(
         }
     )
 
+    class Connection(
+        val connectionId: Long,
+        override val label: String,
+        val extensionName: String = "",
+    ) : ChatFilter(
+        labelResId = -1,
+        descriptionResId = R.string.get_chat_filter_connection_des,
+        key = "$CONNECTION_KEY_PREFIX$connectionId",
+        check = {
+            it.extensionId == connectionId
+        }
+    )
+
     override fun equals(other: Any?): Boolean {
-        return labelResId == (other as? ChatFilter)?.labelResId
+        if (this === other) return true
+        return other is ChatFilter && key == other.key
     }
-    companion object{
-        fun fromKey(key: String): ChatFilter? {
-            return if (key.startsWith("_#parabox_chat_filter_")) {
-                allFilterList.find { it.key == key }
-            } else {
-                Tag(key)
+
+    override fun hashCode(): Int = key.hashCode()
+
+    companion object {
+        const val CONNECTION_KEY_PREFIX = "_#parabox_chat_filter_connection_"
+
+        fun fromKey(
+            key: String,
+            connectionResolver: ((Long) -> Pair<String, String>?)? = null,
+        ): ChatFilter? {
+            return when {
+                key.startsWith(CONNECTION_KEY_PREFIX) -> {
+                    val connId = key.removePrefix(CONNECTION_KEY_PREFIX).toLongOrNull() ?: return null
+                    val resolved = connectionResolver?.invoke(connId)
+                    Connection(
+                        connectionId = connId,
+                        label = resolved?.first?.takeIf { it.isNotBlank() } ?: "连接 #$connId",
+                        extensionName = resolved?.second.orEmpty(),
+                    )
+                }
+                key.startsWith("_#parabox_chat_filter_") -> {
+                    allFilterList.find { it.key == key }
+                }
+                else -> Tag(key)
             }
         }
+
         val allFilterList = listOf<ChatFilter>(
             Archived, Hidden, Read, Unread, Private, Group
         )

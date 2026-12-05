@@ -1223,7 +1223,13 @@ class MainSharedViewModel @Inject constructor(
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            context.dataStore.data.collectLatest {
+            kotlinx.coroutines.flow.combine(
+                context.dataStore.data,
+                extensionManager.connectionFlow,
+            ) { prefs, connections ->
+                prefs to connections
+            }.collectLatest { (it, connections) ->
+                val connectionMap = connections.associateBy { conn -> conn.connectionId }
                 sendEvent(MainSharedEvent.UpdateDataStore(
                     uiState.value.datastore.copy(
                         messageBadgeNum = it[DataStoreKeys.MESSAGE_BADGE_NUM] ?: 0,
@@ -1235,7 +1241,13 @@ class MainSharedViewModel @Inject constructor(
                             it[DataStoreKeys.CHAT_FILTERS],
                             Array<String>::class.java
                         )
-                            ?.map { key -> ChatFilter.fromKey(key) }?.filterNotNull() ?: emptyList(),
+                            ?.mapNotNull { key ->
+                                ChatFilter.fromKey(key) { connId ->
+                                    connectionMap[connId]?.let { conn ->
+                                        conn.alias.ifBlank { conn.name } to conn.name
+                                    }
+                                }
+                            } ?: emptyList(),
                         enableMarqueeEffectOnChatName = it[DataStoreKeys.SETTINGS_ENABLE_MARQUEE_EFFECT_ON_CHAT_NAME]
                             ?: true,
                         enableSwipeToDismiss = it[DataStoreKeys.SETTINGS_ENABLE_SWIPE_TO_DISMISS] ?: true,

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.NewLabel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ fun EnabledChatFilterDialog(
     modifier: Modifier = Modifier,
     openDialog: Boolean,
     enabledList: List<ChatFilter>,
+    availableConnectionFilters: List<ChatFilter.Connection> = emptyList(),
     onConfirm: (List<ChatFilter>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -125,6 +127,33 @@ fun EnabledChatFilterDialog(
                             }
                         ) {
                             openCustomTagFilterDialog = true
+                        }
+                    }
+                    if (availableConnectionFilters.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(id = R.string.chat_filter_by_connection),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                availableConnectionFilters.forEach { connFilter ->
+                                    val isSelected = connFilter in selectedList
+                                    MyFilterChip(
+                                        selected = isSelected,
+                                        label = { Text(text = connFilter.label) },
+                                    ) {
+                                        if (isSelected) {
+                                            selectedList.remove(connFilter)
+                                        } else {
+                                            selectedList.add(connFilter)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     Text(text = "选中标签将于主页顶部显示。")

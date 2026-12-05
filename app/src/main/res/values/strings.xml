@@ -589,4 +589,6 @@
     <string name="message_filter_extension_all">来源扩展</string>
     <string name="status_bar_blur_title">Status bar blur</string>
     <string name="status_bar_blur_subtitle">Apply a gentle progressive blur behind the status bar</string>
+    <string name="get_chat_filter_connection_des">Only from %1$s connection</string>
+    <string name="chat_filter_by_connection">Filter by connection</string>
 </resources>
