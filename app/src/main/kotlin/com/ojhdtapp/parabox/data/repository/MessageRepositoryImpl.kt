@@ -217,4 +217,24 @@ class MessageRepositoryImpl @Inject constructor(
         return db.messageDao.observeMessagesByContentTypes(contentTypesMask, limit)
             .map { list -> list.map { it.toQueryMessage() } }
     }
+
+    override suspend fun updateLoadedForward(
+        messageId: Long,
+        targetForwardId: String,
+        loadedForward: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward,
+    ): Boolean {
+        val entity = db.messageDao.getMessageById(messageId) ?: return false
+        val (updatedContents, changed) = com.ojhdtapp.parabox.domain.util.ForwardTreeUpdater.replaceForwardById(
+            elements = entity.contents,
+            targetForwardId = targetForwardId,
+            loadedForward = loadedForward,
+        )
+        if (!changed) return false
+        val contentString = updatedContents.joinToString(" ") { it.contentToString() }
+        return db.messageDao.updateMessageContents(
+            messageId = messageId,
+            contents = updatedContents,
+            contentString = contentString,
+        ) > 0
+    }
 }

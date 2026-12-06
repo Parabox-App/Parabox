@@ -596,6 +596,32 @@ class ExtensionSessionClient(
         }.getOrNull()
     }
 
+    suspend fun queryForwardBundle(nodeId: String): ParaboxForward? {
+        return runCatching {
+            val resp = unaryStub().queryForwardNode(
+                ForwardNodeRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setNodeId(nodeId)
+                    .build()
+            )
+            if (!resp.found) return@runCatching null
+            val nodes = when {
+                resp.nodesCount > 0 -> resp.nodesList.map { it.toDomain() }
+                resp.hasNode() -> listOf(resp.node.toDomain())
+                else -> emptyList()
+            }
+            if (nodes.isEmpty()) return@runCatching null
+            ParaboxForward(
+                list = nodes,
+                id = nodeId,
+                title = resp.title.takeIf { it.isNotBlank() },
+                summary = resp.summary.takeIf { it.isNotBlank() },
+                preview = resp.previewList.toList(),
+                isLoaded = true,
+            )
+        }.getOrNull()
+    }
+
     suspend fun registerPushToken(fcmToken: String): ParaboxResult {
         return try {
             unaryStub().registerPushToken(

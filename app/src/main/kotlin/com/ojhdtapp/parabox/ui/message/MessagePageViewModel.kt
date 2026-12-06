@@ -93,6 +93,7 @@ class MessagePageViewModel @Inject constructor(
     val fileUtil: FileUtil,
     val extensionManager: ExtensionManager,
     val mainRepository: MainRepository,
+    val messageRepository: com.ojhdtapp.parabox.domain.repository.MessageRepository,
     val transferManager: com.ojhdtapp.parabox.domain.service.transfer.TransferManager,
 ) : BaseViewModel<MessagePageState, MessagePageEvent, MessagePageEffect>() {
 
@@ -739,11 +740,24 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.UpdateAudioRecorderState -> {
+                if (event.state is AudioRecorderState.Ready) {
+                    com.ojhdtapp.parabox.core.util.audio.AudioRecorder.resetState()
+                }
                 state.copy(
                     chatDetail = state.chatDetail.copy(
                         editAreaState = state.chatDetail.editAreaState.copy(
-                            audioRecorderState = event.state
+                            audioRecorderState = event.state,
+                            recordedAudioFile = if (event.state is AudioRecorderState.Ready) null else state.chatDetail.editAreaState.recordedAudioFile,
+                            recordedAudioDurationMs = if (event.state is AudioRecorderState.Ready) 0L else state.chatDetail.editAreaState.recordedAudioDurationMs,
                         )
+                    )
+                )
+            }
+
+            MessagePageEvent.ConsumeAudioPlayButtonAnimation -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        animateAudioPlayButtonUri = null,
                     )
                 )
             }
@@ -1052,6 +1066,33 @@ class MessagePageViewModel @Inject constructor(
                 state
             }
 
+            is MessagePageEvent.CopyTextToClipboard -> {
+                if (event.text.isNotBlank()) {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Parabox Message", event.text))
+                    if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
+                        Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.CopyImageToClipboard -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val copied = fileUtil.copyImageToClipboard(event.image)
+                    withContext(Dispatchers.Main) {
+                        if (copied) {
+                            if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
+                                Toast.makeText(context, "图片已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            Toast.makeText(context, "复制图片失败", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                state
+            }
+
             is MessagePageEvent.SaveImagesToLocal -> {
                 if (event.images.isNotEmpty()) {
                     viewModelScope.launch(Dispatchers.IO) {
@@ -1235,6 +1276,10 @@ class MessagePageViewModel @Inject constructor(
                     return state
                 }
                 val durationSec = ((event.durationMs + 500L) / 1000L).coerceAtLeast(1L)
+                val waveform = com.ojhdtapp.parabox.core.util.audio.AudioRecorder.consumeFinalWaveform()
+                if (waveform.isNotEmpty()) {
+                    com.ojhdtapp.parabox.core.util.audio.AudioWaveformCache.put(uri.toString(), waveform)
+                }
                 val audioElement = ParaboxAudio(
                     length = durationSec,
                     fileName = event.audioFile.name,
@@ -1248,8 +1293,10 @@ class MessagePageViewModel @Inject constructor(
                     return state
                 }
                 dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
+                com.ojhdtapp.parabox.core.util.audio.AudioRecorder.resetState()
                 state.copy(
                     chatDetail = state.chatDetail.copy(
+                        animateAudioPlayButtonUri = uri.toString(),
                         editAreaState = state.chatDetail.editAreaState.copy(
                             audioRecorderState = AudioRecorderState.Ready,
                             recordedAudioFile = null,
@@ -1594,6 +1641,130 @@ class MessagePageViewModel @Inject constructor(
                         locationPreviewerState = state.chatDetail.locationPreviewerState.copy(
                             expandMenu = event.expand,
                         )
+                    )
+                )
+            }
+
+            is MessagePageEvent.LoadForwardMessage -> {
+                if (event.forwardId.isBlank() || event.forwardId in state.chatDetail.loadingForwardIds) {
+                    state
+                } else {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val connection = findConnectionSuccess(event.extensionId)
+                        if (connection == null) {
+                            sendEvent(
+                                MessagePageEvent.OnForwardMessageLoadFailed(
+                                    forwardId = event.forwardId,
+                                    errorMessage = "当前扩展未连接，无法加载转发内容",
+                                )
+                            )
+                            return@launch
+                        }
+                        val loaded = runCatching {
+                            connection.queryForwardBundle(event.forwardId)
+                        }.getOrNull()
+                        if (loaded == null) {
+                            sendEvent(
+                                MessagePageEvent.OnForwardMessageLoadFailed(
+                                    forwardId = event.forwardId,
+                                    errorMessage = "未能获取到转发消息内容",
+                                )
+                            )
+                        } else {
+                            if (event.messageId > 0L) {
+                                runCatching {
+                                    messageRepository.updateLoadedForward(
+                                        messageId = event.messageId,
+                                        targetForwardId = event.forwardId,
+                                        loadedForward = loaded,
+                                    )
+                                }
+                            }
+                            sendEvent(
+                                MessagePageEvent.OnForwardMessageLoaded(
+                                    forwardId = event.forwardId,
+                                    loaded = loaded,
+                                )
+                            )
+                        }
+                    }
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            loadingForwardIds = state.chatDetail.loadingForwardIds + event.forwardId,
+                            forwardErrors = state.chatDetail.forwardErrors - event.forwardId,
+                        )
+                    )
+                }
+            }
+
+            is MessagePageEvent.OnForwardMessageLoaded -> {
+                val updatedStack = if (state.chatDetail.forwardViewerState.stack.isNotEmpty()) {
+                    com.ojhdtapp.parabox.domain.util.ForwardTreeUpdater.replaceInStack(
+                        stack = state.chatDetail.forwardViewerState.stack,
+                        targetForwardId = event.forwardId,
+                        loadedForward = event.loaded,
+                    )
+                } else {
+                    state.chatDetail.forwardViewerState.stack
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        loadingForwardIds = state.chatDetail.loadingForwardIds - event.forwardId,
+                        forwardErrors = state.chatDetail.forwardErrors - event.forwardId,
+                        forwardViewerState = state.chatDetail.forwardViewerState.copy(stack = updatedStack),
+                    )
+                )
+            }
+
+            is MessagePageEvent.OnForwardMessageLoadFailed -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        loadingForwardIds = state.chatDetail.loadingForwardIds - event.forwardId,
+                        forwardErrors = state.chatDetail.forwardErrors + (event.forwardId to event.errorMessage),
+                    )
+                )
+            }
+
+            is MessagePageEvent.OpenForwardViewer -> {
+                val current = state.chatDetail.forwardViewerState
+                val nextStack = if (current.visible && current.stack.isNotEmpty()) {
+                    current.stack + event.forward
+                } else {
+                    listOf(event.forward)
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardViewerState = MessagePageState.ForwardViewerState(
+                            visible = true,
+                            rootMessageId = if (current.visible && current.rootMessageId > 0L) current.rootMessageId else event.messageId,
+                            extensionId = if (current.visible && current.extensionId > 0L) current.extensionId else event.extensionId,
+                            stack = nextStack,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.PopForwardViewer -> {
+                val current = state.chatDetail.forwardViewerState
+                if (current.stack.size > 1) {
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            forwardViewerState = current.copy(stack = current.stack.dropLast(1))
+                        )
+                    )
+                } else {
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            forwardViewerState = MessagePageState.ForwardViewerState()
+                        )
+                    )
+                }
+            }
+
+            is MessagePageEvent.CloseForwardViewer -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardViewerState = MessagePageState.ForwardViewerState()
                     )
                 )
             }
@@ -2139,6 +2310,11 @@ class MessagePageViewModel @Inject constructor(
                 val audioFile = editState.recordedAudioFile ?: return null
                 val uri = fileUtil.getUriForFile(audioFile) ?: return null
                 if (!audioFile.exists() || audioFile.length() <= 0L) return null
+                val waveform = com.ojhdtapp.parabox.core.util.audio.AudioRecorder.consumeFinalWaveform()
+                if (waveform.isNotEmpty()) {
+                    com.ojhdtapp.parabox.core.util.audio.AudioWaveformCache.put(uri.toString(), waveform)
+                }
+                com.ojhdtapp.parabox.core.util.audio.AudioRecorder.resetState()
                 val durationSec = ((editState.recordedAudioDurationMs + 500L) / 1000L).coerceAtLeast(1L)
                 listOf(
                     ParaboxAudio(

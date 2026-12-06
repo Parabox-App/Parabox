@@ -89,6 +89,13 @@ interface MessageDao {
     @Query("UPDATE message_entity SET verified = 0, timestamp = :timestamp WHERE messageId = :messageId")
     fun updateTimestampAndUnverify(messageId: Long, timestamp: Long): Int
 
+    @Query("UPDATE message_entity SET contents = :contents, contentString = :contentString WHERE messageId = :messageId")
+    suspend fun updateMessageContents(
+        messageId: Long,
+        contents: List<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement>,
+        contentString: String,
+    ): Int
+
 //    @Query("SELECT * FROM message_entity WHERE name LIKE '%' || :query || '%' OR contentString LIKE '%' || :query || '%'")
 //    fun queryMessage(query: String): List<MessageEntity>
 //

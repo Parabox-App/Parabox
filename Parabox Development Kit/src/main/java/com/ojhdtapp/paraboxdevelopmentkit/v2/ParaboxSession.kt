@@ -106,6 +106,8 @@ abstract class ParaboxSession(
 
     open suspend fun onQueryForwardNode(nodeId: String): ParaboxForward.ForwardNode? = null
 
+    open suspend fun onQueryForwardBundle(nodeId: String): ParaboxForward? = null
+
     open fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = emptyFlow()
 
     open fun onStreamResource(resourceId: String, offset: Long, length: Long): Flow<ResourceChunk> =

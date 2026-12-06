@@ -564,7 +564,8 @@ private fun VideoPlayerScreen(
         onDispose { player.removeListener(listener) }
     }
 
-    LaunchedEffect(player, isPlaying, playbackState) {
+    LaunchedEffect(player, isPlaying, playbackState, controlsVisible, isInPipMode) {
+        val pollIntervalMs = if (isPlaying && controlsVisible && !isInPipMode) 100L else 250L
         while (true) {
             if (!isScrubbing) {
                 currentPositionMs = player.currentPosition.coerceAtLeast(0L)
@@ -572,7 +573,7 @@ private fun VideoPlayerScreen(
             bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L)
             val playerDur = player.duration
             if (playerDur > 0L) durationMs = playerDur
-            delay(250L)
+            delay(pollIntervalMs)
         }
     }
 

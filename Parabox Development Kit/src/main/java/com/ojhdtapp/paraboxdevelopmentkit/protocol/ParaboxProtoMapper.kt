@@ -344,6 +344,16 @@ object ParaboxProtoMapper {
             is ParaboxForward -> builder.setForward(
                 ForwardElementProto.newBuilder()
                     .addAllNodes(list.map { it.toProto() })
+                    .apply {
+                        if (id != null) {
+                            setHasId(true)
+                            setId(id)
+                        }
+                        if (!title.isNullOrBlank()) setTitle(title)
+                        if (!summary.isNullOrBlank()) setSummary(summary)
+                        if (preview.isNotEmpty()) addAllPreview(preview)
+                        setIsLoaded(isLoaded)
+                    }
                     .build()
             )
             is ParaboxAnnotatedText -> builder.setAnnotatedText(
@@ -403,6 +413,11 @@ object ParaboxProtoMapper {
         )
         MessageElementProto.ElementCase.FORWARD -> ParaboxForward(
             list = forward.nodesList.map { it.toDomain() },
+            id = if (forward.hasId) forward.id else null,
+            title = forward.title.takeIf { it.isNotBlank() },
+            summary = forward.summary.takeIf { it.isNotBlank() },
+            preview = forward.previewList.toList(),
+            isLoaded = forward.isLoaded,
         )
         MessageElementProto.ElementCase.ANNOTATED_TEXT -> ParaboxAnnotatedText(
             list = annotatedText.itemsList.mapNotNull { it.toDomain() as? ParaboxText },

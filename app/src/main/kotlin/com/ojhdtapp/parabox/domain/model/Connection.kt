@@ -330,6 +330,8 @@ sealed interface Connection {
 
         suspend fun queryForwardNode(nodeId: String): ParaboxForward.ForwardNode? = sessionClient.queryForwardNode(nodeId)
 
+        suspend fun queryForwardBundle(nodeId: String): ParaboxForward? = sessionClient.queryForwardBundle(nodeId)
+
         suspend fun registerPushToken(fcmToken: String): ParaboxResult = sessionClient.registerPushToken(fcmToken)
 
         suspend fun processPushPayload(payloadJson: String): ParaboxResult = sessionClient.processPushPayload(payloadJson)

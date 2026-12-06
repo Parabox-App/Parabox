@@ -3,6 +3,8 @@ package com.ojhdtapp.parabox.ui.message.chat.video
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -67,6 +69,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -612,8 +615,48 @@ internal fun MaterialYouMediaSlider(
     val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
 
     var trackWidthPx by remember { mutableIntStateOf(1) }
-    var dragFraction by remember { mutableFloatStateOf(progress) }
-    val activeFraction = if (isScrubbing) dragFraction else progress
+    var dragFraction by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
+    val effectiveDuration = durationMs.coerceAtLeast(1L)
+    val animatedProgress = remember { Animatable(progress.coerceIn(0f, 1f)) }
+
+    LaunchedEffect(progress, isScrubbing, dragFraction, isPlaying, effectiveDuration) {
+        val target = (if (isScrubbing) dragFraction else progress).coerceIn(0f, 1f)
+        if (isScrubbing) {
+            animatedProgress.snapTo(target)
+        } else {
+            val delta = target - animatedProgress.value
+            val maxContinuousTickDelta = (650f / effectiveDuration.toFloat()).coerceIn(0.003f, 0.35f)
+            when {
+                kotlin.math.abs(delta) < 0.0005f -> {
+                    animatedProgress.snapTo(target)
+                }
+                isPlaying && delta > 0f && delta <= maxContinuousTickDelta -> {
+                    animatedProgress.animateTo(
+                        targetValue = target,
+                        animationSpec = tween(durationMillis = 120, easing = LinearEasing),
+                    )
+                }
+                else -> {
+                    animatedProgress.animateTo(
+                        targetValue = target,
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    )
+                }
+            }
+        }
+    }
+
+    val activeFraction = animatedProgress.value
+    val animatedBufferedFraction by animateFloatAsState(
+        targetValue = bufferedFraction.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "buffered_fraction",
+    )
+    val haloAlpha by animateFloatAsState(
+        targetValue = if (isScrubbing) 0.22f else 0f,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "thumb_halo_alpha",
+    )
 
     val waveAmplitudeScale by animateFloatAsState(
         targetValue = if (isPlaying && !isScrubbing) 1f else 0f,
@@ -641,8 +684,6 @@ internal fun MaterialYouMediaSlider(
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
         label = "thumb_height",
     )
-
-    val effectiveDuration = durationMs.coerceAtLeast(1L)
 
     Box(
         modifier = modifier
@@ -694,7 +735,7 @@ internal fun MaterialYouMediaSlider(
             val horizontalPad = thumbWidthPx / 2f + 2.dp.toPx()
             val usableWidth = (size.width - horizontalPad * 2f).coerceAtLeast(1f)
             val thumbX = horizontalPad + usableWidth * activeFraction.coerceIn(0f, 1f)
-            val bufferedX = horizontalPad + usableWidth * bufferedFraction.coerceIn(0f, 1f)
+            val bufferedX = horizontalPad + usableWidth * animatedBufferedFraction.coerceIn(0f, 1f)
 
             // 1. Inactive track (right of thumb gap)
             val inactiveStart = (thumbX + thumbWidthPx / 2f + thumbGapPx).coerceAtMost(size.width - horizontalPad)
@@ -765,9 +806,9 @@ internal fun MaterialYouMediaSlider(
             }
 
             // 4. Soft halo while dragging
-            if (isScrubbing) {
+            if (haloAlpha > 0.005f) {
                 drawRoundRect(
-                    color = primaryColor.copy(alpha = 0.22f),
+                    color = primaryColor.copy(alpha = haloAlpha),
                     topLeft = Offset(thumbX - thumbWidthPx * 1.5f, centerY - thumbHeightPx * 0.65f),
                     size = Size(thumbWidthPx * 3f, thumbHeightPx * 1.3f),
                     cornerRadius = CornerRadius(thumbWidthPx * 1.5f, thumbWidthPx * 1.5f),

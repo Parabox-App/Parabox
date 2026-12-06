@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.core.util
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
@@ -212,6 +214,59 @@ class FileUtil @Inject constructor(
             if (savedFile != null) return@withContext savedFile
         }
         null
+    }
+
+    suspend fun copyImageToClipboard(image: ParaboxImage): Boolean = withContext(Dispatchers.IO) {
+        val candidateModels = collectCandidateModels(image.resourceInfo)
+        for (model in candidateModels) {
+            val stagedFile = runCatching {
+                withResolvedImageStream(model, image.fileName) { stream, name ->
+                    writeImageStreamToClipboardCache(stream, name)
+                }
+            }.onFailure { err ->
+                Log.w("FileUtil", "copyImageToClipboard failed for model=$model: ${err.message}")
+            }.getOrNull()
+            if (stagedFile != null && stagedFile.exists() && stagedFile.length() > 0L) {
+                val contentUri = getUriForFile(stagedFile) ?: continue
+                return@withContext withContext(Dispatchers.Main) {
+                    runCatching {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            ?: return@runCatching false
+                        cm.setPrimaryClip(ClipData.newUri(context.contentResolver, "Parabox Image", contentUri))
+                        true
+                    }.onFailure { err ->
+                        Log.w("FileUtil", "setPrimaryClip failed for image uri=$contentUri: ${err.message}")
+                    }.getOrDefault(false)
+                }
+            }
+        }
+        false
+    }
+
+    private fun writeImageStreamToClipboardCache(stream: InputStream, fallbackName: String?): File? {
+        val buffered = if (stream is BufferedInputStream) stream else BufferedInputStream(stream)
+        buffered.mark(16)
+        val header = ByteArray(16)
+        val readLen = buffered.read(header).coerceAtLeast(0)
+        buffered.reset()
+        val ext = MessageClipboardHelper.detectImageExtension(
+            headerBytes = if (readLen == header.size) header else header.copyOf(readLen),
+            fallbackFileName = fallbackName,
+        )
+        val dir = File(context.cacheDir, "clipboard_images").apply { mkdirs() }
+        val target = File(dir, "clip_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.$ext")
+        target.outputStream().use { out ->
+            buffered.copyTo(out)
+            out.flush()
+        }
+        // Keep only the 5 most recent clipboard images to bound cache usage
+        runCatching {
+            dir.listFiles()
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(5)
+                ?.forEach { it.delete() }
+        }
+        return target.takeIf { it.exists() && it.length() > 0L }
     }
 
     private fun collectCandidateModels(resourceInfo: ParaboxResourceInfo): List<Any> = buildList {

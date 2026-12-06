@@ -447,6 +447,19 @@ class ParaboxExtensionGrpcEngine(
 
     override suspend fun queryForwardNode(request: ForwardNodeRequest): ForwardNodeResponse {
         val holder = activeSessions[request.sessionId] ?: return ForwardNodeResponse.getDefaultInstance()
+        val bundle = runCatching { holder.session.onQueryForwardBundle(request.nodeId) }.getOrNull()
+        if (bundle != null) {
+            return ForwardNodeResponse.newBuilder()
+                .setFound(true)
+                .addAllNodes(bundle.list.map { it.toProto() })
+                .apply {
+                    if (!bundle.title.isNullOrBlank()) setTitle(bundle.title)
+                    if (!bundle.summary.isNullOrBlank()) setSummary(bundle.summary)
+                    if (bundle.preview.isNotEmpty()) addAllPreview(bundle.preview)
+                    bundle.list.firstOrNull()?.let { setNode(it.toProto()) }
+                }
+                .build()
+        }
         val node = runCatching { holder.session.onQueryForwardNode(request.nodeId) }.getOrNull()
             ?: return ForwardNodeResponse.newBuilder().setFound(false).build()
         return ForwardNodeResponse.newBuilder()

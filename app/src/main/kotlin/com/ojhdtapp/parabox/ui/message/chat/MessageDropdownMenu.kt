@@ -101,7 +101,8 @@ fun MessageDropdownMenu(
         val messageImages = message.contents.filterIsInstance<ParaboxImage>()
         val messageVideos = message.contents.filterIsInstance<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo>()
         val messageFiles = message.contents.filterIsInstance<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile>()
-        val hasTextContent = message.contents.any { it is ParaboxPlainText || it is ParaboxAnnotatedText }
+        val copyableText = com.ojhdtapp.parabox.core.util.MessageClipboardHelper.extractCopyableText(message.contents)
+        val hasTextContent = copyableText.isNotBlank()
         if (messageImages.isNotEmpty()) {
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.add_meme)) },
@@ -124,6 +125,18 @@ fun MessageDropdownMenu(
                 leadingIcon = {
                     Icon(
                         Icons.Outlined.FileDownload,
+                        contentDescription = null
+                    )
+                })
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = "复制图片") },
+                onClick = {
+                    onEvent(MessagePageEvent.CopyImageToClipboard(messageImages.first()))
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.ContentCopy,
                         contentDescription = null
                     )
                 })
@@ -187,8 +200,13 @@ fun MessageDropdownMenu(
             })
         if (hasTextContent) {
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.copy_to_clipboard)) },
+                text = {
+                    Text(
+                        text = if (messageImages.isNotEmpty()) "复制文字" else stringResource(R.string.copy_to_clipboard)
+                    )
+                },
                 onClick = {
+                    onEvent(MessagePageEvent.CopyTextToClipboard(copyableText))
                     onDismiss()
                 },
                 leadingIcon = {

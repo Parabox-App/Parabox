@@ -171,7 +171,12 @@ data class ParaboxQuoteReply(
 @Parcelize
 @Serializable
 data class ParaboxForward(
-    val list: List<ForwardNode>
+    val list: List<ForwardNode> = emptyList(),
+    val id: String? = null,
+    val title: String? = null,
+    val summary: String? = null,
+    val preview: List<String> = emptyList(),
+    val isLoaded: Boolean = false,
 ): ParaboxMessageElement {
     @Parcelize
     @Serializable
@@ -182,8 +187,15 @@ data class ParaboxForward(
         val messages: List<ParaboxMessageElement>
     ) : Parcelable
 
+    fun resolveForwardId(): String? =
+        id?.takeIf { it.isNotBlank() } ?: list.singleOrNull()?.id?.takeIf { it.isNotBlank() }
+
+    fun hasLoadedNodes(): Boolean =
+        isLoaded || list.size > 1 || list.any { it.sender != null || it.id.isNullOrBlank() }
+
     override fun contentToString(): String {
-        return "[合并转发]"
+        val label = title?.takeIf { it.isNotBlank() }
+        return if (label != null) "[合并转发] $label" else "[合并转发]"
     }
 
     override fun getType(): Int {

@@ -40,6 +40,7 @@ sealed interface MessagePageEvent : UiEvent {
     data class ToggleToolbar(val toolbar: ToolbarState): MessagePageEvent
     data class UpdateEditAreaMode(val mode: EditAreaMode): MessagePageEvent
     data class UpdateAudioRecorderState(val state: AudioRecorderState): MessagePageEvent
+    data object ConsumeAudioPlayButtonAnimation : MessagePageEvent
     data class ExpandImagePreviewerMenu(val expand: Boolean): MessagePageEvent
     data class ExpandImagePreviewerToolbar(val expand: Boolean): MessagePageEvent
     data class UpdateImagePreviewerSnapshotList(val list: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>, val targetElementIndex: Int) : MessagePageEvent
@@ -62,6 +63,8 @@ sealed interface MessagePageEvent : UiEvent {
         val onFailure: () -> Unit = {},
     ) : MessagePageEvent
     data class SaveImagesToLocal(val images: List<ParaboxImage>) : MessagePageEvent
+    data class CopyTextToClipboard(val text: String) : MessagePageEvent
+    data class CopyImageToClipboard(val image: ParaboxImage) : MessagePageEvent
     data class ChooseImageUri(val imageUri: Uri): MessagePageEvent
     data class ChooseQuoteReply(val model: ChatPageUiModel.MessageWithSender?): MessagePageEvent
     data class ShowVoicePermissionDeniedDialog(val open: Boolean): MessagePageEvent
@@ -111,6 +114,26 @@ sealed interface MessagePageEvent : UiEvent {
     data class OpenLocationPreviewer(val location: ParaboxLocation): MessagePageEvent
     data object CloseLocationPreviewer: MessagePageEvent
     data class ExpandLocationPreviewerMenu(val expand: Boolean): MessagePageEvent
+    data class LoadForwardMessage(
+        val messageId: Long,
+        val extensionId: Long,
+        val forwardId: String,
+    ) : MessagePageEvent
+    data class OnForwardMessageLoaded(
+        val forwardId: String,
+        val loaded: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward,
+    ) : MessagePageEvent
+    data class OnForwardMessageLoadFailed(
+        val forwardId: String,
+        val errorMessage: String,
+    ) : MessagePageEvent
+    data class OpenForwardViewer(
+        val messageId: Long,
+        val extensionId: Long,
+        val forward: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward,
+    ) : MessagePageEvent
+    data object PopForwardViewer : MessagePageEvent
+    data object CloseForwardViewer : MessagePageEvent
     data class QueryLatestMessageSenderOfChatWithCache(val senderId: Long): MessagePageEvent {
         override val lock: Boolean
             get() = true

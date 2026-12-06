@@ -467,6 +467,12 @@ message ForwardNodeProto {
 
 message ForwardElementProto {
   repeated ForwardNodeProto nodes = 1;
+  bool has_id = 2;
+  string id = 3;
+  string title = 4;
+  string summary = 5;
+  repeated string preview = 6;
+  bool is_loaded = 7;
 }
 
 message AnnotatedTextElementProto {
@@ -557,6 +563,10 @@ message ForwardNodeRequest {
 message ForwardNodeResponse {
   bool found = 1;
   ForwardNodeProto node = 2;
+  repeated ForwardNodeProto nodes = 3;
+  string title = 4;
+  string summary = 5;
+  repeated string preview = 6;
 }
 
 message RegisterPushTokenRequest {

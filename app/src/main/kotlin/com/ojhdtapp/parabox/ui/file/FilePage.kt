@@ -158,6 +158,7 @@ import com.ojhdtapp.parabox.ui.common.clearFocusOnKeyboardDismiss
 import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
 import com.ojhdtapp.parabox.ui.navigation.rememberAppPaneScaffoldDirective
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
+import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import kotlinx.coroutines.flow.collectLatest
@@ -377,7 +378,12 @@ fun FilePage(
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                modifier = Modifier.snackbarBottomBarPadding(),
+                hostState = snackbarHostState,
+            )
+        },
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(
             WindowInsets.displayCutout.only(WindowInsetsSides.Bottom)
         ),

@@ -41,4 +41,10 @@ interface MessageRepository {
         contentTypesMask: Int,
         limit: Int = 200,
     ): Flow<List<QueryMessage>>
+
+    suspend fun updateLoadedForward(
+        messageId: Long,
+        targetForwardId: String,
+        loadedForward: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward,
+    ): Boolean
 }

@@ -47,6 +47,9 @@ data class MessagePageState(
         val openDeleteMessageConfirmDialog: Boolean = false,
         val imagePreviewerState: ImagePreviewerState = ImagePreviewerState(),
         val locationPreviewerState: LocationPreviewerState = LocationPreviewerState(),
+        val forwardViewerState: ForwardViewerState = ForwardViewerState(),
+        val loadingForwardIds: Set<String> = emptySet(),
+        val forwardErrors: Map<String, String> = emptyMap(),
         val editAreaState: EditAreaState = EditAreaState(),
         val infoAreaState: InfoAreaState = InfoAreaState(),
         val chatSearchState: ChatSearchState = ChatSearchState(),
@@ -54,6 +57,7 @@ data class MessagePageState(
         val sendingStates: Map<Long, MessageSendStatus> = emptyMap(),
         val transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyMap(),
         val historySyncState: com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus = com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus.IDLE,
+        val animateAudioPlayButtonUri: String? = null,
     )
 
     data class EditAreaState @OptIn(ExperimentalFoundationApi::class) constructor(
@@ -151,6 +155,13 @@ data class MessagePageState(
         val visible: Boolean = false,
         val location: ParaboxLocation? = null,
         val expandMenu: Boolean = false,
+    )
+
+    data class ForwardViewerState(
+        val visible: Boolean = false,
+        val rootMessageId: Long = -1L,
+        val extensionId: Long = -1L,
+        val stack: List<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward> = emptyList(),
     )
 
     data class LocationPickerState(

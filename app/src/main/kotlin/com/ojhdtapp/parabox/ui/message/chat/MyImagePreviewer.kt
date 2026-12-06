@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreVert
@@ -232,6 +233,31 @@ fun MyImagePreviewer(
                                             Icon(
                                                 imageVector = Icons.Outlined.FileDownload,
                                                 contentDescription = "download"
+                                            )
+                                        })
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text("复制图片")
+                                        },
+                                        onClick = {
+                                            onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))
+                                            try {
+                                                val image =
+                                                    state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
+                                                        ?: throw NoSuchElementException("id lost")
+                                                onEvent(MessagePageEvent.CopyImageToClipboard(image))
+                                            } catch (e: NoSuchElementException) {
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(R.string.cannot_locate_img),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = "copy"
                                             )
                                         })
                                 }

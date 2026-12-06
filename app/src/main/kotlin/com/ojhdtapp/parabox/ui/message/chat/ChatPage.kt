@@ -791,6 +791,13 @@ fun NormalChatPage(
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             Box(modifier = Modifier.weight(1f)) {
+                                val showLiveRecordingBubble = editState.mode == EditAreaMode.AUDIO_RECORDER &&
+                                    editState.audioRecorderState !is AudioRecorderState.Ready
+                                LaunchedEffect(showLiveRecordingBubble) {
+                                    if (showLiveRecordingBubble) {
+                                        lazyListState.animateScrollToItem(0)
+                                    }
+                                }
                                 SelectionContainer(modifier = Modifier.fillMaxSize()) {
                                     LazyColumn(
                                         modifier = Modifier.fillMaxSize().then(imeScrollModifier),
@@ -798,6 +805,16 @@ fun NormalChatPage(
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         reverseLayout = true,
                                     ) {
+                                        if (showLiveRecordingBubble) {
+                                            item(key = "live_recording_audio_bubble") {
+                                                com.ojhdtapp.parabox.ui.message.chat.contents_layout.LiveRecordingAudioBubble(
+                                                    modifier = Modifier.animateItem(),
+                                                    recorderState = editState.audioRecorderState,
+                                                    recordedAudioFile = editState.recordedAudioFile,
+                                                    recordedDurationMs = editState.recordedAudioDurationMs,
+                                                )
+                                            }
+                                        }
                                         items(
                                             count = messageLazyPagingItems.itemCount,
                                             key = messageLazyPagingItems.itemKey { it.id },
@@ -987,6 +1004,12 @@ fun NormalChatPage(
                 )
             }
         }
+
+        ForwardViewerDialog(
+            state = state.chatDetail,
+            previewerState = previewerState,
+            onEvent = onEvent,
+        )
 
         if (renderPreviewerOverlay) {
             MyImagePreviewer(

@@ -75,6 +75,7 @@ import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.AudioLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.FileLayout
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ForwardLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ImageLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.LocationLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.LoopingVideoLayout
@@ -488,6 +489,38 @@ fun MessageItem(
                                         },
                                         onQuoteReplyClick = onQuoteReplyClick,
                                         resolveQuoteFallback = resolveQuoteFallback,
+                                        loadingForwardIds = state.loadingForwardIds,
+                                        forwardErrors = state.forwardErrors,
+                                        onLoadForwardClick = { forwardId ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                onEvent(
+                                                    MessagePageEvent.LoadForwardMessage(
+                                                        messageId = messageWithSender.message.messageId,
+                                                        extensionId = messageWithSender.message.extensionId,
+                                                        forwardId = forwardId,
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onOpenForwardClick = { forward ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                onEvent(
+                                                    MessagePageEvent.OpenForwardViewer(
+                                                        messageId = messageWithSender.message.messageId,
+                                                        extensionId = messageWithSender.message.extensionId,
+                                                        forward = forward,
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        animateAudioPlayButtonUri = state.animateAudioPlayButtonUri,
+                                        onAudioPlayButtonEntranceConsumed = {
+                                            onEvent(MessagePageEvent.ConsumeAudioPlayButtonAnimation)
+                                        },
                                     )
                                 }
                             }
@@ -541,6 +574,12 @@ private fun ParaboxMessageElement.toLayout(
     onLocationClick: (ParaboxLocation) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit,
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)?,
+    loadingForwardIds: Set<String> = emptySet(),
+    forwardErrors: Map<String, String> = emptyMap(),
+    onLoadForwardClick: (forwardId: String) -> Unit = {},
+    onOpenForwardClick: (ParaboxForward) -> Unit = {},
+    animateAudioPlayButtonUri: String? = null,
+    onAudioPlayButtonEntranceConsumed: () -> Unit = {},
 ) {
     when (this) {
         is ParaboxPlainText -> PlainTextLayout(text = buildAnnotatedString {
@@ -609,14 +648,22 @@ private fun ParaboxMessageElement.toLayout(
             )
         }
 
-        is ParaboxAudio -> AudioLayout(
-            elementId = elementId,
-            resourceInfo = resourceInfo,
-            lengthSeconds = length,
-            fileName = fileName,
-            textColor = textColor,
-            isSentByMe = isSentByMe,
-        )
+        is ParaboxAudio -> {
+            val resUri = resourceInfo.getModel()?.toString()
+            val shouldAnimatePlayButton = isSentByMe &&
+                !animateAudioPlayButtonUri.isNullOrBlank() &&
+                resUri == animateAudioPlayButtonUri
+            AudioLayout(
+                elementId = elementId,
+                resourceInfo = resourceInfo,
+                lengthSeconds = length,
+                fileName = fileName,
+                textColor = textColor,
+                isSentByMe = isSentByMe,
+                animatePlayButtonEntrance = shouldAnimatePlayButton,
+                onPlayButtonEntranceConsumed = onAudioPlayButtonEntranceConsumed,
+            )
+        }
         is ParaboxVideo -> VideoLayout(
             video = this,
             elementId = elementId,
@@ -662,7 +709,17 @@ private fun ParaboxMessageElement.toLayout(
                 onClick = quoteId?.let { targetUid -> { onQuoteReplyClick(targetUid) } },
             )
         }
-        is ParaboxForward -> {}
+        is ParaboxForward -> {
+            val forwardId = resolveForwardId()
+            ForwardLayout(
+                forward = this,
+                textColor = textColor,
+                isLoading = forwardId != null && forwardId in loadingForwardIds,
+                errorMessage = forwardId?.let { forwardErrors[it] },
+                onLoadClick = forwardId?.let { id -> { onLoadForwardClick(id) } },
+                onOpenClick = { onOpenForwardClick(this) },
+            )
+        }
         is ParaboxUnsupported -> UnsupportedLayout()
     }
 }
