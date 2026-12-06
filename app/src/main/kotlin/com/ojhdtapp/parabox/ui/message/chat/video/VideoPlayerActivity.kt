@@ -472,6 +472,11 @@ class VideoPlayerActivity : AppCompatActivity() {
                 putExtra(EXTRA_WIDTH, video.width)
                 putExtra(EXTRA_HEIGHT, video.height)
                 putExtra(EXTRA_DURATION_MS, video.length)
+                val parsedUri = android.net.Uri.parse(uri)
+                if (parsedUri.scheme == "content") {
+                    clipData = android.content.ClipData.newRawUri("video", parsedUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
                 if (context !is android.app.Activity) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -539,7 +544,20 @@ private fun VideoPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                playbackError = error.localizedMessage ?: "视频播放失败"
+                var cause: Throwable? = error
+                var isPermissionDenied = false
+                while (cause != null) {
+                    if (cause is SecurityException) {
+                        isPermissionDenied = true
+                        break
+                    }
+                    cause = cause.cause
+                }
+                playbackError = if (isPermissionDenied) {
+                    "本地视频文件权限已过期或已被移除"
+                } else {
+                    error.localizedMessage ?: "视频播放失败"
+                }
             }
         }
         player.addListener(listener)

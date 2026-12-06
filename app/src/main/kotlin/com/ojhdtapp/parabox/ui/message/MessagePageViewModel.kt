@@ -2227,17 +2227,43 @@ class MessagePageViewModel @Inject constructor(
             val enrichedContents = withContext(Dispatchers.IO) {
                 sendMessage.contents.map { element ->
                     when {
-                        element is ParaboxVideo && (element.length <= 0L || element.width <= 0 || element.height <= 0) -> {
+                        element is ParaboxVideo -> {
                             val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
                             if (localUri != null) {
-                                val probed = com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.probeLocalVideo(context, localUri)
+                                val (effectiveUri, stagedSize) = if (
+                                    localUri.scheme == "content" &&
+                                    !localUri.authority.orEmpty().endsWith(".provider")
+                                ) {
+                                    val staged = fileUtil.stageUriForPersistentUpload(
+                                        localUri,
+                                        element.fileName ?: "video.mp4",
+                                    )
+                                    val stagedUri = staged?.let { fileUtil.getUriForFile(it) }
+                                    if (staged != null && stagedUri != null) {
+                                        stagedUri to staged.length()
+                                    } else {
+                                        localUri to 0L
+                                    }
+                                } else {
+                                    localUri to 0L
+                                }
+                                val needsProbe = element.length <= 0L || element.width <= 0 || element.height <= 0
+                                val probed = if (needsProbe) {
+                                    com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.probeLocalVideo(context, effectiveUri)
+                                } else {
+                                    null
+                                }
                                 element.copy(
-                                    length = element.length.takeIf { it > 0L } ?: probed.durationMs,
-                                    fileName = element.fileName ?: probed.fileName ?: "video.mp4",
-                                    fileSize = element.fileSize.takeIf { it > 0L } ?: probed.fileSize,
-                                    width = element.width.takeIf { it > 0 } ?: probed.width,
-                                    height = element.height.takeIf { it > 0 } ?: probed.height,
-                                    mimeType = element.mimeType ?: probed.mimeType ?: "video/mp4",
+                                    length = element.length.takeIf { it > 0L } ?: probed?.durationMs ?: 0L,
+                                    fileName = element.fileName ?: probed?.fileName ?: "video.mp4",
+                                    fileSize = element.fileSize.takeIf { it > 0L }
+                                        ?: stagedSize.takeIf { it > 0L }
+                                        ?: probed?.fileSize
+                                        ?: 0L,
+                                    width = element.width.takeIf { it > 0 } ?: probed?.width ?: 0,
+                                    height = element.height.takeIf { it > 0 } ?: probed?.height ?: 0,
+                                    mimeType = element.mimeType ?: probed?.mimeType ?: "video/mp4",
+                                    resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(effectiveUri),
                                 )
                             } else {
                                 element

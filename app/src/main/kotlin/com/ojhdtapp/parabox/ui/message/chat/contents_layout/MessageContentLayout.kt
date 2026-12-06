@@ -824,11 +824,18 @@ fun VideoLayout(
         if (explicitThumb != null) {
             explicitThumb
         } else {
-            // Fall back to Coil VideoFrameDecoder for local video URIs
+            // Fall back to Coil VideoFrameDecoder for local video URIs, or derived QQ thumbnail URI
             when (val res = video.resourceInfo) {
                 is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
                 is ParaboxResourceInfo.ParaboxSyncedInfo ->
                     (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                is ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo -> {
+                    if (res.url.contains("/media/qq_video_")) {
+                        res.url.replace("/media/qq_video_", "/media/qq_video_thumb_")
+                    } else {
+                        null
+                    }
+                }
                 else -> null
             }
         }
