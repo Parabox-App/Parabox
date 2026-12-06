@@ -310,7 +310,12 @@ class ChatRepositoryImpl @Inject constructor(
                 )
             )
         }
-        if (targetId > 0L) db.chatDao.getChatByIdWithoutObserve(targetId)?.toChat() else null
+        if (targetId > 0L) {
+            MainRepositoryImpl.invalidateCompiledChatsCache()
+            db.chatDao.getChatByIdWithoutObserve(targetId)?.toChat()
+        } else {
+            null
+        }
     }
 
     companion object {

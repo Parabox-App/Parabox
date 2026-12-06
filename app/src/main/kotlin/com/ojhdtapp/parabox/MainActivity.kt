@@ -53,6 +53,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.flowWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -228,8 +229,8 @@ class MainActivity : AppCompatActivity() {
             val contactPageViewModel = hiltViewModel<ContactPageViewModel>()
             val settingPageViewModel = hiltViewModel<SettingPageViewModel>()
 
-            val mainSharedState by mainSharedViewModel.uiState.collectAsState()
-            val messageState by messagePageViewModel.uiState.collectAsState()
+            val mainSharedState by mainSharedViewModel.uiState.collectAsStateWithLifecycle()
+            val messageState by messagePageViewModel.uiState.collectAsStateWithLifecycle()
 
             val darkTheme = mainSharedState.datastore.darkMode.isDarkTheme()
             DisposableEffect(darkTheme) {

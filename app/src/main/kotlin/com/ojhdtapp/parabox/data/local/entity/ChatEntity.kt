@@ -2,12 +2,19 @@ package com.ojhdtapp.parabox.data.local.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 
-@Entity(tableName = "chat_entity")
+@Entity(
+    tableName = "chat_entity",
+    indices = [
+        Index(value = ["pkg", "extensionId", "uid"]),
+        Index(value = ["latestMessageId"]),
+    ],
+)
 data class ChatEntity(
     val name: String?,
     val avatar: ParaboxResourceInfo,

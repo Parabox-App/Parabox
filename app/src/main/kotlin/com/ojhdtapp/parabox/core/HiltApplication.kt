@@ -12,7 +12,6 @@ import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
-import coil.util.DebugLogger
 import com.ojhdtapp.parabox.core.util.ExtensionResourceFetcher
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
 import dagger.hilt.android.HiltAndroidApp
@@ -58,7 +57,7 @@ class HiltApplication : Application(), Configuration.Provider, ImageLoaderFactor
                     .directory(File(cacheDir, "coil_media_cache"))
                     .build()
             }
-            .logger(DebugLogger())
+            .allowRgb565(true)
             .build()
     }
 

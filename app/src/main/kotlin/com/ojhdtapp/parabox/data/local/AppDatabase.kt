@@ -27,7 +27,7 @@ import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
         AutomationRuleEntity::class,
         AutomationLogEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -148,6 +148,23 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_automation_log_entity_status_triggeredAt` ON `automation_log_entity` (`status`, `triggeredAt`)"
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_message_entity_timestamp_messageId` ON `message_entity` (`timestamp`, `messageId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_chat_entity_pkg_extensionId_uid` ON `chat_entity` (`pkg`, `extensionId`, `uid`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_chat_entity_latestMessageId` ON `chat_entity` (`latestMessageId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_contact_entity_pkg_connectionId_uid` ON `contact_entity` (`pkg`, `connectionId`, `uid`)"
                 )
             }
         }

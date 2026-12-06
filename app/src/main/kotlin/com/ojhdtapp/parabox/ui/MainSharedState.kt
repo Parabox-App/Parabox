@@ -34,7 +34,7 @@ data class MainSharedState(
         val localAvatarUri: Uri = Uri.EMPTY,
         val enabledChatFilterList: List<ChatFilter> = emptyList(),
 
-        val enableMarqueeEffectOnChatName: Boolean = true,
+        val enableMarqueeEffectOnChatName: Boolean = false,
         val enableSwipeToDismiss: Boolean = true,
         val displayAvatarOnTopAppBar: Boolean = true,
         val displayTimeOnEachMsg: Boolean = false,

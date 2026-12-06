@@ -13,16 +13,13 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.atomicfu.atomic
-import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.ObsoleteCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,7 +27,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 
@@ -40,62 +37,57 @@ class KtorCloudServiceImpl(
     val fileUtil: FileUtil,
     val ktorClient: HttpClient
 ) : ParaboxCloudService {
-    init {
-        GlobalScope.launch(Dispatchers.IO) {
-            delay(1000)
-            Log.d("KtorCloudServiceImpl", "KtorCloudServiceImpl init")
-            while (true) {
-                if (stateFlowQueue.isNotEmpty()) {
-                    val stateFlow = stateFlowQueue.poll()
-                    if (stateFlow == null) {
-                        delay(1000)
-                        continue
-                    }
-                    if (stateFlow.value is ParaboxCloudStatus.Waiting) {
-                        when ((stateFlow.value as ParaboxCloudStatus.Waiting).resourceInfo) {
-                            is ParaboxResourceInfo.ParaboxLocalInfo -> {
-                                continue
-                            }
-                            is ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo -> {
-                                val remoteResource =
-                                    (stateFlow.value as ParaboxCloudStatus.Waiting).resourceInfo as ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo
-                                val destFile = FileUtil.createTempFile(
-                                    context,
-                                    FileUtil.DEFAULT_AUDIO_NAME,
-                                    FileUtil.DEFAULT_AUDIO_EXTENSION
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val downloadChannel = Channel<MutableStateFlow<ParaboxCloudStatus>>(Channel.UNLIMITED)
+    private val workerStarted = AtomicBoolean(false)
+
+    private fun ensureWorkerStarted() {
+        if (!workerStarted.compareAndSet(false, true)) return
+        serviceScope.launch {
+            Log.d("KtorCloudServiceImpl", "KtorCloudServiceImpl worker started")
+            for (stateFlow in downloadChannel) {
+                val waiting = stateFlow.value as? ParaboxCloudStatus.Waiting ?: continue
+                when (val resourceInfo = waiting.resourceInfo) {
+                    is ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo -> {
+                        val destFile = FileUtil.createTempFile(
+                            context,
+                            FileUtil.DEFAULT_AUDIO_NAME,
+                            FileUtil.DEFAULT_AUDIO_EXTENSION
+                        )
+                        val res = runCatching {
+                            download(resourceInfo.url, destFile, stateFlow)
+                        }.onFailure {
+                            Log.e("KtorCloudServiceImpl", "Download failed: ${resourceInfo.url}", it)
+                        }.getOrDefault(false)
+                        if (res) {
+                            val localUri = fileUtil.getUriForFile(destFile)
+                            if (localUri != null) {
+                                stateFlow.value = ParaboxCloudStatus.Synced(
+                                    localUri = localUri,
+                                    remoteUrl = resourceInfo.url
                                 )
-                                val res = download(remoteResource.url, destFile, stateFlow)
-                                if (res) {
-                                    stateFlow.value = ParaboxCloudStatus.Synced(
-                                        localUri = fileUtil.getUriForFile(destFile)!!,
-                                        remoteUrl = remoteResource.url
-                                    )
-                                } else {
-                                    stateFlow.value = ParaboxCloudStatus.Failed
-                                }
+                            } else {
+                                stateFlow.value = ParaboxCloudStatus.Failed
                             }
-                            else -> {
-                                continue
-                            }
+                        } else {
+                            stateFlow.value = ParaboxCloudStatus.Failed
                         }
-                    } else {
-                        continue
                     }
+                    else -> continue
                 }
             }
         }
     }
-    private val stateFlowQueue = ConcurrentLinkedQueue<MutableStateFlow<ParaboxCloudStatus>>()
-
 
     override suspend fun upload(localResource: ParaboxResourceInfo.ParaboxLocalInfo): Flow<ParaboxCloudStatus> {
         return MutableStateFlow(ParaboxCloudStatus.Waiting(localResource))
     }
 
     override suspend fun download(remoteResource: ParaboxResourceInfo.ParaboxRemoteInfo): Flow<ParaboxCloudStatus> {
-        return MutableStateFlow(ParaboxCloudStatus.Waiting(remoteResource)).also {
-            stateFlowQueue.add(it as MutableStateFlow<ParaboxCloudStatus>)
-        }
+        ensureWorkerStarted()
+        val stateFlow = MutableStateFlow<ParaboxCloudStatus>(ParaboxCloudStatus.Waiting(remoteResource))
+        downloadChannel.trySend(stateFlow)
+        return stateFlow
     }
 
     suspend fun download(
@@ -106,7 +98,7 @@ class KtorCloudServiceImpl(
         headers: Map<String, String> = mapOf()
     ): Boolean {
         return coroutineScope {
-            var threadCnt = if(threadCount == 0 || threadCount < 0) MAX_THREAD else threadCount
+            var threadCnt = if (threadCount <= 0) MAX_THREAD else threadCount
             val url = URL(urlAdr)
             val connection = withContext(Dispatchers.IO) { url.openConnection() } as HttpURLConnection
             headers.forEach { (k, v) ->
@@ -114,38 +106,37 @@ class KtorCloudServiceImpl(
             }
             connection.requestMethod = "GET"
             connection.connectTimeout = 5000
-            val responseCode = connection.responseCode
+            val responseCode = withContext(Dispatchers.IO) { connection.responseCode }
             if (responseCode == 200) {
                 val contentLength = connection.contentLength
+                connection.disconnect()
                 if (contentLength <= 0) {
-                    downloadByKtor(url, dest)
-                } else {
-                    withContext(Dispatchers.IO) {
-                        val raf = RandomAccessFile(dest, "rw")
+                    return@coroutineScope downloadByKtor(url, dest)
+                }
+                withContext(Dispatchers.IO) {
+                    RandomAccessFile(dest, "rw").use { raf ->
                         raf.setLength(contentLength.toLong())
-                        raf.close()
                     }
                 }
                 if (contentLength <= 1024 * 1024) {
                     threadCnt = 1
                 }
-                var blockSize = (contentLength * (1.0 / threadCnt)).roundToInt()
-                connection.disconnect()
+                var blockSize = (contentLength * (1.0 / threadCnt)).roundToInt().coerceAtLeast(1)
                 val progress = atomic(0)
-                val channel = Channel<Int>()
+                val channel = Channel<Int>(Channel.BUFFERED)
                 var processed = 0
-                repeat(threadCnt) {
-                    if (processed + blockSize != contentLength && it == threadCnt - 1) {
+                val jobs = List(threadCnt) { index ->
+                    if (processed + blockSize != contentLength && index == threadCnt - 1) {
                         blockSize = contentLength - processed
                     }
                     val start = processed
                     val end = processed + blockSize - 1
-                    GlobalScope.launch(Dispatchers.IO) {
+                    processed += blockSize
+                    launch(Dispatchers.IO) {
                         reallyDownload(url, start, end, dest, channel)
                     }
-                    processed += blockSize
                 }
-                withTimeoutOrNull(1.minutes) {
+                val completed = withTimeoutOrNull(1.minutes) {
                     while (progress.value < contentLength) {
                         stateFlow.value = ParaboxCloudStatus.Downloading(
                             remotePath = urlAdr,
@@ -153,15 +144,22 @@ class KtorCloudServiceImpl(
                             total = contentLength.toLong(),
                             speed = 0
                         )
-                        if(progress.addAndGet(channel.receive()) >= contentLength) {
+                        if (progress.addAndGet(channel.receive()) >= contentLength) {
                             break
                         }
                     }
-                    return@withTimeoutOrNull true
-                } ?: dest.delete()
-                true
+                    true
+                } == true
+                jobs.forEach { if (it.isActive) it.cancel() }
+                channel.close()
+                if (!completed) {
+                    dest.delete()
+                }
+                completed
+            } else {
+                connection.disconnect()
+                false
             }
-            false
         }
     }
 
@@ -178,45 +176,37 @@ class KtorCloudServiceImpl(
             }
             return true
         } else {
-            Log.e("KtorCloudServiceImpl","文件下载失败: ${respond.status}")
+            Log.e("KtorCloudServiceImpl", "文件下载失败: ${respond.status}")
         }
         return false
     }
 
     private suspend fun reallyDownload(url: URL, start: Int, end: Int, dest: File, channel: Channel<Int>) {
-        val openConnection: HttpURLConnection = withContext(Dispatchers.IO) { url.openConnection() } as HttpURLConnection
-        openConnection.requestMethod = "GET"
-        openConnection.connectTimeout = 5000
-        openConnection.setRequestProperty("range", "bytes=$start-$end")
-        val responseCode = openConnection.responseCode
-        if (responseCode == 206) {
-            val inputStream = openConnection.inputStream
-            val raf = withContext(Dispatchers.IO) {
-                RandomAccessFile(dest, "rw").also {
-                    it.seek(start.toLong())
-                }
-            }
-            var len: Int
-            val buf = ByteArray(1024)
-            var flag = true
-            while (flag) {
-                len = withContext(Dispatchers.IO) {
-                    inputStream.read(buf)
-                }
-                flag = len != -1
-                if (flag) {
-                    withContext(Dispatchers.IO) {
-                        raf.write(buf, 0, len)
+        withContext(Dispatchers.IO) {
+            val openConnection = url.openConnection() as HttpURLConnection
+            try {
+                openConnection.requestMethod = "GET"
+                openConnection.connectTimeout = 5000
+                openConnection.setRequestProperty("range", "bytes=$start-$end")
+                val responseCode = openConnection.responseCode
+                if (responseCode == 206) {
+                    openConnection.inputStream.use { inputStream ->
+                        RandomAccessFile(dest, "rw").use { raf ->
+                            raf.seek(start.toLong())
+                            val buf = ByteArray(16 * 1024)
+                            while (true) {
+                                val len = inputStream.read(buf)
+                                if (len == -1) break
+                                raf.write(buf, 0, len)
+                                channel.send(len)
+                            }
+                        }
                     }
-                    channel.send(len)
                 }
-            }
-            withContext(Dispatchers.IO) {
-                inputStream.close()
-                raf.close()
+            } finally {
+                openConnection.disconnect()
             }
         }
-        openConnection.disconnect()
     }
 
     companion object {

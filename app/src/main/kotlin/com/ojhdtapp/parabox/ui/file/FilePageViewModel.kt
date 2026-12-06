@@ -21,13 +21,19 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -44,198 +50,213 @@ class FilePageViewModel @Inject constructor(
     private val oneDriveManager: OneDriveManager,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(FilePageState())
-    val uiState: StateFlow<FilePageState> = _uiState.asStateFlow()
+    private val _localState = MutableStateFlow(FilePageState())
 
     private val _uiEffect = MutableSharedFlow<FilePageUiEvent>()
     val uiEffect: SharedFlow<FilePageUiEvent> = _uiEffect.asSharedFlow()
 
     val activeTransferCountFlow = transferManager.observeActiveCount()
 
-    init {
-        viewModelScope.launch {
-            database.chatDao.getAllChats().collect { entities ->
-                _uiState.update {
-                    it.copy(
-                        allChats = entities.map { entity -> entity.toChat() },
-                        chatPickerLoadState = com.ojhdtapp.parabox.core.util.LoadState.SUCCESS,
-                    )
-                }
-            }
-        }
+    private data class RecentMediaBundle(
+        val items: List<WorkMediaItem> = emptyList(),
+        val availableConnections: List<ConnectionFilterOption> = emptyList(),
+        val allConnectionOptions: List<ConnectionFilterOption> = emptyList(),
+    )
 
-        viewModelScope.launch {
-            googleDriveManager.state.collect { driveState ->
-                _uiState.update { it.copy(googleDrive = driveState) }
-            }
-        }
+    private data class TransferBundle(
+        val tasks: List<com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyList(),
+        val tasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyMap(),
+    )
 
-        viewModelScope.launch {
-            oneDriveManager.state.collect { odState ->
-                _uiState.update { it.copy(oneDrive = odState) }
-            }
-        }
+    private data class AutomationBundle(
+        val rules: List<AutomationRuleEntity> = emptyList(),
+        val logs: List<com.ojhdtapp.parabox.data.local.entity.AutomationLogEntity> = emptyList(),
+    )
 
-        viewModelScope.launch {
-            transferManager.observeAllTasks().collect { tasks ->
-                val map = buildMap {
-                    tasks.forEach { task ->
-                        if (!containsKey(task.resourceKey)) {
-                            put(task.resourceKey, task)
-                        }
+    private val allChatsFlow = database.chatDao.getAllChats()
+        .conflate()
+        .map { entities -> entities.map { entity -> entity.toChat() } }
+        .onEach { delay(500L) }
+        .flowOn(Dispatchers.IO)
+
+    private val transferBundleFlow = transferManager.observeAllTasks()
+        .conflate()
+        .map { tasks ->
+            val map = buildMap {
+                tasks.forEach { task ->
+                    if (!containsKey(task.resourceKey)) {
+                        put(task.resourceKey, task)
                     }
                 }
-                _uiState.update {
-                    it.copy(
-                        transferTasks = tasks,
-                        tasksByResourceKey = map,
-                    )
+            }
+            TransferBundle(tasks = tasks, tasksByResourceKey = map)
+        }
+        .flowOn(Dispatchers.IO)
+
+    private val recentMediaFlow = run {
+        val mask = (1 shl ParaboxMessageElement.Companion.TYPE.FILE.ordinal) or
+            (1 shl ParaboxMessageElement.Companion.TYPE.VIDEO.ordinal)
+        combine(
+            messageRepository.observeMessagesByContentTypes(mask, limit = 200)
+                .conflate()
+                .onEach { delay(500L) },
+            database.connectionInfoDao.getConnectionInfoList().conflate(),
+            extensionManager.connectionFlow,
+        ) { queryMessages, connInfos, liveConnections ->
+            val connNameById = buildMap<Long, String> {
+                connInfos.forEach { info ->
+                    put(info.connectionId, info.alias.ifBlank { info.name })
+                }
+                liveConnections.forEach { conn ->
+                    put(conn.connectionId, conn.alias.ifBlank { conn.name })
                 }
             }
-        }
+            val items = mutableListOf<WorkMediaItem>()
+            val connOptionsMap = linkedMapOf<Long, String>()
+            val chatOptionsMap = linkedMapOf<Long, String>()
 
-        viewModelScope.launch {
-            val mask = (1 shl ParaboxMessageElement.Companion.TYPE.FILE.ordinal) or
-                (1 shl ParaboxMessageElement.Companion.TYPE.VIDEO.ordinal)
-            combine(
-                messageRepository.observeMessagesByContentTypes(mask, limit = 200),
-                database.connectionInfoDao.getConnectionInfoList(),
-                extensionManager.connectionFlow,
-            ) { queryMessages, connInfos, liveConnections ->
-                val connNameById = buildMap<Long, String> {
-                    connInfos.forEach { info ->
-                        put(info.connectionId, info.alias.ifBlank { info.name })
-                    }
-                    liveConnections.forEach { conn ->
-                        put(conn.connectionId, conn.alias.ifBlank { conn.name })
-                    }
-                }
-                val items = mutableListOf<WorkMediaItem>()
-                val connOptionsMap = linkedMapOf<Long, String>()
-                val chatOptionsMap = linkedMapOf<Long, String>()
+            queryMessages.forEach { qm ->
+                val msg = qm.message
+                val chatName = qm.chat?.name?.takeIf { it.isNotBlank() } ?: "未知会话"
+                val connId = msg.extensionId
+                val connName = connNameById[connId] ?: msg.pkg.substringAfterLast('.').ifBlank { "未知连接" }
+                if (connId > 0L) connOptionsMap.putIfAbsent(connId, connName)
+                if (msg.chatId > 0L) chatOptionsMap.putIfAbsent(msg.chatId, chatName)
 
-                queryMessages.forEach { qm ->
-                    val msg = qm.message
-                    val chatName = qm.chat?.name?.takeIf { it.isNotBlank() } ?: "未知会话"
-                    val connId = msg.extensionId
-                    val connName = connNameById[connId] ?: msg.pkg.substringAfterLast('.').ifBlank { "未知连接" }
-                    if (connId > 0L) connOptionsMap.putIfAbsent(connId, connName)
-                    if (msg.chatId > 0L) chatOptionsMap.putIfAbsent(msg.chatId, chatName)
-
-                    msg.contents.forEachIndexed { idx, element ->
-                        when (element) {
-                            is ParaboxFile -> {
-                                val safeName = element.name.ifBlank { "未命名文件" }
-                                val ext = element.extension.ifBlank { safeName.substringAfterLast('.', "") }
-                                val mime = FileUtil.resolveMimeType(safeName)
-                                items.add(
-                                    WorkMediaItem(
-                                        id = "file_${msg.messageId}_$idx",
-                                        messageId = msg.messageId,
-                                        elementIndex = idx,
-                                        isVideo = false,
-                                        fileName = safeName,
-                                        extension = ext,
-                                        fileSize = element.size,
-                                        mimeType = mime,
-                                        category = WorkFileCategory.classify(isVideo = false, extension = ext),
-                                        resourceInfo = element.resourceInfo,
-                                        chatId = msg.chatId,
-                                        chatName = chatName,
-                                        connectionId = connId,
-                                        connectionName = connName,
-                                        timestamp = msg.timestamp,
-                                        localDownloadResourceKey = TransferManager.buildResourceKey(
-                                            element.resourceInfo, TransferDestination.LOCAL, safeName
-                                        ),
-                                        driveUploadResourceKey = TransferManager.buildResourceKey(
-                                            element.resourceInfo, TransferDestination.GOOGLE_DRIVE, safeName
-                                        ),
-                                    )
+                msg.contents.forEachIndexed { idx, element ->
+                    when (element) {
+                        is ParaboxFile -> {
+                            val safeName = element.name.ifBlank { "未命名文件" }
+                            val ext = element.extension.ifBlank { safeName.substringAfterLast('.', "") }
+                            val mime = FileUtil.resolveMimeType(safeName)
+                            items.add(
+                                WorkMediaItem(
+                                    id = "file_${msg.messageId}_$idx",
+                                    messageId = msg.messageId,
+                                    elementIndex = idx,
+                                    isVideo = false,
+                                    fileName = safeName,
+                                    extension = ext,
+                                    fileSize = element.size,
+                                    mimeType = mime,
+                                    category = WorkFileCategory.classify(isVideo = false, extension = ext),
+                                    resourceInfo = element.resourceInfo,
+                                    chatId = msg.chatId,
+                                    chatName = chatName,
+                                    connectionId = connId,
+                                    connectionName = connName,
+                                    timestamp = msg.timestamp,
+                                    localDownloadResourceKey = TransferManager.buildResourceKey(
+                                        element.resourceInfo, TransferDestination.LOCAL, safeName
+                                    ),
+                                    driveUploadResourceKey = TransferManager.buildResourceKey(
+                                        element.resourceInfo, TransferDestination.GOOGLE_DRIVE, safeName
+                                    ),
                                 )
-                            }
-                            is ParaboxVideo -> {
-                                val safeName = element.fileName?.ifBlank { null } ?: "视频_${msg.messageId}.mp4"
-                                val ext = safeName.substringAfterLast('.', "mp4")
-                                val mime = element.mimeType?.ifBlank { null } ?: FileUtil.resolveMimeType(safeName, "video/mp4")
-                                items.add(
-                                    WorkMediaItem(
-                                        id = "video_${msg.messageId}_$idx",
-                                        messageId = msg.messageId,
-                                        elementIndex = idx,
-                                        isVideo = true,
-                                        fileName = safeName,
-                                        extension = ext,
-                                        fileSize = element.fileSize,
-                                        mimeType = mime,
-                                        category = WorkFileCategory.VIDEO,
-                                        durationMs = element.length,
-                                        width = element.width,
-                                        height = element.height,
-                                        resourceInfo = element.resourceInfo,
-                                        thumbnailResourceInfo = element.thumbnailResourceInfo,
-                                        videoElement = element,
-                                        chatId = msg.chatId,
-                                        chatName = chatName,
-                                        connectionId = connId,
-                                        connectionName = connName,
-                                        timestamp = msg.timestamp,
-                                        localDownloadResourceKey = TransferManager.buildResourceKey(
-                                            element.resourceInfo, TransferDestination.LOCAL, safeName
-                                        ),
-                                        driveUploadResourceKey = TransferManager.buildResourceKey(
-                                            element.resourceInfo, TransferDestination.GOOGLE_DRIVE, safeName
-                                        ),
-                                    )
-                                )
-                            }
-                            else -> Unit
+                            )
                         }
+                        is ParaboxVideo -> {
+                            val safeName = element.fileName?.ifBlank { null } ?: "视频_${msg.messageId}.mp4"
+                            val ext = safeName.substringAfterLast('.', "mp4")
+                            val mime = element.mimeType?.ifBlank { null } ?: FileUtil.resolveMimeType(safeName, "video/mp4")
+                            items.add(
+                                WorkMediaItem(
+                                    id = "video_${msg.messageId}_$idx",
+                                    messageId = msg.messageId,
+                                    elementIndex = idx,
+                                    isVideo = true,
+                                    fileName = safeName,
+                                    extension = ext,
+                                    fileSize = element.fileSize,
+                                    mimeType = mime,
+                                    category = WorkFileCategory.VIDEO,
+                                    durationMs = element.length,
+                                    width = element.width,
+                                    height = element.height,
+                                    resourceInfo = element.resourceInfo,
+                                    thumbnailResourceInfo = element.thumbnailResourceInfo,
+                                    videoElement = element,
+                                    chatId = msg.chatId,
+                                    chatName = chatName,
+                                    connectionId = connId,
+                                    connectionName = connName,
+                                    timestamp = msg.timestamp,
+                                    localDownloadResourceKey = TransferManager.buildResourceKey(
+                                        element.resourceInfo, TransferDestination.LOCAL, safeName
+                                    ),
+                                    driveUploadResourceKey = TransferManager.buildResourceKey(
+                                        element.resourceInfo, TransferDestination.GOOGLE_DRIVE, safeName
+                                    ),
+                                )
+                            )
+                        }
+                        else -> Unit
                     }
                 }
-                val allConnOptions = connNameById.entries
-                    .filter { it.key > 0L }
-                    .map { ConnectionFilterOption(it.key, it.value) }
-                Triple(items, connOptionsMap.map { ConnectionFilterOption(it.key, it.value) }, allConnOptions)
-            }.collect { (items, connections, allConnections) ->
-                _uiState.update {
-                    it.copy(
-                        recentItems = items,
-                        availableConnections = connections,
-                        allConnectionOptions = allConnections,
-                    )
-                }
             }
-        }
-
-        viewModelScope.launch {
-            database.automationDao.observeAllRules().collect { rules ->
-                _uiState.update { state ->
-                    val refreshedDetail = state.detailAutomationRule?.let { current ->
-                        rules.firstOrNull { it.ruleId == current.ruleId }
-                    }
-                    state.copy(
-                        automationRules = rules,
-                        detailAutomationRule = refreshedDetail,
-                    )
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            database.automationDao.observeRecentLogs(limit = 200).collect { logs ->
-                _uiState.update { it.copy(automationLogs = logs) }
-            }
-        }
+            val allConnOptions = connNameById.entries
+                .filter { it.key > 0L }
+                .map { ConnectionFilterOption(it.key, it.value) }
+            RecentMediaBundle(
+                items = items,
+                availableConnections = connOptionsMap.map { ConnectionFilterOption(it.key, it.value) },
+                allConnectionOptions = allConnOptions,
+            )
+        }.flowOn(Dispatchers.IO)
     }
+
+    private val automationBundleFlow = combine(
+        database.automationDao.observeAllRules().conflate(),
+        database.automationDao.observeRecentLogs(limit = 200).conflate(),
+    ) { rules, logs ->
+        AutomationBundle(rules = rules, logs = logs)
+    }.flowOn(Dispatchers.IO)
+
+    private val chatsAndCloudFlow = combine(
+        allChatsFlow,
+        googleDriveManager.state,
+        oneDriveManager.state,
+    ) { chats, drive, oneDrive ->
+        Triple(chats, drive, oneDrive)
+    }
+
+    val uiState: StateFlow<FilePageState> = combine(
+        _localState,
+        chatsAndCloudFlow,
+        transferBundleFlow,
+        recentMediaFlow,
+        automationBundleFlow,
+    ) { local, (chats, drive, oneDrive), transfers, recentMedia, automation ->
+        val refreshedDetail = local.detailAutomationRule?.let { current ->
+            automation.rules.firstOrNull { it.ruleId == current.ruleId }
+        }
+        local.copy(
+            allChats = chats,
+            chatPickerLoadState = com.ojhdtapp.parabox.core.util.LoadState.SUCCESS,
+            googleDrive = drive,
+            oneDrive = oneDrive,
+            transferTasks = transfers.tasks,
+            tasksByResourceKey = transfers.tasksByResourceKey,
+            recentItems = recentMedia.items,
+            availableConnections = recentMedia.availableConnections,
+            allConnectionOptions = recentMedia.allConnectionOptions,
+            automationRules = automation.rules,
+            automationLogs = automation.logs,
+            detailAutomationRule = refreshedDetail,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = FilePageState(),
+    )
 
     fun buildGoogleSignInClient(activityContext: Context): GoogleSignInClient =
         googleDriveManager.buildSignInClient(activityContext)
 
     fun onEvent(event: FilePageEvent) {
         when (event) {
-            is FilePageEvent.UpdateSearchQuery -> _uiState.update { it.copy(searchQuery = event.query) }
-            is FilePageEvent.SetSearchActive -> _uiState.update {
+            is FilePageEvent.UpdateSearchQuery -> _localState.update { it.copy(searchQuery = event.query) }
+            is FilePageEvent.SetSearchActive -> _localState.update {
                 if (event.active) it.copy(isSearchActive = true)
                 else it.copy(
                     isSearchActive = false,
@@ -247,35 +268,35 @@ class FilePageViewModel @Inject constructor(
                     chatPickerQuery = "",
                 )
             }
-            is FilePageEvent.SelectSearchCategory -> _uiState.update { it.copy(searchCategory = event.category) }
-            is FilePageEvent.SelectSearchConnection -> _uiState.update {
+            is FilePageEvent.SelectSearchCategory -> _localState.update { it.copy(searchCategory = event.category) }
+            is FilePageEvent.SelectSearchConnection -> _localState.update {
                 it.copy(searchConnectionId = if (it.searchConnectionId == event.connectionId) null else event.connectionId)
             }
-            is FilePageEvent.SelectSearchChat -> _uiState.update {
+            is FilePageEvent.SelectSearchChat -> _localState.update {
                 it.copy(searchChat = event.chat, openChatPickerDialog = false, chatPickerQuery = "")
             }
-            is FilePageEvent.OpenChatPickerDialog -> _uiState.update {
+            is FilePageEvent.OpenChatPickerDialog -> _localState.update {
                 it.copy(
                     openChatPickerDialog = event.open,
                     chatPickerTarget = if (event.open) event.target else it.chatPickerTarget,
                     chatPickerQuery = if (!event.open) "" else it.chatPickerQuery,
                 )
             }
-            is FilePageEvent.UpdateChatPickerQuery -> _uiState.update {
+            is FilePageEvent.UpdateChatPickerQuery -> _localState.update {
                 it.copy(chatPickerQuery = event.query)
             }
-            is FilePageEvent.SelectTransferFilter -> _uiState.update { it.copy(transferFilter = event.filter) }
-            is FilePageEvent.SetTransferBlockExpanded -> _uiState.update { it.copy(transferBlockExpanded = event.expanded) }
-            is FilePageEvent.SelectRecentCategory -> _uiState.update { it.copy(recentCategory = event.category) }
-            is FilePageEvent.SelectRecentChat -> _uiState.update {
+            is FilePageEvent.SelectTransferFilter -> _localState.update { it.copy(transferFilter = event.filter) }
+            is FilePageEvent.SetTransferBlockExpanded -> _localState.update { it.copy(transferBlockExpanded = event.expanded) }
+            is FilePageEvent.SelectRecentCategory -> _localState.update { it.copy(recentCategory = event.category) }
+            is FilePageEvent.SelectRecentChat -> _localState.update {
                 it.copy(recentChat = event.chat, openChatPickerDialog = false, chatPickerQuery = "")
             }
-            is FilePageEvent.ShowItemDetail -> _uiState.update { it.copy(detailItem = event.item) }
-            is FilePageEvent.ShowTaskDetail -> _uiState.update { it.copy(detailTask = event.task) }
+            is FilePageEvent.ShowItemDetail -> _localState.update { it.copy(detailItem = event.item) }
+            is FilePageEvent.ShowTaskDetail -> _localState.update { it.copy(detailTask = event.task) }
 
             is FilePageEvent.DownloadItem -> {
                 val item = event.item
-                val existing = _uiState.value.tasksByResourceKey[item.localDownloadResourceKey]
+                val existing = uiState.value.tasksByResourceKey[item.localDownloadResourceKey]
                 if (existing?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !existing.localUri.isNullOrBlank()) {
                     if (!FileUtil.openFileWithSystem(context, existing.localUri, existing.mimeType)) {
                         viewModelScope.launch {
@@ -387,22 +408,22 @@ class FilePageViewModel @Inject constructor(
                 _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已退出 Microsoft OneDrive"))
             }
 
-            FilePageEvent.OpenCreateAutomationRule -> _uiState.update {
+            FilePageEvent.OpenCreateAutomationRule -> _localState.update {
                 it.copy(editingAutomationRule = AutomationRuleDraft())
             }
-            is FilePageEvent.OpenEditAutomationRule -> _uiState.update {
+            is FilePageEvent.OpenEditAutomationRule -> _localState.update {
                 it.copy(
                     detailAutomationRule = null,
                     editingAutomationRule = AutomationRuleDraft.fromEntity(event.rule),
                 )
             }
-            FilePageEvent.DismissAutomationRuleEditor -> _uiState.update {
+            FilePageEvent.DismissAutomationRuleEditor -> _localState.update {
                 it.copy(editingAutomationRule = null)
             }
-            is FilePageEvent.UpdateAutomationRuleDraft -> _uiState.update {
+            is FilePageEvent.UpdateAutomationRuleDraft -> _localState.update {
                 it.copy(editingAutomationRule = event.draft)
             }
-            is FilePageEvent.AddAutomationRuleChat -> _uiState.update { state ->
+            is FilePageEvent.AddAutomationRuleChat -> _localState.update { state ->
                 val draft = state.editingAutomationRule
                 state.copy(
                     editingAutomationRule = draft?.copy(
@@ -412,7 +433,7 @@ class FilePageViewModel @Inject constructor(
                     chatPickerQuery = "",
                 )
             }
-            is FilePageEvent.RemoveAutomationRuleChat -> _uiState.update { state ->
+            is FilePageEvent.RemoveAutomationRuleChat -> _localState.update { state ->
                 val draft = state.editingAutomationRule
                 state.copy(
                     editingAutomationRule = draft?.copy(
@@ -421,7 +442,7 @@ class FilePageViewModel @Inject constructor(
                 )
             }
             FilePageEvent.SaveAutomationRule -> {
-                val draft = _uiState.value.editingAutomationRule ?: return
+                val draft = _localState.value.editingAutomationRule ?: return
                 val minBytes = draft.parsedMinSizeBytes()
                 val maxBytes = draft.parsedMaxSizeBytes()
                 if (minBytes != null && maxBytes != null && minBytes > maxBytes) {
@@ -451,7 +472,7 @@ class FilePageViewModel @Inject constructor(
                         updatedAt = now,
                     )
                     database.automationDao.upsertRule(entity)
-                    _uiState.update { it.copy(editingAutomationRule = null) }
+                    _localState.update { it.copy(editingAutomationRule = null) }
                     _uiEffect.emit(
                         FilePageUiEvent.ShowSnackBar(
                             if (existing != null) "已更新自动化规则：${entity.name}" else "已创建自动化规则：${entity.name}"
@@ -464,20 +485,20 @@ class FilePageViewModel @Inject constructor(
             }
             is FilePageEvent.DeleteAutomationRule -> viewModelScope.launch(Dispatchers.IO) {
                 database.automationDao.deleteRule(event.ruleId)
-                _uiState.update { state ->
+                _localState.update { state ->
                     state.copy(
                         detailAutomationRule = if (state.detailAutomationRule?.ruleId == event.ruleId) null else state.detailAutomationRule,
                     )
                 }
                 _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已删除自动化规则"))
             }
-            is FilePageEvent.ShowAutomationRuleDetail -> _uiState.update {
+            is FilePageEvent.ShowAutomationRuleDetail -> _localState.update {
                 it.copy(detailAutomationRule = event.rule)
             }
-            is FilePageEvent.OpenAutomationLogs -> _uiState.update {
+            is FilePageEvent.OpenAutomationLogs -> _localState.update {
                 it.copy(showAutomationLogsSheet = event.open)
             }
-            is FilePageEvent.SelectAutomationLogFilter -> _uiState.update {
+            is FilePageEvent.SelectAutomationLogFilter -> _localState.update {
                 it.copy(automationLogFilter = event.filter)
             }
             FilePageEvent.ClearAutomationLogs -> viewModelScope.launch(Dispatchers.IO) {

@@ -18,11 +18,10 @@ abstract class BaseViewModel< S : UiState, E : UiEvent,F : UiEffect>  : ViewMode
     val uiState: StateFlow<S> by lazy { _uiState }
 
     private fun sendState(event: E, newState: S.() -> S) {
-        Log.d("parabox", "new state: ${uiState.value.newState()}")
-        _uiState.value = uiState.value.newState()
+        val next = uiState.value.newState()
+        _uiState.value = next
         if (event.lock) {
             mutex.unlock()
-            Log.d("parabox", "unlock for event:${event}")
         }
     }
 
@@ -39,7 +38,6 @@ abstract class BaseViewModel< S : UiState, E : UiEvent,F : UiEffect>  : ViewMode
             _uiEvent.collect {
                 if (it.lock) {
                     mutex.lock()
-                    Log.d("parabox", "lock for event:${it}")
                 }
                 reduceEvent(_uiState.value, it)
             }
@@ -47,7 +45,6 @@ abstract class BaseViewModel< S : UiState, E : UiEvent,F : UiEffect>  : ViewMode
     }
 
     fun sendEvent(event: E) {
-        Log.d("parabox", "new event: ${event}")
         viewModelScope.launch {
             _uiEvent.emit(event)
         }
@@ -65,7 +62,6 @@ abstract class BaseViewModel< S : UiState, E : UiEvent,F : UiEffect>  : ViewMode
     val uiEffect: Flow<F> = _uiEffect
 
     protected fun sendEffect(effect: F) {
-        Log.d("parabox", "new effect: ${effect}")
         viewModelScope.launch { _uiEffect.emit(effect) }
     }
 }
