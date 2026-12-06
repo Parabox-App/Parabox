@@ -54,6 +54,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,6 +125,7 @@ fun MessageItem(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val view = LocalView.current
     val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val isSelected by remember(state.selectedMessageList.size) {
@@ -433,6 +436,22 @@ fun MessageItem(
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                             isMenuVisible = true
                                         },
+                                        onVideoClick = { video, bounds ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                VideoPlayerActivity.launch(
+                                                    context = context,
+                                                    video = video,
+                                                    sourceView = view,
+                                                    sourceBounds = bounds,
+                                                )
+                                            }
+                                        },
+                                        onVideoLongClick = {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            isMenuVisible = true
+                                        },
                                         onLocationClick = { loc ->
                                             if (state.selectedMessageList.isNotEmpty()) {
                                                 onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
@@ -487,6 +506,8 @@ private fun ParaboxMessageElement.toLayout(
     atCache: Map<String, Resource<Contact>>,
     onImageClick: (elementId: Long) -> Unit,
     onImageLongClick: () -> Unit,
+    onVideoClick: (ParaboxVideo, android.graphics.Rect?) -> Unit,
+    onVideoLongClick: () -> Unit,
     onLocationClick: (ParaboxLocation) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit,
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)?,
@@ -567,9 +588,10 @@ private fun ParaboxMessageElement.toLayout(
             isSentByMe = isSentByMe,
         )
         is ParaboxVideo -> VideoLayout(
-            fileName = fileName,
-            length = length,
-            textColor = textColor,
+            video = this,
+            elementId = elementId,
+            onClick = { bounds -> onVideoClick(this, bounds) },
+            onLongClick = onVideoLongClick,
         )
         is ParaboxFile -> FileLayout(
             fileName = name,

@@ -110,6 +110,13 @@
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize">
         </activity>
+        <activity
+            android:name=".ui.message.chat.video.VideoPlayerActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.Parabox" />
         <!-- Intent filter to capture authorization code response from the default browser on the device calling back to our app after interactive sign in -->
         <activity
             android:name="com.microsoft.identity.client.BrowserTabActivity"

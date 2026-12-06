@@ -108,6 +108,9 @@ abstract class ParaboxSession(
 
     open fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = emptyFlow()
 
+    open fun onStreamResource(resourceId: String, offset: Long, length: Long): Flow<ResourceChunk> =
+        onStreamResource(resourceId, offset)
+
     open suspend fun onLifecycleEvent(event: LifecycleEventProto) {}
 
     open suspend fun onRegisterPushToken(fcmToken: String): ParaboxResult {

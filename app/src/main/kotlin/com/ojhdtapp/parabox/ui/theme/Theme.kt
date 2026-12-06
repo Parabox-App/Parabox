@@ -498,3 +498,47 @@ fun AppTheme(
         )
     }
 }
+
+/**
+ * Lightweight Material You dark theme for standalone dark-surface activities (e.g., [VideoPlayerActivity]).
+ * Reads dynamic color and palette preferences directly from DataStore without instantiating [MainSharedViewModel].
+ */
+@Composable
+fun ParaboxDarkDynamicTheme(
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val prefsFlow = remember(context) {
+        context.dataStore.data
+            .catch { e ->
+                if (e is IOException) emit(emptyPreferences()) else throw e
+            }
+            .map { prefs ->
+                val dynamic = prefs[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true
+                val theme = prefs[DataStoreKeys.SETTINGS_THEME]?.let { ordinal ->
+                    Theme.entries.getOrNull(ordinal)
+                } ?: Theme.WILLOW
+                dynamic to theme
+            }
+    }
+    val themePrefs by prefsFlow.collectAsState(initial = true to Theme.WILLOW)
+    val (enableDynamicColor, selectedTheme) = themePrefs
+    val colors = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && enableDynamicColor ->
+            dynamicDarkColorScheme(context)
+        else -> when (selectedTheme) {
+            Theme.WILLOW -> WillowDarkThemeColors
+            Theme.PURPLE -> PurpleDarkThemeColors
+            Theme.SAKURA -> SakuraDarkThemeColors
+            Theme.GARDENIA -> GardeniaDarkThemeColors
+            Theme.WATER -> WaterDarkThemeColors
+        }
+    }
+    CompositionLocalProvider(LocalDarkTheme provides true) {
+        androidx.compose.material3.MaterialTheme(
+            colorScheme = colors,
+            typography = AppTypography,
+            content = content,
+        )
+    }
+}

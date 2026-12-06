@@ -43,6 +43,7 @@ sealed interface MessagePageEvent : UiEvent {
     data class ExpandImagePreviewerMenu(val expand: Boolean): MessagePageEvent
     data class ExpandImagePreviewerToolbar(val expand: Boolean): MessagePageEvent
     data class UpdateImagePreviewerSnapshotList(val list: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>, val targetElementIndex: Int) : MessagePageEvent
+    data class UpdateInfoMediaSnapshotList(val list: List<MessagePageState.InfoAreaState.InfoMediaItem>) : MessagePageEvent
     data class AddMeme(val meme: Uri, val onSuccess: (path: File) -> Unit, val onFailure: () -> Unit): MessagePageEvent
     data class AddImagesToMeme(val images: List<ParaboxImage>) : MessagePageEvent
     data class UpdateMemeList(val list: List<Uri>) : MessagePageEvent

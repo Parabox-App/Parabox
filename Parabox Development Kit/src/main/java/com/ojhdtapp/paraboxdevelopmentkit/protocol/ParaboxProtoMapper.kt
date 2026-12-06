@@ -279,10 +279,19 @@ object ParaboxProtoMapper {
                 VideoElementProto.newBuilder()
                     .setLength(length)
                     .setFileSize(fileSize)
+                    .setWidth(width)
+                    .setHeight(height)
                     .also { b ->
                         if (fileName != null) {
                             b.setHasFileName(true)
                             b.setFileName(fileName)
+                        }
+                        if (thumbnailResourceInfo != null) {
+                            b.setThumbnailResourceInfo(thumbnailResourceInfo.toProto())
+                        }
+                        if (mimeType != null) {
+                            b.setHasMimeType(true)
+                            b.setMimeType(mimeType)
                         }
                     }
                     .setResourceInfo(resourceInfo.toProto())
@@ -368,6 +377,10 @@ object ParaboxProtoMapper {
             fileName = if (video.hasFileName) video.fileName else null,
             fileSize = video.fileSize,
             resourceInfo = if (video.hasResourceInfo()) video.resourceInfo.toDomain() else ParaboxResourceInfo.ParaboxEmptyInfo,
+            width = video.width,
+            height = video.height,
+            thumbnailResourceInfo = if (video.hasThumbnailResourceInfo()) video.thumbnailResourceInfo.toDomain() else null,
+            mimeType = if (video.hasMimeType) video.mimeType else null,
         )
         MessageElementProto.ElementCase.FILE -> ParaboxFile(
             name = file.name,

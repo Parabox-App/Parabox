@@ -339,8 +339,13 @@ sealed interface Connection {
             groupName: String? = null,
         ): Pair<ParaboxResult, ParaboxChat?> = sessionClient.createChat(memberUids, groupName)
 
-        fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> =
-            sessionClient.streamResource(resourceId, offset)
+        fun streamResource(
+            resourceId: String,
+            offset: Long = 0L,
+            length: Long = 0L,
+            timeoutSeconds: Long = 30L,
+        ): Flow<ResourceChunk> =
+            sessionClient.streamResource(resourceId, offset, length, timeoutSeconds)
 
         fun closeSession() {
             sessionClient.close()

@@ -21,6 +21,7 @@ import com.ojhdtapp.parabox.ui.message.chat.ToolbarState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -79,7 +80,25 @@ data class MessagePageState(
         val expanded: Boolean = false,
         val realTimeChat: Chat? = null,
         val loadState: LoadState = LoadState.LOADING,
-    )
+        val mediaSnapshotList: List<InfoMediaItem> = emptyList(),
+    ) {
+        sealed interface InfoMediaItem {
+            val elementId: Long
+            val indexInPaging: Int
+
+            data class Image(
+                val image: ParaboxImage,
+                override val elementId: Long,
+                override val indexInPaging: Int,
+            ) : InfoMediaItem
+
+            data class Video(
+                val video: ParaboxVideo,
+                override val elementId: Long,
+                override val indexInPaging: Int,
+            ) : InfoMediaItem
+        }
+    }
 
     data class ChatSearchState(
         val isActive: Boolean = false,

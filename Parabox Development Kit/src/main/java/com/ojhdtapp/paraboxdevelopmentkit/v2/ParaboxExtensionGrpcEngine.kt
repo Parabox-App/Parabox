@@ -477,7 +477,7 @@ class ParaboxExtensionGrpcEngine(
 
     override fun streamResource(request: ResourceStreamRequest): Flow<ResourceChunk> {
         val holder = activeSessions[request.sessionId] ?: return emptyFlow()
-        return holder.session.onStreamResource(request.resourceId, request.offset)
+        return holder.session.onStreamResource(request.resourceId, request.offset, request.length)
     }
 
     suspend fun shutdownAllSessions() {

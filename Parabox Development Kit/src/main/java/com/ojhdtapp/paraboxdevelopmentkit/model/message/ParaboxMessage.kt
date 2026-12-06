@@ -70,7 +70,11 @@ data class ParaboxVideo(
     val length: Long = 0L,
     val fileName: String? = null,
     val fileSize: Long = 0L,
-    val resourceInfo: ParaboxResourceInfo
+    val resourceInfo: ParaboxResourceInfo,
+    val width: Int = 0,
+    val height: Int = 0,
+    val thumbnailResourceInfo: ParaboxResourceInfo? = null,
+    val mimeType: String? = null,
 ) : ParaboxMessageElement {
     override fun contentToString(): String {
         return "[视频]"

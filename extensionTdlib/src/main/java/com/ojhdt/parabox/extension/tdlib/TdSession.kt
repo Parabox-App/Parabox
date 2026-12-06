@@ -1821,7 +1821,10 @@ class TdSession(
         }
     }
 
-    override fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = flow {
+    override fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> =
+        onStreamResource(resourceId, offset, 0L)
+
+    override fun onStreamResource(resourceId: String, offset: Long, length: Long): Flow<ResourceChunk> = flow {
         val tdClient = client ?: return@flow
         val isAvatar = resourceId.startsWith(TdResourceUri.PREFIX_AVATAR_USER) ||
             resourceId.startsWith(TdResourceUri.PREFIX_AVATAR_CHAT)
@@ -1843,51 +1846,114 @@ class TdSession(
             }
             else -> {
                 val fileId = resourceId.toIntOrNull() ?: return@flow
-                TdApi.File().apply { id = fileId }
+                runCatching {
+                    tdClient.send<TdApi.File>(TdApi.GetFile(fileId))
+                }.getOrElse { TdApi.File().apply { id = fileId } }
             }
         }
 
-        val maxBytes = if (isAvatar) AVATAR_MAX_BYTES else maxDownloadBytes
         val expectedSize = resolvedFile.expectedSize.takeIf { it > 0L } ?: resolvedFile.size
-        if (maxBytes > 0L && expectedSize > maxBytes) return@flow
+        if (isAvatar && expectedSize > AVATAR_MAX_BYTES) return@flow
 
-        val tdFile = withTimeoutOrNull(STREAM_DOWNLOAD_TIMEOUT_MS) {
-            runCatching {
-                tdClient.send<TdApi.File>(TdApi.DownloadFile(resolvedFile.id, 32, 0, 0, true))
-            }.getOrNull()
-        } ?: return@flow
+        // Progressive chunked streaming using TDLib offset/limit DownloadFile so large videos
+        // can start playback and seek immediately without waiting for full download.
+        val windowBytes = 512L * 1024L
+        var currentPos = offset.coerceAtLeast(0L)
+        var bytesRemaining = if (length > 0L) length else Long.MAX_VALUE
+        var knownTotalSize = expectedSize
+        var detectedMimeType: String? = null
+        var lastTdFileId = 0
+        val buffer = ByteArray(STREAM_CHUNK_BYTES)
 
-        val path = tdFile.local?.path.orEmpty()
-        val file = File(path)
-        if (path.isBlank() || !file.exists()) return@flow
-
-        val mimeType = detectMimeType(file)
-        val totalSize = file.length()
-        val startOffset = offset.coerceIn(0L, totalSize)
         try {
-            RandomAccessFile(file, "r").use { raf ->
-                raf.seek(startOffset)
-                val buffer = ByteArray(STREAM_CHUNK_BYTES)
-                var remaining = totalSize - startOffset
-                while (remaining > 0) {
-                    val read = raf.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                    if (read <= 0) break
-                    remaining -= read
-                    emit(
-                        ResourceChunk.newBuilder()
-                            .setData(ByteString.copyFrom(buffer, 0, read))
-                            .setTotalSize(totalSize)
-                            .setMimeType(mimeType)
-                            .setEof(remaining <= 0)
-                            .build()
-                    )
+            while (bytesRemaining > 0L) {
+                if (knownTotalSize > 0L && currentPos >= knownTotalSize) break
+                val requestLimit = if (length > 0L) {
+                    minOf(windowBytes, bytesRemaining)
+                } else {
+                    windowBytes
                 }
+                val tdFile = withTimeoutOrNull(STREAM_DOWNLOAD_TIMEOUT_MS) {
+                    runCatching {
+                        tdClient.send<TdApi.File>(
+                            TdApi.DownloadFile(resolvedFile.id, 32, currentPos, requestLimit, true)
+                        )
+                    }.getOrNull()
+                } ?: break
+
+                lastTdFileId = tdFile.id
+                val path = tdFile.local?.path.orEmpty()
+                val file = File(path)
+                if (path.isBlank() || !file.exists()) break
+
+                val tdSize = tdFile.size.takeIf { it > 0L } ?: tdFile.expectedSize.takeIf { it > 0L } ?: 0L
+                val fileLength = file.length()
+                if (tdSize > knownTotalSize) knownTotalSize = tdSize
+                if (tdFile.local?.isDownloadingCompleted == true && fileLength > 0L) {
+                    knownTotalSize = fileLength
+                }
+                val totalSizeForChunk = knownTotalSize.takeIf { it > 0L } ?: fileLength
+                if (detectedMimeType == null) {
+                    detectedMimeType = detectMimeType(file)
+                }
+
+                // Determine how many contiguous bytes are available from currentPos
+                val availableFromPos = if (tdFile.local?.isDownloadingCompleted == true) {
+                    (fileLength - currentPos).coerceAtLeast(0L)
+                } else {
+                    val localPrefix = tdFile.local?.downloadedPrefixSize ?: 0L
+                    val localOffset = tdFile.local?.downloadOffset ?: 0L
+                    if (currentPos in localOffset until (localOffset + localPrefix)) {
+                        (localOffset + localPrefix - currentPos).coerceAtLeast(0L)
+                    } else {
+                        (fileLength - currentPos).coerceAtLeast(0L)
+                    }
+                }
+
+                val toReadThisWindow = minOf(availableFromPos, bytesRemaining, requestLimit)
+                if (toReadThisWindow <= 0L) break
+
+                RandomAccessFile(file, "r").use { raf ->
+                    raf.seek(currentPos)
+                    var windowRemaining = toReadThisWindow
+                    while (windowRemaining > 0L) {
+                        val read = raf.read(buffer, 0, minOf(buffer.size.toLong(), windowRemaining).toInt())
+                        if (read <= 0) {
+                            windowRemaining = 0L
+                            break
+                        }
+                        currentPos += read
+                        windowRemaining -= read
+                        if (bytesRemaining != Long.MAX_VALUE) {
+                            bytesRemaining -= read
+                        }
+                        val reachedEnd = (totalSizeForChunk > 0L && currentPos >= totalSizeForChunk) ||
+                            (bytesRemaining <= 0L)
+                        emit(
+                            ResourceChunk.newBuilder()
+                                .setData(ByteString.copyFrom(buffer, 0, read))
+                                .setTotalSize(totalSizeForChunk)
+                                .setMimeType(detectedMimeType.orEmpty())
+                                .setEof(reachedEnd)
+                                .build()
+                        )
+                    }
+                }
+
+                if (totalSizeForChunk > 0L && currentPos >= totalSizeForChunk) break
             }
         } finally {
-            // Reclaim TDLib local cache immediately after streaming; host Coil LRU holds the bounded cache.
-            if (tdFile.id != 0) {
+            // Reclaim TDLib cache for small non-video full reads (avatars/stickers/images cached by host Coil LRU);
+            // keep videos and range-streamed large files so ExoPlayer seeks hit TDLib cache directly.
+            val isVideoMime = detectedMimeType?.startsWith("video/") == true
+            val shouldDelete = lastTdFileId != 0 &&
+                offset == 0L &&
+                length == 0L &&
+                !isVideoMime &&
+                knownTotalSize in 1L..(4L * 1024L * 1024L)
+            if (shouldDelete) {
                 runCatching {
-                    tdClient.send<TdApi.Ok>(TdApi.DeleteFile(tdFile.id))
+                    tdClient.send<TdApi.Ok>(TdApi.DeleteFile(lastTdFileId))
                 }
             }
         }

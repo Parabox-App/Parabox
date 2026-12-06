@@ -8,6 +8,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
+import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
@@ -36,6 +37,7 @@ class HiltApplication : Application(), Configuration.Provider, ImageLoaderFactor
         return ImageLoader(this).newBuilder()
             .components {
                 add(ExtensionResourceFetcher.Factory(extensionManager))
+                add(VideoFrameDecoder.Factory())
                 if (Build.VERSION.SDK_INT >= 28) {
                     add(ImageDecoderDecoder.Factory())
                 } else {

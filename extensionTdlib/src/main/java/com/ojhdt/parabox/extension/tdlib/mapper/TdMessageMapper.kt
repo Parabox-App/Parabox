@@ -346,22 +346,36 @@ object TdMessageMapper {
 
             is TdApi.MessageVideo -> {
                 val video = content.video
-                val resInfo = if (autoDownloadMedia && video?.video != null) {
-                    mediaBridge.downloadAndShareFile(
+                val resInfo = resolveLazyOrFallback(
+                    sessionId = sessionId,
+                    tdFile = video?.video,
+                    client = client,
+                    mediaBridge = mediaBridge,
+                    hostPackageName = hostPackageName,
+                    autoDownloadMedia = autoDownloadMedia,
+                    maxDownloadBytes = maxDownloadBytes,
+                )
+                val thumbRes = video?.thumbnail?.file?.let { thumbFile ->
+                    resolveLazyOrFallback(
+                        sessionId = sessionId,
+                        tdFile = thumbFile,
                         client = client,
-                        tdFile = video.video,
+                        mediaBridge = mediaBridge,
                         hostPackageName = hostPackageName,
-                        maxSizeBytes = maxDownloadBytes,
+                        autoDownloadMedia = autoDownloadMedia,
+                        maxDownloadBytes = maxDownloadBytes,
                     )
-                } else {
-                    ParaboxResourceInfo.ParaboxEmptyInfo
-                }
+                }?.takeUnless { it is ParaboxResourceInfo.ParaboxEmptyInfo }
                 elements.add(
                     ParaboxVideo(
-                        length = (video?.duration ?: 0).toLong(),
+                        length = (video?.duration ?: 0).toLong() * 1000L,
                         fileName = video?.fileName?.ifBlank { null },
                         fileSize = video?.video?.expectedSize ?: 0L,
                         resourceInfo = resInfo,
+                        width = video?.width ?: 0,
+                        height = video?.height ?: 0,
+                        thumbnailResourceInfo = thumbRes,
+                        mimeType = video?.mimeType?.ifBlank { null },
                     )
                 )
                 val caption = content.caption?.text.orEmpty()
@@ -370,22 +384,37 @@ object TdMessageMapper {
 
             is TdApi.MessageVideoNote -> {
                 val note = content.videoNote
-                val resInfo = if (autoDownloadMedia && note?.video != null) {
-                    mediaBridge.downloadAndShareFile(
+                val resInfo = resolveLazyOrFallback(
+                    sessionId = sessionId,
+                    tdFile = note?.video,
+                    client = client,
+                    mediaBridge = mediaBridge,
+                    hostPackageName = hostPackageName,
+                    autoDownloadMedia = autoDownloadMedia,
+                    maxDownloadBytes = maxDownloadBytes,
+                )
+                val thumbRes = note?.thumbnail?.file?.let { thumbFile ->
+                    resolveLazyOrFallback(
+                        sessionId = sessionId,
+                        tdFile = thumbFile,
                         client = client,
-                        tdFile = note.video,
+                        mediaBridge = mediaBridge,
                         hostPackageName = hostPackageName,
-                        maxSizeBytes = maxDownloadBytes,
+                        autoDownloadMedia = autoDownloadMedia,
+                        maxDownloadBytes = maxDownloadBytes,
                     )
-                } else {
-                    ParaboxResourceInfo.ParaboxEmptyInfo
-                }
+                }?.takeUnless { it is ParaboxResourceInfo.ParaboxEmptyInfo }
+                val noteSize = note?.length ?: 0
                 elements.add(
                     ParaboxVideo(
-                        length = (note?.duration ?: 0).toLong(),
+                        length = (note?.duration ?: 0).toLong() * 1000L,
                         fileName = note?.video?.id?.let { "tg_videonote_$it.mp4" },
                         fileSize = note?.video?.expectedSize ?: 0L,
                         resourceInfo = resInfo,
+                        width = noteSize,
+                        height = noteSize,
+                        thumbnailResourceInfo = thumbRes,
+                        mimeType = "video/mp4",
                     )
                 )
             }
@@ -679,15 +708,29 @@ object TdMessageMapper {
                     if (file != null) {
                         stagedFiles.add(file)
                         val meta = mediaBridge.probeVideoMetadata(file)
-                        val durationSec = element.length.toInt().takeIf { it > 0 } ?: meta.durationSeconds
+                        meta.thumbnailFile?.let { stagedFiles.add(it) }
+                        val durationSec = if (element.length > 0L) {
+                            ((element.length + 500L) / 1000L).toInt().coerceAtLeast(1)
+                        } else {
+                            meta.durationSeconds
+                        }
+                        val width = element.width.takeIf { it > 0 } ?: meta.width
+                        val height = element.height.takeIf { it > 0 } ?: meta.height
+                        val inputThumbnail = meta.thumbnailFile?.let { thumb ->
+                            TdApi.InputThumbnail(
+                                TdApi.InputFileLocal(thumb.absolutePath),
+                                meta.thumbnailWidth,
+                                meta.thumbnailHeight,
+                            )
+                        }
                         mediaContents.add(
                             TdApi.InputMessageVideo(
                                 TdApi.InputFileLocal(file.absolutePath),
-                                null,
+                                inputThumbnail,
                                 intArrayOf(),
                                 durationSec,
-                                meta.width,
-                                meta.height,
+                                width,
+                                height,
                                 true,
                                 null,
                                 false,

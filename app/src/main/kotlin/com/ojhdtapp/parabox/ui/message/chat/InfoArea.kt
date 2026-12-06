@@ -3,6 +3,7 @@ package com.ojhdtapp.parabox.ui.message.chat
 import android.util.Log
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -61,7 +62,26 @@ import androidx.compose.ui.util.fastJoinToString
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
-import coil.compose.rememberAsyncImagePainter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toAndroidRectF
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
+import androidx.core.graphics.toRect
+import coil.compose.AsyncImage
+import com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil
+import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import coil.request.ImageRequest
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
@@ -168,7 +188,7 @@ fun InfoArea(
 
                 1 -> {
                     InfoGalleryArea(
-                        imageSnapshotList = imageSnapshotList,
+                        mediaSnapshotList = infoAreaState.mediaSnapshotList,
                         previewerState = previewerState,
                         onImageClick = onImageClick,
                         onLazyGridEndReached = onLazyGridEndReached,
@@ -419,15 +439,14 @@ fun InfoSettingArea(
 @Composable
 fun InfoGalleryArea(
     modifier: Modifier = Modifier,
-    imageSnapshotList: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>,
+    mediaSnapshotList: List<MessagePageState.InfoAreaState.InfoMediaItem>,
     previewerState: ImagePreviewerState,
     onImageClick: (indexOfSnapshot: Int, elementId: Long) -> Unit,
     onLazyGridEndReached: () -> Unit,
     onEvent: (MessagePageEvent) -> Unit
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val density = LocalDensity.current
+    val view = LocalView.current
     val state = rememberLazyGridState()
     LaunchedEffect(state.canScrollForward) {
         if (!state.canScrollForward) {
@@ -442,31 +461,117 @@ fun InfoGalleryArea(
         verticalArrangement = Arrangement.spacedBy(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        itemsIndexed(items = imageSnapshotList, key = { index, item -> item.elementId }) { index, item ->
-            val painter = rememberAsyncImagePainter(
-                model = ImageRequest.Builder(context)
-                    .data(item.image.resourceInfo.getModel())
-                    .size(coil.size.Size.ORIGINAL)
-                    .crossfade(true)
-                    .memoryCacheKey("${item.elementId}")
-                    .build(),
-                error = painterResource(id = R.drawable.image_lost),
-                fallback = painterResource(id = R.drawable.image_lost),
-                contentScale = ContentScale.Fit,
-            )
-            TransformImageView(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1F)
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            onImageClick(index, item.elementId)
+        itemsIndexed(items = mediaSnapshotList, key = { _, item -> item.elementId }) { index, item ->
+            when (item) {
+                is MessagePageState.InfoAreaState.InfoMediaItem.Image -> {
+                    val painter = coil.compose.rememberAsyncImagePainter(
+                        model = ImageRequest.Builder(context)
+                            .data(item.image.resourceInfo.getModel())
+                            .size(coil.size.Size.ORIGINAL)
+                            .crossfade(true)
+                            .memoryCacheKey("${item.elementId}")
+                            .build(),
+                        error = painterResource(id = R.drawable.image_lost),
+                        fallback = painterResource(id = R.drawable.image_lost),
+                        contentScale = ContentScale.Fit,
+                    )
+                    TransformImageView(
+                        modifier = modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1F)
+                            .pointerInput(item.elementId) {
+                                detectTapGestures {
+                                    onImageClick(index, item.elementId)
+                                }
+                            }
+                            .animateItem(),
+                        key = "info_area_${item.elementId}",
+                        painter = painter,
+                        previewerState = previewerState,
+                    )
+                }
+
+                is MessagePageState.InfoAreaState.InfoMediaItem.Video -> {
+                    val video = item.video
+                    val thumbModel: Any? = remember(video.thumbnailResourceInfo, video.resourceInfo) {
+                        video.thumbnailResourceInfo?.getModel() ?: when (val res = video.resourceInfo) {
+                            is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
+                            is ParaboxResourceInfo.ParaboxSyncedInfo ->
+                                (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                            else -> null
                         }
-                    }.animateItem(),
-                key = "info_area_${item.elementId}",
-                painter = painter,
-                previewerState = previewerState,
-            )
+                    }
+                    var boundsRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color(0xFF23272F), Color(0xFF14171C))
+                                )
+                            )
+                            .onGloballyPositioned { coords ->
+                                boundsRect = coords.boundsInWindow().toAndroidRectF().toRect()
+                            }
+                            .pointerInput(item.elementId, video) {
+                                detectTapGestures {
+                                    VideoPlayerActivity.launch(
+                                        context = context,
+                                        video = video,
+                                        sourceView = view,
+                                        sourceBounds = boundsRect,
+                                    )
+                                }
+                            }
+                            .animateItem(),
+                    ) {
+                        if (thumbModel != null) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(thumbModel)
+                                    .crossfade(true)
+                                    .memoryCacheKey("video_thumb_${item.elementId}")
+                                    .build(),
+                                contentDescription = video.fileName ?: "视频",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .align(Alignment.Center)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.52f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayArrow,
+                                contentDescription = "播放视频",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        if (video.length > 0L) {
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp),
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.62f),
+                            ) {
+                                Text(
+                                    text = VideoMetadataUtil.formatDuration(video.length),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
     }

@@ -251,18 +251,30 @@ fun ChatInfoExtraPane(
                 onLazyGridEndReached = {
                     coroutineScope.launch {
                         val oldList = state.chatDetail.imagePreviewerState.imageSnapshotList
-                        oldList.lastOrNull()?.indexInPaging?.let {
-                            if (it < messageLazyPagingItems.itemCount) {
-                                messageLazyPagingItems[it]
+                        val oldMediaList = state.chatDetail.infoAreaState.mediaSnapshotList
+                        val lastIndex = maxOf(
+                            oldList.lastOrNull()?.indexInPaging ?: -1,
+                            oldMediaList.lastOrNull()?.indexInPaging ?: -1,
+                        )
+                        if (lastIndex >= 0) {
+                            if (lastIndex < messageLazyPagingItems.itemCount) {
+                                messageLazyPagingItems[lastIndex]
                             } else if (messageLazyPagingItems.itemCount > 0) {
                                 messageLazyPagingItems[messageLazyPagingItems.itemCount - 1]
-                                Log.d("parabox", "$it/${messageLazyPagingItems.itemCount} index out of bound")
+                                Log.d("parabox", "$lastIndex/${messageLazyPagingItems.itemCount} index out of bound")
                             }
+                        } else if (messageLazyPagingItems.itemCount > 0) {
+                            messageLazyPagingItems[messageLazyPagingItems.itemCount - 1]
                         }
                         delay(200)
                         refreshImageSnapshotList(
                             elementId = null,
                             oldList = oldList,
+                            messageLazyPagingItems = messageLazyPagingItems,
+                            onEvent = onEvent,
+                        )
+                        refreshInfoMediaSnapshotList(
+                            oldList = oldMediaList,
                             messageLazyPagingItems = messageLazyPagingItems,
                             onEvent = onEvent,
                         )
@@ -1093,4 +1105,44 @@ suspend fun refreshImageSnapshotList(
             targetElementIndex,
         ),
     )
+}
+
+fun refreshInfoMediaSnapshotList(
+    oldList: List<MessagePageState.InfoAreaState.InfoMediaItem>,
+    messageLazyPagingItems: LazyPagingItems<ChatPageUiModel>,
+    onEvent: (MessagePageEvent) -> Unit,
+) {
+    val newList = oldList.toMutableList().apply {
+        messageLazyPagingItems.itemSnapshotList.forEachIndexed { index, chatPageUiModel ->
+            if (chatPageUiModel is ChatPageUiModel.MessageWithSender) {
+                val tempList = mutableListOf<MessagePageState.InfoAreaState.InfoMediaItem>()
+                chatPageUiModel.message.contents.forEachIndexed { mIndex, element ->
+                    val mElementId = chatPageUiModel.message.contentsId[mIndex]
+                    if (this.find { it.elementId == mElementId } == null) {
+                        when (element) {
+                            is ParaboxImage -> tempList.add(
+                                0,
+                                MessagePageState.InfoAreaState.InfoMediaItem.Image(
+                                    image = element,
+                                    elementId = mElementId,
+                                    indexInPaging = index,
+                                ),
+                            )
+                            is com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo -> tempList.add(
+                                0,
+                                MessagePageState.InfoAreaState.InfoMediaItem.Video(
+                                    video = element,
+                                    elementId = mElementId,
+                                    indexInPaging = index,
+                                ),
+                            )
+                            else -> Unit
+                        }
+                    }
+                }
+                addAll(tempList)
+            }
+        }
+    }.sortedBy { it.indexInPaging }
+    onEvent(MessagePageEvent.UpdateInfoMediaSnapshotList(newList))
 }

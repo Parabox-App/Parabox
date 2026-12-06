@@ -769,6 +769,16 @@ class MessagePageViewModel @Inject constructor(
                 )
             }
 
+            is MessagePageEvent.UpdateInfoMediaSnapshotList -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        infoAreaState = state.chatDetail.infoAreaState.copy(
+                            mediaSnapshotList = event.list,
+                        )
+                    )
+                )
+            }
+
             is MessagePageEvent.AddMeme -> {
                 val savedPath = withContext(Dispatchers.IO) {
                     val extension = fileUtil.getFileNameExtension(event.meme)
@@ -2053,12 +2063,40 @@ class MessagePageViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
+            val enrichedContents = withContext(Dispatchers.IO) {
+                sendMessage.contents.map { element ->
+                    if (element is ParaboxVideo && (element.length <= 0L || element.width <= 0 || element.height <= 0)) {
+                        val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                        if (localUri != null) {
+                            val probed = com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.probeLocalVideo(context, localUri)
+                            element.copy(
+                                length = element.length.takeIf { it > 0L } ?: probed.durationMs,
+                                fileName = element.fileName ?: probed.fileName ?: "video.mp4",
+                                fileSize = element.fileSize.takeIf { it > 0L } ?: probed.fileSize,
+                                width = element.width.takeIf { it > 0 } ?: probed.width,
+                                height = element.height.takeIf { it > 0 } ?: probed.height,
+                                mimeType = element.mimeType ?: probed.mimeType ?: "video/mp4",
+                            )
+                        } else {
+                            element
+                        }
+                    } else {
+                        element
+                    }
+                }
+            }
+            val effectiveSendMessage = if (enrichedContents != sendMessage.contents) {
+                sendMessage.copy(contents = enrichedContents)
+            } else {
+                sendMessage
+            }
+
             val localMessageId = if (existingMessageId != null) {
-                mainRepository.resetMessageForRetry(existingMessageId, sendMessage.timestamp)
+                mainRepository.resetMessageForRetry(existingMessageId, effectiveSendMessage.timestamp)
                 existingMessageId
             } else {
                 mainRepository.insertOutgoingMessage(
-                    msg = sendMessage,
+                    msg = effectiveSendMessage,
                     pkg = targetChat.pkg,
                     extensionId = extensionId,
                     chatId = targetChat.chatId,
@@ -2083,7 +2121,7 @@ class MessagePageViewModel @Inject constructor(
             val result: ParaboxResult = when (connection) {
                 is Connection.ConnectionSuccess -> {
                     try {
-                        connection.sendMessage(sendMessage)
+                        connection.sendMessage(effectiveSendMessage)
                     } catch (e: Exception) {
                         Log.e("parabox", "sendMessage threw exception", e)
                         ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "发送异常")

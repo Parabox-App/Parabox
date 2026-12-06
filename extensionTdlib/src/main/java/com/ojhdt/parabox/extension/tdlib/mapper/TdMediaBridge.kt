@@ -20,6 +20,9 @@ data class MediaMetadata(
     val height: Int = 0,
     val durationSeconds: Int = 0,
     val sizeBytes: Long = 0L,
+    val thumbnailFile: File? = null,
+    val thumbnailWidth: Int = 0,
+    val thumbnailHeight: Int = 0,
 )
 
 interface TdMediaBridge {
@@ -169,14 +172,51 @@ class AndroidTdMediaBridge(
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)
-            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rawWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val rawHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            val (width, height) = if (rotation == 90 || rotation == 270) rawHeight to rawWidth else rawWidth to rawHeight
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            var thumbFile: File? = null
+            var thumbWidth = 0
+            var thumbHeight = 0
+            runCatching {
+                val frame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (frame != null) {
+                    val maxDim = 320
+                    val scaled = if (frame.width > maxDim || frame.height > maxDim) {
+                        val scale = maxDim.toFloat() / maxOf(frame.width, frame.height).toFloat()
+                        val targetW = (frame.width * scale).toInt().coerceAtLeast(1)
+                        val targetH = (frame.height * scale).toInt().coerceAtLeast(1)
+                        android.graphics.Bitmap.createScaledBitmap(frame, targetW, targetH, true).also {
+                            if (it !== frame) frame.recycle()
+                        }
+                    } else {
+                        frame
+                    }
+                    try {
+                        val out = File(file.parentFile ?: context.cacheDir, "${file.nameWithoutExtension}_thumb.jpg")
+                        out.outputStream().use { os ->
+                            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, os)
+                        }
+                        if (out.exists() && out.length() > 0L) {
+                            thumbFile = out
+                            thumbWidth = scaled.width
+                            thumbHeight = scaled.height
+                        }
+                    } finally {
+                        scaled.recycle()
+                    }
+                }
+            }
             MediaMetadata(
                 width = width.coerceAtLeast(0),
                 height = height.coerceAtLeast(0),
                 durationSeconds = ((durationMs + 500L) / 1000L).toInt().coerceAtLeast(0),
                 sizeBytes = file.length(),
+                thumbnailFile = thumbFile,
+                thumbnailWidth = thumbWidth,
+                thumbnailHeight = thumbHeight,
             )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to probe video metadata: ${file.absolutePath}", e)

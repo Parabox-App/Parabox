@@ -176,7 +176,15 @@ dependencies {
     implementation("io.coil-kt.coil3:coil:3.0.0-rc01")
     implementation("io.coil-kt:coil-gif:$coilVersion")
     implementation("io.coil-kt:coil-svg:$coilVersion")
+    implementation("io.coil-kt:coil-video:$coilVersion")
     implementation("io.coil-kt:coil-compose:$coilVersion")
+
+    // Media3 ExoPlayer
+    val media3Version = "1.6.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
+    implementation("androidx.media3:media3-datasource:$media3Version")
+    implementation("androidx.media3:media3-common:$media3Version")
 
     // FontAwesome Icon
     implementation("com.github.Gurupreet:FontAwesomeCompose:1.1.0")

@@ -207,7 +207,7 @@ class TdMessageMapperTest {
         val videoSend = SendMessage(
             contents = listOf(
                 ParaboxPlainText("clip"),
-                ParaboxVideo(12L, "clip.mp4", 2048L, ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo("https://example.com/clip.mp4")),
+                ParaboxVideo(12_000L, "clip.mp4", 2048L, ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo("https://example.com/clip.mp4")),
             ),
             chat = chat,
             timestamp = 1700000050L,

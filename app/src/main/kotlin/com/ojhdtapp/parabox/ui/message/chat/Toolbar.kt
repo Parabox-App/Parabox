@@ -508,7 +508,7 @@ fun Toolbar(
                             onClick = {
                                 chooseImageLauncher.launch(
                                     PickVisualMediaRequest(
-                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                        ActivityResultContracts.PickVisualMedia.ImageAndVideo
                                     )
                                 )
                             }

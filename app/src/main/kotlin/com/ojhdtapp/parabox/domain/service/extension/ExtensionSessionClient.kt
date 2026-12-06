@@ -452,7 +452,10 @@ class ExtensionSessionClient(
             when (elem) {
                 is ParaboxImage -> grantResourceUri(targetPackage, elem.resourceInfo)
                 is ParaboxAudio -> grantResourceUri(targetPackage, elem.resourceInfo)
-                is ParaboxVideo -> grantResourceUri(targetPackage, elem.resourceInfo)
+                is ParaboxVideo -> {
+                    grantResourceUri(targetPackage, elem.resourceInfo)
+                    elem.thumbnailResourceInfo?.let { grantResourceUri(targetPackage, it) }
+                }
                 is ParaboxFile -> grantResourceUri(targetPackage, elem.resourceInfo)
                 is ParaboxQuoteReply -> grantUrisForElements(targetPackage, elem.messages)
                 is ParaboxForward -> elem.list.forEach { node -> grantUrisForElements(targetPackage, node.messages) }
@@ -651,12 +654,18 @@ class ExtensionSessionClient(
         }
     }
 
-    fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> {
-        return unaryStub(timeoutSeconds = STREAM_RESOURCE_TIMEOUT_SECONDS).streamResource(
+    fun streamResource(
+        resourceId: String,
+        offset: Long = 0L,
+        length: Long = 0L,
+        timeoutSeconds: Long = STREAM_RESOURCE_TIMEOUT_SECONDS,
+    ): Flow<ResourceChunk> {
+        return unaryStub(timeoutSeconds = timeoutSeconds).streamResource(
             ResourceStreamRequest.newBuilder()
                 .setSessionId(sessionId)
                 .setResourceId(resourceId)
                 .setOffset(offset)
+                .setLength(length.coerceAtLeast(0L))
                 .build()
         )
     }

@@ -81,7 +81,15 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.CachedMediaHandle
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toAndroidRectF
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.core.graphics.toRect
+import coil.compose.AsyncImage
 import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
+import com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import com.ojhdtapp.parabox.core.util.LocalFileUtil
 import com.ojhdtapp.parabox.core.util.audio.AudioPlayer
 import com.ojhdtapp.parabox.core.util.audio.LocalAudioPlayer
@@ -711,20 +719,126 @@ fun FileLayout(
 @Composable
 fun VideoLayout(
     modifier: Modifier = Modifier,
-    fileName: String? = null,
-    length: Long = 0L,
-    textColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    video: ParaboxVideo,
+    elementId: Long = 0L,
+    onClick: (android.graphics.Rect?) -> Unit = {},
+    onLongClick: () -> Unit = {},
 ) {
-    val label = buildString {
-        append("[视频]")
-        if (!fileName.isNullOrBlank()) append(" $fileName")
-        if (length > 0L) append(" (${length}s)")
+    val context = LocalContext.current
+    val boxSize = remember(video.width, video.height) {
+        if (video.width > 0 && video.height > 0) {
+            val ratio = video.width.toFloat() / video.height.toFloat()
+            if (ratio >= 1f) {
+                val w = 240.dp
+                val h = (240f / ratio).dp.coerceIn(112.dp, 240.dp)
+                w to h
+            } else {
+                val h = 260.dp
+                val w = (260f * ratio).dp.coerceIn(140.dp, 240.dp)
+                w to h
+            }
+        } else {
+            220.dp to 132.dp
+        }
     }
-    Text(
-        modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-        text = label,
-        color = textColor,
-    )
+
+    val thumbnailModel: Any? = remember(video.thumbnailResourceInfo, video.resourceInfo) {
+        val explicitThumb = video.thumbnailResourceInfo?.getModel()
+        if (explicitThumb != null) {
+            explicitThumb
+        } else {
+            // Fall back to Coil VideoFrameDecoder for local video URIs
+            when (val res = video.resourceInfo) {
+                is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
+                is ParaboxResourceInfo.ParaboxSyncedInfo ->
+                    (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                else -> null
+            }
+        }
+    }
+
+    var boundsRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+
+    Box(
+        modifier = modifier
+            .size(width = boxSize.first, height = boxSize.second)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF23272F), Color(0xFF14171C))
+                )
+            )
+            .onGloballyPositioned { coords ->
+                boundsRect = coords.boundsInWindow().toAndroidRectF().toRect()
+            }
+            .pointerInput(video, elementId) {
+                detectTapGestures(
+                    onTap = { onClick(boundsRect) },
+                    onLongPress = { onLongClick() },
+                )
+            },
+    ) {
+        if (thumbnailModel != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(thumbnailModel)
+                    .crossfade(true)
+                    .memoryCacheKey("video_thumb_$elementId")
+                    .build(),
+                contentDescription = video.fileName ?: "视频缩略图",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Subtle bottom scrim for duration legibility
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
+                    )
+                ),
+        )
+
+        // Center translucent play button
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .align(Alignment.Center)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.52f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.PlayArrow,
+                contentDescription = "播放视频",
+                tint = Color.White,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+
+        // Bottom-end duration badge
+        if (video.length > 0L) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp),
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.62f),
+            ) {
+                Text(
+                    text = VideoMetadataUtil.formatDuration(video.length),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
