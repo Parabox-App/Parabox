@@ -19,6 +19,7 @@ import com.ojhdtapp.parabox.data.local.entity.TransferMediaType
 import com.ojhdtapp.parabox.data.local.entity.TransferStatus
 import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager
+import com.ojhdtapp.parabox.domain.cloud.OneDriveManager
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,7 @@ class TransferManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: AppDatabase,
     private val googleDriveManager: GoogleDriveManager,
+    private val oneDriveManager: OneDriveManager,
     private val notificationUtil: NotificationUtil,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -64,6 +66,9 @@ class TransferManager @Inject constructor(
 
     fun observeTaskByResourceKey(resourceKey: String): Flow<TransferTaskEntity?> =
         database.transferTaskDao.observeByResourceKey(resourceKey)
+
+    fun observeTaskById(taskId: String): Flow<TransferTaskEntity?> =
+        database.transferTaskDao.observeById(taskId)
 
     suspend fun enqueueDownload(
         resourceInfo: ParaboxResourceInfo,
@@ -215,6 +220,59 @@ class TransferManager @Inject constructor(
         return Result.success(entity)
     }
 
+    suspend fun enqueueOneDriveUpload(
+        resourceInfo: ParaboxResourceInfo,
+        fileName: String,
+        fileSize: Long = 0L,
+        mimeType: String? = null,
+        mediaType: Int = TransferMediaType.FILE,
+        chatId: Long? = null,
+        chatName: String? = null,
+        connectionName: String? = null,
+        messageId: Long? = null,
+    ): Result<TransferTaskEntity> {
+        if (!oneDriveManager.isSignedIn()) {
+            return Result.failure(IllegalStateException("请先在「云服务」设置中登录 Microsoft OneDrive"))
+        }
+        val safeName = fileName.ifBlank {
+            if (mediaType == TransferMediaType.VIDEO) "video_${System.currentTimeMillis()}.mp4"
+            else "file_${System.currentTimeMillis()}"
+        }
+        val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: FileUtil.resolveMimeType(safeName)
+        val ext = safeName.substringAfterLast('.', "")
+        val resourceKey = buildResourceKey(resourceInfo, TransferDestination.ONEDRIVE, safeName)
+
+        val existing = database.transferTaskDao.getByResourceKey(resourceKey)
+        if (existing != null && TransferStatus.isActive(existing.status)) {
+            return Result.success(existing)
+        }
+
+        val taskId = existing?.taskId ?: UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val entity = TransferTaskEntity(
+            taskId = taskId,
+            resourceKey = resourceKey,
+            direction = TransferDirection.UPLOAD,
+            destination = TransferDestination.ONEDRIVE,
+            mediaType = mediaType,
+            fileName = safeName,
+            mimeType = resolvedMime,
+            extension = ext,
+            resourceInfo = resourceInfo,
+            status = TransferStatus.PENDING,
+            totalBytes = fileSize,
+            chatId = chatId,
+            chatName = chatName,
+            connectionName = connectionName,
+            messageId = messageId,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+        )
+        database.transferTaskDao.upsert(entity)
+        scheduleDriveUploadWorker(taskId)
+        return Result.success(entity)
+    }
+
     suspend fun trackOutgoingUpload(
         taskId: String,
         resourceInfo: ParaboxResourceInfo,
@@ -321,12 +379,19 @@ class TransferManager @Inject constructor(
         }
     }
 
+    suspend fun deleteLocalFileForTask(taskId: String) {
+        val task = database.transferTaskDao.getById(taskId) ?: return
+        task.localUri?.takeIf { it.isNotBlank() }?.let { deleteLocalFileByUri(it) }
+        task.partFilePath?.let { runCatching { File(it).delete() } }
+        database.transferTaskDao.deleteById(taskId)
+    }
+
     suspend fun clearCompleted() {
         database.transferTaskDao.clearCompleted()
     }
 
     private suspend fun resumeOrRestartTask(task: TransferTaskEntity) {
-        if (task.destination == TransferDestination.GOOGLE_DRIVE) {
+        if (task.destination == TransferDestination.GOOGLE_DRIVE || task.destination == TransferDestination.ONEDRIVE) {
             database.transferTaskDao.updateStatus(task.taskId, TransferStatus.PENDING, null)
             scheduleDriveUploadWorker(task.taskId)
             return

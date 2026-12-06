@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.data.local.AppDatabase
+import com.ojhdtapp.parabox.data.local.entity.AutomationActionType
+import com.ojhdtapp.parabox.data.local.entity.AutomationRuleEntity
 import com.ojhdtapp.parabox.data.local.entity.TransferDestination
 import com.ojhdtapp.parabox.data.local.entity.TransferMediaType
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
@@ -190,14 +193,38 @@ class FilePageViewModel @Inject constructor(
                         }
                     }
                 }
-                items to connOptionsMap.map { ConnectionFilterOption(it.key, it.value) }
-            }.collect { (items, connections) ->
+                val allConnOptions = connNameById.entries
+                    .filter { it.key > 0L }
+                    .map { ConnectionFilterOption(it.key, it.value) }
+                Triple(items, connOptionsMap.map { ConnectionFilterOption(it.key, it.value) }, allConnOptions)
+            }.collect { (items, connections, allConnections) ->
                 _uiState.update {
                     it.copy(
                         recentItems = items,
                         availableConnections = connections,
+                        allConnectionOptions = allConnections,
                     )
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            database.automationDao.observeAllRules().collect { rules ->
+                _uiState.update { state ->
+                    val refreshedDetail = state.detailAutomationRule?.let { current ->
+                        rules.firstOrNull { it.ruleId == current.ruleId }
+                    }
+                    state.copy(
+                        automationRules = rules,
+                        detailAutomationRule = refreshedDetail,
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            database.automationDao.observeRecentLogs(limit = 200).collect { logs ->
+                _uiState.update { it.copy(automationLogs = logs) }
             }
         }
     }
@@ -225,11 +252,12 @@ class FilePageViewModel @Inject constructor(
                 it.copy(searchConnectionId = if (it.searchConnectionId == event.connectionId) null else event.connectionId)
             }
             is FilePageEvent.SelectSearchChat -> _uiState.update {
-                it.copy(searchChat = event.chat, openChatPickerDialog = false)
+                it.copy(searchChat = event.chat, openChatPickerDialog = false, chatPickerQuery = "")
             }
             is FilePageEvent.OpenChatPickerDialog -> _uiState.update {
                 it.copy(
                     openChatPickerDialog = event.open,
+                    chatPickerTarget = if (event.open) event.target else it.chatPickerTarget,
                     chatPickerQuery = if (!event.open) "" else it.chatPickerQuery,
                 )
             }
@@ -239,6 +267,9 @@ class FilePageViewModel @Inject constructor(
             is FilePageEvent.SelectTransferFilter -> _uiState.update { it.copy(transferFilter = event.filter) }
             is FilePageEvent.SetTransferBlockExpanded -> _uiState.update { it.copy(transferBlockExpanded = event.expanded) }
             is FilePageEvent.SelectRecentCategory -> _uiState.update { it.copy(recentCategory = event.category) }
+            is FilePageEvent.SelectRecentChat -> _uiState.update {
+                it.copy(recentChat = event.chat, openChatPickerDialog = false, chatPickerQuery = "")
+            }
             is FilePageEvent.ShowItemDetail -> _uiState.update { it.copy(detailItem = event.item) }
             is FilePageEvent.ShowTaskDetail -> _uiState.update { it.copy(detailTask = event.task) }
 
@@ -334,9 +365,11 @@ class FilePageViewModel @Inject constructor(
             }
 
             is FilePageEvent.OnGoogleSignInResult -> viewModelScope.launch(Dispatchers.IO) {
-                googleDriveManager.handleSignInAccount(event.account)
                 if (event.account != null) {
+                    googleDriveManager.handleSignInAccount(event.account)
                     _uiEffect.emit(FilePageUiEvent.ShowSnackBar("Google Drive 登录成功"))
+                } else if (!event.errorMessage.isNullOrBlank()) {
+                    _uiEffect.emit(FilePageUiEvent.ShowSnackBar(event.errorMessage))
                 }
             }
             FilePageEvent.RefreshGoogleDrive -> viewModelScope.launch(Dispatchers.IO) {
@@ -353,6 +386,113 @@ class FilePageViewModel @Inject constructor(
                 oneDriveManager.signOut()
                 _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已退出 Microsoft OneDrive"))
             }
+
+            FilePageEvent.OpenCreateAutomationRule -> _uiState.update {
+                it.copy(editingAutomationRule = AutomationRuleDraft())
+            }
+            is FilePageEvent.OpenEditAutomationRule -> _uiState.update {
+                it.copy(
+                    detailAutomationRule = null,
+                    editingAutomationRule = AutomationRuleDraft.fromEntity(event.rule),
+                )
+            }
+            FilePageEvent.DismissAutomationRuleEditor -> _uiState.update {
+                it.copy(editingAutomationRule = null)
+            }
+            is FilePageEvent.UpdateAutomationRuleDraft -> _uiState.update {
+                it.copy(editingAutomationRule = event.draft)
+            }
+            is FilePageEvent.AddAutomationRuleChat -> _uiState.update { state ->
+                val draft = state.editingAutomationRule
+                state.copy(
+                    editingAutomationRule = draft?.copy(
+                        selectedChatIds = draft.selectedChatIds + event.chat.chatId,
+                    ),
+                    openChatPickerDialog = false,
+                    chatPickerQuery = "",
+                )
+            }
+            is FilePageEvent.RemoveAutomationRuleChat -> _uiState.update { state ->
+                val draft = state.editingAutomationRule
+                state.copy(
+                    editingAutomationRule = draft?.copy(
+                        selectedChatIds = draft.selectedChatIds - event.chatId,
+                    ),
+                )
+            }
+            FilePageEvent.SaveAutomationRule -> {
+                val draft = _uiState.value.editingAutomationRule ?: return
+                val minBytes = draft.parsedMinSizeBytes()
+                val maxBytes = draft.parsedMaxSizeBytes()
+                if (minBytes != null && maxBytes != null && minBytes > maxBytes) {
+                    viewModelScope.launch {
+                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar("最小文件大小不能大于最大文件大小"))
+                    }
+                    return
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val now = System.currentTimeMillis()
+                    val existing = draft.editingRuleId?.let { database.automationDao.getRuleById(it) }
+                    val autoName = buildAutoRuleName(draft)
+                    val entity = AutomationRuleEntity(
+                        ruleId = existing?.ruleId ?: UUID.randomUUID().toString(),
+                        name = draft.name.trim().ifBlank { autoName },
+                        enabled = draft.enabled,
+                        connectionIdsJson = AutomationRuleEntity.encodeLongList(draft.selectedConnectionIds),
+                        chatIdsJson = AutomationRuleEntity.encodeLongList(draft.selectedChatIds),
+                        fileCategoriesJson = AutomationRuleEntity.encodeStringList(
+                            draft.selectedCategories.filter { it != WorkFileCategory.ALL }.map { it.name }
+                        ),
+                        minSizeBytes = minBytes,
+                        maxSizeBytes = maxBytes,
+                        actionType = draft.actionType,
+                        cloudProvider = draft.cloudProvider,
+                        createdAt = existing?.createdAt ?: now,
+                        updatedAt = now,
+                    )
+                    database.automationDao.upsertRule(entity)
+                    _uiState.update { it.copy(editingAutomationRule = null) }
+                    _uiEffect.emit(
+                        FilePageUiEvent.ShowSnackBar(
+                            if (existing != null) "已更新自动化规则：${entity.name}" else "已创建自动化规则：${entity.name}"
+                        )
+                    )
+                }
+            }
+            is FilePageEvent.ToggleAutomationRule -> viewModelScope.launch(Dispatchers.IO) {
+                database.automationDao.setRuleEnabled(event.ruleId, event.enabled)
+            }
+            is FilePageEvent.DeleteAutomationRule -> viewModelScope.launch(Dispatchers.IO) {
+                database.automationDao.deleteRule(event.ruleId)
+                _uiState.update { state ->
+                    state.copy(
+                        detailAutomationRule = if (state.detailAutomationRule?.ruleId == event.ruleId) null else state.detailAutomationRule,
+                    )
+                }
+                _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已删除自动化规则"))
+            }
+            is FilePageEvent.ShowAutomationRuleDetail -> _uiState.update {
+                it.copy(detailAutomationRule = event.rule)
+            }
+            is FilePageEvent.OpenAutomationLogs -> _uiState.update {
+                it.copy(showAutomationLogsSheet = event.open)
+            }
+            is FilePageEvent.SelectAutomationLogFilter -> _uiState.update {
+                it.copy(automationLogFilter = event.filter)
+            }
+            FilePageEvent.ClearAutomationLogs -> viewModelScope.launch(Dispatchers.IO) {
+                database.automationDao.clearAllLogs()
+                _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已清空自动化执行记录"))
+            }
         }
+    }
+
+    private fun buildAutoRuleName(draft: AutomationRuleDraft): String {
+        val catLabel = when {
+            draft.selectedCategories.isEmpty() -> "全部文件"
+            draft.selectedCategories.size == 1 -> draft.selectedCategories.first().label
+            else -> "${draft.selectedCategories.first().label}等${draft.selectedCategories.size}类"
+        }
+        return "$catLabel · ${AutomationActionType.shortLabel(draft.actionType)}"
     }
 }

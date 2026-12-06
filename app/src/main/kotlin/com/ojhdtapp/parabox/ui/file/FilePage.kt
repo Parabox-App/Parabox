@@ -198,15 +198,16 @@ fun FilePage(
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            GoogleSignIn.getSignedInAccountFromIntent(result.data)
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) {
-                        viewModel.onEvent(FilePageEvent.OnGoogleSignInResult(task.result))
-                    } else {
-                        viewModel.onEvent(FilePageEvent.OnGoogleSignInResult(null))
-                    }
-                }
+        val parsed = com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager.parseSignInIntentResult(result.data)
+        parsed.onSuccess { account ->
+            viewModel.onEvent(FilePageEvent.OnGoogleSignInResult(account))
+        }.onFailure { err ->
+            val msg = if (result.resultCode == Activity.RESULT_CANCELED && result.data == null) {
+                "已取消 Google Drive 登录"
+            } else {
+                com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager.formatSignInError(err)
+            }
+            viewModel.onEvent(FilePageEvent.OnGoogleSignInResult(null, msg))
         }
     }
 
@@ -221,7 +222,13 @@ fun FilePage(
         query = state.chatPickerQuery,
         onQueryChange = { viewModel.onEvent(FilePageEvent.UpdateChatPickerQuery(it)) },
         loadState = state.chatPickerLoadState,
-        onConfirm = { chat -> viewModel.onEvent(FilePageEvent.SelectSearchChat(chat)) },
+        onConfirm = { chat ->
+            when (state.chatPickerTarget) {
+                ChatPickerTarget.SEARCH -> viewModel.onEvent(FilePageEvent.SelectSearchChat(chat))
+                ChatPickerTarget.RECENT -> viewModel.onEvent(FilePageEvent.SelectRecentChat(chat))
+                ChatPickerTarget.AUTOMATION_RULE -> viewModel.onEvent(FilePageEvent.AddAutomationRuleChat(chat))
+            }
+        },
         onDismiss = { viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(false)) },
     )
 
@@ -238,6 +245,40 @@ fun FilePage(
         TransferTaskDetailDialog(
             task = task,
             onDismiss = { viewModel.onEvent(FilePageEvent.ShowTaskDetail(null)) },
+        )
+    }
+
+    state.editingAutomationRule?.let { draft ->
+        AutomationRuleEditorSheet(
+            draft = draft,
+            state = state,
+            onUpdateDraft = { viewModel.onEvent(FilePageEvent.UpdateAutomationRuleDraft(it)) },
+            onOpenChatPicker = {
+                viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(true, ChatPickerTarget.AUTOMATION_RULE))
+            },
+            onRemoveChat = { chatId -> viewModel.onEvent(FilePageEvent.RemoveAutomationRuleChat(chatId)) },
+            onSave = { viewModel.onEvent(FilePageEvent.SaveAutomationRule) },
+            onDismiss = { viewModel.onEvent(FilePageEvent.DismissAutomationRuleEditor) },
+        )
+    }
+
+    state.detailAutomationRule?.let { rule ->
+        AutomationRuleDetailDialog(
+            rule = rule,
+            state = state,
+            onToggle = { enabled -> viewModel.onEvent(FilePageEvent.ToggleAutomationRule(rule.ruleId, enabled)) },
+            onEdit = { viewModel.onEvent(FilePageEvent.OpenEditAutomationRule(rule)) },
+            onDelete = { viewModel.onEvent(FilePageEvent.DeleteAutomationRule(rule.ruleId)) },
+            onDismiss = { viewModel.onEvent(FilePageEvent.ShowAutomationRuleDetail(null)) },
+        )
+    }
+
+    if (state.showAutomationLogsSheet) {
+        AutomationLogsSheet(
+            state = state,
+            onSelectFilter = { viewModel.onEvent(FilePageEvent.SelectAutomationLogFilter(it)) },
+            onClearLogs = { viewModel.onEvent(FilePageEvent.ClearAutomationLogs) },
+            onDismiss = { viewModel.onEvent(FilePageEvent.OpenAutomationLogs(false)) },
         )
     }
 
@@ -464,6 +505,12 @@ fun FilePage(
                             cardColor = rightCardColor,
                             onEvent = viewModel::onEvent,
                         )
+                        workAutomationSection(
+                            state = state,
+                            horizontalPadding = 16.dp,
+                            cardColor = rightCardColor,
+                            onEvent = viewModel::onEvent,
+                        )
                     }
                 }
             }
@@ -495,6 +542,12 @@ fun FilePage(
                     cardColor = cardColor,
                     onEvent = viewModel::onEvent,
                 )
+                workAutomationSection(
+                    state = state,
+                    horizontalPadding = horizontalPadding,
+                    cardColor = cardColor,
+                    onEvent = viewModel::onEvent,
+                )
                 workRecentSection(
                     state = state,
                     recentItems = recentItems,
@@ -515,30 +568,10 @@ private fun LazyListScope.workCloudSection(
     onEvent: (FilePageEvent) -> Unit,
 ) {
     item(key = "section_cloud_header") {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = horizontalPadding, end = horizontalPadding, top = 16.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "云服务",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            if (state.hasAnyCloudService) {
-                Text(
-                    text = "管理",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onOpenCloudSettings() }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
+        WorkSectionHeader(
+            title = "云服务",
+            horizontalPadding = horizontalPadding,
+        )
     }
     if (!state.hasAnyCloudService) {
         item(key = "section_cloud_empty") {
@@ -579,7 +612,7 @@ private fun LazyListScope.workCloudSection(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "前往云服务设置页连接 Google Drive 或 Microsoft OneDrive",
+                            text = "前往云服务设置页连接云服务，解锁文件备份功能",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -646,6 +679,24 @@ private fun LazyListScope.workCloudSection(
                 }
             }
         }
+        item(key = "section_cloud_footer") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                TextButton(onClick = onOpenCloudSettings) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Outlined.Cloud,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "管理云服务")
+                }
+            }
+        }
     }
 }
 
@@ -660,30 +711,10 @@ private fun LazyListScope.workTransferSection(
     onEvent: (FilePageEvent) -> Unit,
 ) {
     item(key = "section_transfer_header") {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = horizontalPadding, end = horizontalPadding, top = 16.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (state.activeTransferCount > 0) "传输管理 (${state.activeTransferCount})" else "传输管理",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            if (state.transferTasks.any { it.status == TransferStatus.COMPLETED || it.status == TransferStatus.CANCELLED }) {
-                Text(
-                    text = "清空已完成",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onEvent(FilePageEvent.ClearCompletedTransfers) }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
+        WorkSectionHeader(
+            title = if (state.activeTransferCount > 0) "传输管理 (${state.activeTransferCount})" else "传输管理",
+            horizontalPadding = horizontalPadding,
+        )
     }
     item(key = "section_transfer_chips") {
         LazyRow(
@@ -794,6 +825,26 @@ private fun LazyListScope.workTransferSection(
             }
         }
     }
+    if (state.transferTasks.any { it.status == TransferStatus.COMPLETED || it.status == TransferStatus.CANCELLED }) {
+        item(key = "section_transfer_footer") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                TextButton(onClick = { onEvent(FilePageEvent.ClearCompletedTransfers) }) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "清空已完成")
+                }
+            }
+        }
+    }
 }
 
 private fun LazyListScope.workRecentSection(
@@ -814,6 +865,41 @@ private fun LazyListScope.workRecentSection(
             verticalAlignment = Alignment.CenterVertically,
             contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 8.dp),
         ) {
+            item(key = "chip_recent_pick_chat") {
+                val selectedChat = state.recentChat
+                MyFilterChip(
+                    modifier = Modifier.padding(end = 8.dp),
+                    selected = selectedChat != null,
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (selectedChat == null) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Forum,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text("选择会话")
+                            } else {
+                                Text(
+                                    text = "会话: ${selectedChat.name}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        if (selectedChat != null) {
+                            onEvent(FilePageEvent.SelectRecentChat(null))
+                        } else {
+                            onEvent(FilePageEvent.OpenChatPickerDialog(true, ChatPickerTarget.RECENT))
+                        }
+                    },
+                )
+            }
             items(WorkFileCategory.entries) { category ->
                 MyFilterChip(
                     modifier = Modifier.padding(end = 8.dp),
@@ -879,7 +965,7 @@ private fun LazyListScope.workRecentSection(
 }
 
 @Composable
-private fun WorkSectionHeader(
+internal fun WorkSectionHeader(
     title: String,
     horizontalPadding: Dp,
 ) {
@@ -967,7 +1053,7 @@ private fun WorkSearchContent(
                             if (selectedChat != null) {
                                 onEvent(FilePageEvent.SelectSearchChat(null))
                             } else {
-                                onEvent(FilePageEvent.OpenChatPickerDialog(true))
+                                onEvent(FilePageEvent.OpenChatPickerDialog(true, ChatPickerTarget.SEARCH))
                             }
                         },
                     )
@@ -1206,7 +1292,8 @@ private fun TransferTaskItem(
     var menuExpanded by rememberSaveable("transfer_menu_${task.taskId}") { mutableStateOf(false) }
 
     val isUpload = task.direction == TransferDirection.UPLOAD
-    val isGoogleDrive = task.destination == TransferDestination.GOOGLE_DRIVE
+    val isGoogleDrive = task.destination == TransferDestination.GOOGLE_DRIVE ||
+        task.destination == TransferDestination.ONEDRIVE
     val isActive = TransferStatus.isActive(task.status)
     val isPaused = task.status == TransferStatus.PAUSED
     val isCompleted = task.status == TransferStatus.COMPLETED
@@ -1484,6 +1571,7 @@ private fun TransferTaskDetailDialog(
     val context = LocalContext.current
     val isUpload = task.direction == TransferDirection.UPLOAD
     val isGoogleDrive = task.destination == TransferDestination.GOOGLE_DRIVE
+    val isOneDrive = task.destination == TransferDestination.ONEDRIVE
     val rows = buildList<Pair<String, String>> {
         add("文件名" to task.fileName)
         add("MIME" to task.mimeType)
@@ -1491,6 +1579,7 @@ private fun TransferTaskDetailDialog(
         add(
             "传输方向" to when {
                 isUpload && isGoogleDrive -> "上传至 Google Drive"
+                isUpload && isOneDrive -> "上传至 Microsoft OneDrive"
                 isUpload -> "发送至会话"
                 else -> "下载到本地"
             }

@@ -10,8 +10,10 @@ import androidx.work.WorkerParameters
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
 import com.ojhdtapp.parabox.core.util.NotificationUtil
 import com.ojhdtapp.parabox.data.local.AppDatabase
+import com.ojhdtapp.parabox.data.local.entity.TransferDestination
 import com.ojhdtapp.parabox.data.local.entity.TransferStatus
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager
+import com.ojhdtapp.parabox.domain.cloud.OneDriveManager
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
@@ -35,14 +37,22 @@ class DriveUploadWorker(
     private val database: AppDatabase get() = entryPoint.database()
     private val extensionManager: ExtensionManager get() = entryPoint.extensionManager()
     private val googleDriveManager: GoogleDriveManager get() = entryPoint.googleDriveManager()
+    private val oneDriveManager: OneDriveManager get() = entryPoint.oneDriveManager()
     private val notificationUtil: NotificationUtil get() = entryPoint.notificationUtil()
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val taskId = inputData.getString(KEY_TASK_ID) ?: return@withContext Result.failure()
         val dao = database.transferTaskDao
         val task = dao.getById(taskId) ?: return@withContext Result.failure()
+        val isOneDrive = task.destination == TransferDestination.ONEDRIVE
+        val cloudLabel = if (isOneDrive) "Microsoft OneDrive" else "Google Drive"
 
-        if (!googleDriveManager.isSignedIn()) {
+        if (isOneDrive) {
+            if (!oneDriveManager.isSignedIn()) {
+                dao.updateStatus(taskId, TransferStatus.FAILED, "请先登录 Microsoft OneDrive")
+                return@withContext Result.failure()
+            }
+        } else if (!googleDriveManager.isSignedIn()) {
             dao.updateStatus(taskId, TransferStatus.FAILED, "请先登录 Google Drive")
             return@withContext Result.failure()
         }
@@ -99,24 +109,37 @@ class DriveUploadWorker(
             val stagedFile = ensureLocalFileReady(task.resourceInfo, localFile, task.totalBytes)
             val totalSize = stagedFile.length().coerceAtLeast(1L)
 
-            val uploadResult = googleDriveManager.uploadFileResumable(
-                file = stagedFile,
-                fileName = task.fileName,
-                mimeType = task.mimeType,
-                onProgress = { uploaded, total ->
-                    // Non-blocking progress dispatch onto Room/notification
-                    kotlinx.coroutines.runBlocking {
-                        reportProgress(uploaded, total)
-                    }
-                },
-            )
-            val driveFileId = uploadResult.getOrThrow()
+            val uploadResult = if (isOneDrive) {
+                oneDriveManager.uploadFileResumable(
+                    file = stagedFile,
+                    fileName = task.fileName,
+                    mimeType = task.mimeType,
+                    onProgress = { uploaded, total ->
+                        kotlinx.coroutines.runBlocking {
+                            reportProgress(uploaded, total)
+                        }
+                    },
+                )
+            } else {
+                googleDriveManager.uploadFileResumable(
+                    file = stagedFile,
+                    fileName = task.fileName,
+                    mimeType = task.mimeType,
+                    onProgress = { uploaded, total ->
+                        // Non-blocking progress dispatch onto Room/notification
+                        kotlinx.coroutines.runBlocking {
+                            reportProgress(uploaded, total)
+                        }
+                    },
+                )
+            }
+            val remoteFileId = uploadResult.getOrThrow()
             runCatching { stagedFile.delete() }
             dao.markCompleted(
                 taskId = taskId,
                 finalBytes = totalSize,
                 localUri = task.localUri,
-                remoteFileId = driveFileId,
+                remoteFileId = remoteFileId,
             )
             notificationUtil.sendTransferCompleteNotification(
                 taskId = taskId,
@@ -124,7 +147,7 @@ class DriveUploadWorker(
                 localUri = null,
                 mimeType = task.mimeType,
                 isUpload = true,
-                isGoogleDrive = true,
+                isGoogleDrive = !isOneDrive,
             )
             Result.success()
         } catch (ce: CancellationException) {
@@ -135,8 +158,8 @@ class DriveUploadWorker(
             notificationUtil.cancelTransferNotification(taskId)
             throw ce
         } catch (e: Exception) {
-            Log.e(TAG, "Google Drive upload failed for task=$taskId", e)
-            val reason = e.localizedMessage ?: "上传到 Google Drive 失败"
+            Log.e(TAG, "$cloudLabel upload failed for task=$taskId", e)
+            val reason = e.localizedMessage ?: "上传到 $cloudLabel 失败"
             dao.updateStatus(taskId, TransferStatus.FAILED, reason)
             notificationUtil.sendTransferFailedNotification(
                 taskId = taskId,

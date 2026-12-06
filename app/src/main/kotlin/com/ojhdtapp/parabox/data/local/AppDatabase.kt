@@ -5,6 +5,8 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.ojhdtapp.parabox.data.local.entity.AutomationLogEntity
+import com.ojhdtapp.parabox.data.local.entity.AutomationRuleEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ContactChatCrossRef
 import com.ojhdtapp.parabox.data.local.entity.ContactEntity
@@ -22,8 +24,10 @@ import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
         ConnectionInfoEntity::class,
         ContactChatCrossRef::class,
         TransferTaskEntity::class,
+        AutomationRuleEntity::class,
+        AutomationLogEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -35,6 +39,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val connectionInfoDao: ExtensionInfoDao
     abstract val contactChatCrossRefDao: ContactChatCrossRefDao
     abstract val transferTaskDao: TransferTaskDao
+    abstract val automationDao: AutomationDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -86,6 +91,63 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_transfer_task_entity_status_updatedAt` ON `transfer_task_entity` (`status`, `updatedAt`)"
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `automation_rule_entity` (
+                        `ruleId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `connectionIdsJson` TEXT NOT NULL,
+                        `chatIdsJson` TEXT NOT NULL,
+                        `fileCategoriesJson` TEXT NOT NULL,
+                        `minSizeBytes` INTEGER,
+                        `maxSizeBytes` INTEGER,
+                        `actionType` INTEGER NOT NULL,
+                        `cloudProvider` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`ruleId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `automation_log_entity` (
+                        `logId` TEXT NOT NULL,
+                        `ruleId` TEXT NOT NULL,
+                        `ruleName` TEXT NOT NULL,
+                        `actionType` INTEGER NOT NULL,
+                        `cloudProvider` INTEGER NOT NULL,
+                        `messageId` INTEGER NOT NULL,
+                        `elementIndex` INTEGER NOT NULL,
+                        `chatId` INTEGER NOT NULL,
+                        `chatName` TEXT NOT NULL,
+                        `connectionId` INTEGER NOT NULL,
+                        `connectionName` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `fileSize` INTEGER NOT NULL,
+                        `fileCategory` TEXT NOT NULL,
+                        `status` INTEGER NOT NULL,
+                        `downloadTaskId` TEXT,
+                        `uploadTaskId` TEXT,
+                        `detailMessage` TEXT,
+                        `triggeredAt` INTEGER NOT NULL,
+                        `finishedAt` INTEGER,
+                        PRIMARY KEY(`logId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_automation_log_entity_ruleId_triggeredAt` ON `automation_log_entity` (`ruleId`, `triggeredAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_automation_log_entity_status_triggeredAt` ON `automation_log_entity` (`status`, `triggeredAt`)"
                 )
             }
         }

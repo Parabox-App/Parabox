@@ -30,6 +30,9 @@ interface TransferTaskDao {
     @Query("SELECT * FROM transfer_task_entity WHERE taskId = :taskId LIMIT 1")
     suspend fun getById(taskId: String): TransferTaskEntity?
 
+    @Query("SELECT * FROM transfer_task_entity WHERE taskId = :taskId LIMIT 1")
+    fun observeById(taskId: String): Flow<TransferTaskEntity?>
+
     @Query(
         "SELECT * FROM transfer_task_entity " +
             "WHERE resourceKey = :resourceKey " +

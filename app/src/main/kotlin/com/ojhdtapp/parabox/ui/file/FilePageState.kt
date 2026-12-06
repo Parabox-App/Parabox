@@ -1,6 +1,11 @@
 package com.ojhdtapp.parabox.ui.file
 
 import com.ojhdtapp.parabox.core.util.LoadState
+import com.ojhdtapp.parabox.data.local.entity.AutomationActionType
+import com.ojhdtapp.parabox.data.local.entity.AutomationCloudProvider
+import com.ojhdtapp.parabox.data.local.entity.AutomationLogEntity
+import com.ojhdtapp.parabox.data.local.entity.AutomationLogStatus
+import com.ojhdtapp.parabox.data.local.entity.AutomationRuleEntity
 import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveAccountState
 import com.ojhdtapp.parabox.domain.cloud.OneDriveAccountState
@@ -72,6 +77,79 @@ data class ChatFilterOption(
     val name: String,
 )
 
+enum class ChatPickerTarget {
+    SEARCH,
+    RECENT,
+    AUTOMATION_RULE,
+}
+
+enum class AutomationLogFilterTab(val label: String) {
+    ALL("全部"),
+    SUCCESS("成功"),
+    RUNNING("执行中"),
+    FAILED("失败"),
+}
+
+enum class AutomationSizeUnit(val label: String, val bytesPerUnit: Long) {
+    KB("KB", 1024L),
+    MB("MB", 1024L * 1024L),
+    GB("GB", 1024L * 1024L * 1024L),
+}
+
+data class AutomationRuleDraft(
+    val editingRuleId: String? = null,
+    val name: String = "",
+    val enabled: Boolean = true,
+    val selectedConnectionIds: Set<Long> = emptySet(),
+    val selectedChatIds: Set<Long> = emptySet(),
+    val selectedCategories: Set<WorkFileCategory> = emptySet(),
+    val minSizeText: String = "",
+    val maxSizeText: String = "",
+    val sizeUnit: AutomationSizeUnit = AutomationSizeUnit.MB,
+    val actionType: Int = AutomationActionType.DOWNLOAD_ONLY,
+    val cloudProvider: Int = AutomationCloudProvider.AUTO,
+) {
+    fun parsedMinSizeBytes(): Long? = parseSizeToBytes(minSizeText, sizeUnit)
+    fun parsedMaxSizeBytes(): Long? = parseSizeToBytes(maxSizeText, sizeUnit)
+
+    companion object {
+        fun parseSizeToBytes(text: String, unit: AutomationSizeUnit): Long? {
+            val trimmed = text.trim()
+            if (trimmed.isEmpty()) return null
+            val num = trimmed.toDoubleOrNull() ?: return null
+            if (num <= 0.0) return null
+            return (num * unit.bytesPerUnit).toLong().coerceAtLeast(1L)
+        }
+
+        fun fromEntity(rule: AutomationRuleEntity): AutomationRuleDraft {
+            val minB = rule.minSizeBytes
+            val maxB = rule.maxSizeBytes
+            val unit = AutomationSizeUnit.MB
+            fun formatVal(bytes: Long?): String {
+                if (bytes == null || bytes <= 0L) return ""
+                val d = bytes.toDouble() / unit.bytesPerUnit.toDouble()
+                return if (d == d.toLong().toDouble()) d.toLong().toString() else String.format("%.2f", d).trimEnd('0').trimEnd('.')
+            }
+            val cats = rule.fileCategoryList()
+                .mapNotNull { name -> WorkFileCategory.entries.firstOrNull { it.name == name && it != WorkFileCategory.ALL } }
+                .toSet()
+            return AutomationRuleDraft(
+                editingRuleId = rule.ruleId,
+                name = rule.name,
+                enabled = rule.enabled,
+                selectedConnectionIds = rule.connectionIdList().toSet(),
+                selectedChatIds = rule.chatIdList().toSet(),
+                selectedCategories = cats,
+                minSizeText = formatVal(minB),
+                maxSizeText = formatVal(maxB),
+                sizeUnit = unit,
+                actionType = rule.actionType,
+                cloudProvider = rule.cloudProvider,
+            )
+        }
+    }
+}
+
 data class FilePageState(
     val searchQuery: String = "",
     val isSearchActive: Boolean = false,
@@ -79,6 +157,7 @@ data class FilePageState(
     val searchConnectionId: Long? = null,
     val searchChat: Chat? = null,
     val openChatPickerDialog: Boolean = false,
+    val chatPickerTarget: ChatPickerTarget = ChatPickerTarget.SEARCH,
     val chatPickerQuery: String = "",
     val allChats: List<Chat> = emptyList(),
     val chatPickerLoadState: LoadState = LoadState.LOADING,
@@ -89,10 +168,18 @@ data class FilePageState(
     val transferBlockExpanded: Boolean = false,
     val recentItems: List<WorkMediaItem> = emptyList(),
     val recentCategory: WorkFileCategory = WorkFileCategory.ALL,
+    val recentChat: Chat? = null,
     val detailItem: WorkMediaItem? = null,
     val detailTask: TransferTaskEntity? = null,
     val availableConnections: List<ConnectionFilterOption> = emptyList(),
+    val allConnectionOptions: List<ConnectionFilterOption> = emptyList(),
     val tasksByResourceKey: Map<String, TransferTaskEntity> = emptyMap(),
+    val automationRules: List<AutomationRuleEntity> = emptyList(),
+    val automationLogs: List<AutomationLogEntity> = emptyList(),
+    val automationLogFilter: AutomationLogFilterTab = AutomationLogFilterTab.ALL,
+    val editingAutomationRule: AutomationRuleDraft? = null,
+    val detailAutomationRule: AutomationRuleEntity? = null,
+    val showAutomationLogsSheet: Boolean = false,
 ) {
     val filteredPickerChats: List<Chat>
         get() {
@@ -127,10 +214,20 @@ data class FilePageState(
         }
 
     val filteredRecentItems: List<WorkMediaItem>
-        get() = if (recentCategory == WorkFileCategory.ALL) {
-            recentItems
-        } else {
-            recentItems.filter { it.category == recentCategory }
+        get() = recentItems.filter { item ->
+            val matchesCategory = recentCategory == WorkFileCategory.ALL || item.category == recentCategory
+            val matchesChat = recentChat == null || item.chatId == recentChat.chatId
+            matchesCategory && matchesChat
+        }
+
+    val filteredAutomationLogs: List<AutomationLogEntity>
+        get() = when (automationLogFilter) {
+            AutomationLogFilterTab.ALL -> automationLogs
+            AutomationLogFilterTab.SUCCESS -> automationLogs.filter { it.status == AutomationLogStatus.SUCCESS }
+            AutomationLogFilterTab.RUNNING -> automationLogs.filter { it.status == AutomationLogStatus.RUNNING }
+            AutomationLogFilterTab.FAILED -> automationLogs.filter {
+                it.status == AutomationLogStatus.FAILED || it.status == AutomationLogStatus.SKIPPED
+            }
         }
 
     val searchResults: List<WorkMediaItem>

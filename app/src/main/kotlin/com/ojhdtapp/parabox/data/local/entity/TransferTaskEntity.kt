@@ -49,6 +49,7 @@ object TransferDestination {
     const val LOCAL = 0
     const val EXTENSION = 1
     const val GOOGLE_DRIVE = 2
+    const val ONEDRIVE = 3
 }
 
 object TransferMediaType {

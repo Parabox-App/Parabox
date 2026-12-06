@@ -16,6 +16,7 @@ import com.ojhdtapp.parabox.data.local.entity.TransferMediaType
 import com.ojhdtapp.parabox.data.local.entity.TransferStatus
 import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager
+import com.ojhdtapp.parabox.domain.cloud.OneDriveManager
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
@@ -37,6 +38,7 @@ interface TransferWorkerEntryPoint {
     fun database(): AppDatabase
     fun extensionManager(): ExtensionManager
     fun googleDriveManager(): GoogleDriveManager
+    fun oneDriveManager(): OneDriveManager
     fun fileUtil(): FileUtil
     fun notificationUtil(): NotificationUtil
 }

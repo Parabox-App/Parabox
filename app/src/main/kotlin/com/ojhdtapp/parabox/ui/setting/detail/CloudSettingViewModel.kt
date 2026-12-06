@@ -34,13 +34,13 @@ class CloudSettingViewModel @Inject constructor(
     fun buildGoogleSignInClient(context: Context): GoogleSignInClient =
         googleDriveManager.buildSignInClient(context)
 
-    fun onGoogleSignInResult(account: GoogleSignInAccount?) {
+    fun onGoogleSignInResult(account: GoogleSignInAccount?, errorMessage: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            googleDriveManager.handleSignInAccount(account)
             if (account != null) {
+                googleDriveManager.handleSignInAccount(account)
                 _snackbarMessage.emit("Google Drive 登录成功")
             } else {
-                _snackbarMessage.emit("Google Drive 登录未完成")
+                _snackbarMessage.emit(errorMessage ?: "Google Drive 登录未完成")
             }
         }
     }

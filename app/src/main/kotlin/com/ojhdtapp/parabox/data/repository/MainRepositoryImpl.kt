@@ -28,6 +28,7 @@ import com.ojhdtapp.parabox.data.local.entity.RecentQueryTimestampUpdate
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.model.RecentQuery
 import com.ojhdtapp.parabox.domain.repository.MainRepository
+import com.ojhdtapp.parabox.domain.service.automation.AutomationEngine
 import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
@@ -44,7 +45,8 @@ import kotlinx.coroutines.flow.flow
 class MainRepositoryImpl @Inject constructor(
     val context: Context,
     private val db: AppDatabase,
-    val notificationUtil: NotificationUtil
+    val notificationUtil: NotificationUtil,
+    private val automationEngine: AutomationEngine? = null,
 ) : MainRepository {
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingBadgeDelta = AtomicInteger(0)
@@ -278,6 +280,20 @@ class MainRepositoryImpl @Inject constructor(
                             chatId = resolvedChatId,
                             connectionInfo = info,
                         )
+                        if (resolvedMessageId > 0L) {
+                            val resolvedChatDisplayName = originalChatName?.takeIf { it.isNotBlank() }
+                                ?: msg.chat.basicInfo.name?.takeIf { it.isNotBlank() }
+                                ?: "未知会话"
+                            val resolvedConnName = info.alias.ifBlank { info.name }
+                            automationEngine?.onIncomingMessage(
+                                messageId = resolvedMessageId,
+                                chatId = resolvedChatId,
+                                chatName = resolvedChatDisplayName,
+                                connectionId = info.connectionId,
+                                connectionName = resolvedConnName,
+                                elements = msg.contents,
+                            )
+                        }
                     } else {
                         Log.d("parabox", "receiveMessage silent-backfill uuid=${msg.uuid} chatId=$resolvedChatId msgId=$resolvedMessageId")
                     }

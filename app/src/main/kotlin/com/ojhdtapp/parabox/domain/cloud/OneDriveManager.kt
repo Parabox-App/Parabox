@@ -29,9 +29,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.File
+import java.io.RandomAccessFile
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -310,6 +316,107 @@ class OneDriveManager @Inject constructor(
         }
     }
 
+    fun isSignedIn(): Boolean = _state.value.isSignedIn && !authResult?.accessToken.isNullOrBlank()
+
+    /**
+     * Uploads [file] to OneDrive under `/Parabox/<fileName>` using Microsoft Graph:
+     * - Simple `PUT` for files <= 4 MiB
+     * - Resumable upload session (`createUploadSession`) with 1.28 MiB chunks for larger files
+     */
+    suspend fun uploadFileResumable(
+        file: File,
+        fileName: String,
+        mimeType: String,
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!file.exists()) {
+            return@withContext Result.failure(IllegalStateException("待上传文件不存在"))
+        }
+        val token = authResult?.accessToken?.takeIf { it.isNotBlank() }
+            ?: return@withContext Result.failure(IllegalStateException("请先登录 Microsoft OneDrive"))
+
+        runCatching {
+            val totalBytes = file.length().coerceAtLeast(1L)
+            val safeName = fileName.ifBlank { file.name }.replace('/', '_')
+            val encodedName = URLEncoder.encode(safeName, "UTF-8").replace("+", "%20")
+            val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
+
+            if (totalBytes <= SIMPLE_UPLOAD_MAX_BYTES) {
+                val url = "${GRAPH_BASE_URL}me/drive/root:/Parabox/$encodedName:/content"
+                val req = Request.Builder()
+                    .url(url)
+                    .addHeader("Authorization", "Bearer $token")
+                    .put(file.asRequestBody(resolvedMime.toMediaTypeOrNull()))
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("OneDrive 上传失败 (HTTP ${resp.code})")
+                    }
+                    onProgress(totalBytes, totalBytes)
+                    val json = resp.body?.string()?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
+                    val itemId = json?.optString("id")?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("OneDrive 未返回文件 ID")
+                    scope.launch { refreshDriveInfo() }
+                    return@runCatching itemId
+                }
+            }
+
+            // Resumable upload session for files > 4 MiB
+            val sessionUrlEndpoint = "${GRAPH_BASE_URL}me/drive/root:/Parabox/$encodedName:/createUploadSession"
+            val sessionBody = JSONObject()
+                .put(
+                    "item",
+                    JSONObject().put("@microsoft.graph.conflictBehavior", "rename")
+                )
+                .toString()
+                .toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())
+            val sessionReq = Request.Builder()
+                .url(sessionUrlEndpoint)
+                .addHeader("Authorization", "Bearer $token")
+                .post(sessionBody)
+                .build()
+            val uploadUrl = httpClient.newCall(sessionReq).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("创建 OneDrive 上传会话失败 (HTTP ${resp.code})")
+                }
+                val json = JSONObject(resp.body?.string().orEmpty())
+                json.optString("uploadUrl").takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("OneDrive 未返回上传地址")
+            }
+
+            var offset = 0L
+            var remoteItemId: String? = null
+            val buffer = ByteArray(UPLOAD_CHUNK_SIZE)
+            RandomAccessFile(file, "r").use { raf ->
+                while (offset < totalBytes) {
+                    val toRead = minOf(UPLOAD_CHUNK_SIZE.toLong(), totalBytes - offset).toInt()
+                    raf.seek(offset)
+                    raf.readFully(buffer, 0, toRead)
+                    val endByte = offset + toRead - 1L
+                    val chunkReq = Request.Builder()
+                        .url(uploadUrl)
+                        .addHeader("Content-Length", toRead.toString())
+                        .addHeader("Content-Range", "bytes $offset-$endByte/$totalBytes")
+                        .put(buffer.toRequestBody("application/octet-stream".toMediaTypeOrNull(), 0, toRead))
+                        .build()
+                    httpClient.newCall(chunkReq).execute().use { resp ->
+                        if (!resp.isSuccessful && resp.code != 202) {
+                            throw IllegalStateException("OneDrive 分片上传失败 (HTTP ${resp.code})")
+                        }
+                        offset += toRead
+                        onProgress(offset, totalBytes)
+                        if (resp.code == 200 || resp.code == 201) {
+                            val json = resp.body?.string()?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
+                            remoteItemId = json?.optString("id")?.takeIf { it.isNotBlank() }
+                        }
+                    }
+                }
+            }
+            scope.launch { refreshDriveInfo() }
+            remoteItemId ?: throw IllegalStateException("OneDrive 上传完成但未返回文件 ID")
+        }
+    }
+
     private fun fetchGraphJson(accessToken: String, url: String): JSONObject? {
         val req = Request.Builder()
             .url(url)
@@ -329,6 +436,8 @@ class OneDriveManager @Inject constructor(
         private const val TAG = "OneDriveManager"
         const val SERVICE_CODE = 1002
         private const val GRAPH_BASE_URL = "https://graph.microsoft.com/v1.0/"
+        private const val SIMPLE_UPLOAD_MAX_BYTES = 4L * 1024L * 1024L
+        private const val UPLOAD_CHUNK_SIZE = 320 * 1024 * 4 // 1.28 MiB (multiple of 320 KiB per Graph API)
         private val SCOPES = listOf("User.Read", "Files.ReadWrite.All")
     }
 }

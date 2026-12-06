@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,20 +96,22 @@ fun CloudSettingPage(
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            GoogleSignIn.getSignedInAccountFromIntent(result.data)
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) {
-                        cloudViewModel.onGoogleSignInResult(task.result)
-                    } else {
-                        cloudViewModel.onGoogleSignInResult(null)
-                    }
-                }
+        val parsed = com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager.parseSignInIntentResult(result.data)
+        parsed.onSuccess { account ->
+            cloudViewModel.onGoogleSignInResult(account)
+        }.onFailure { err ->
+            val msg = if (result.resultCode == Activity.RESULT_CANCELED && result.data == null) {
+                "已取消 Google Drive 登录"
+            } else {
+                com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager.formatSignInError(err)
+            }
+            cloudViewModel.onGoogleSignInResult(null, msg)
         }
     }
 
     val onGoogleSignIn: () -> Unit = {
-        val intent = cloudViewModel.buildGoogleSignInClient(context).signInIntent
+        val activityContext = context.findActivity() ?: context
+        val intent = cloudViewModel.buildGoogleSignInClient(activityContext).signInIntent
         googleSignInLauncher.launch(intent)
     }
 
@@ -129,6 +132,7 @@ fun CloudSettingPage(
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.surface,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
             ) { innerPadding ->
                 Column(
                     modifier = Modifier

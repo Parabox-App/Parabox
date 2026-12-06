@@ -1,12 +1,16 @@
 package com.ojhdtapp.parabox.domain.cloud
 
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.google.api.client.extensions.android.http.AndroidHttp
 import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
@@ -285,12 +289,17 @@ class GoogleDriveManager @Inject constructor(
 
     private fun getDriveService(): Drive? {
         val account = runCatching { GoogleSignIn.getLastSignedInAccount(context) }.getOrNull() ?: return null
-        val androidAccount = account.account ?: return null
         val credential = GoogleAccountCredential.usingOAuth2(
             context,
             listOf(DriveScopes.DRIVE_FILE, DriveScopes.DRIVE_METADATA),
         ).apply {
-            selectedAccount = androidAccount
+            if (account.account != null) {
+                selectedAccount = account.account
+            } else if (!account.email.isNullOrBlank()) {
+                selectedAccountName = account.email
+            } else {
+                return null
+            }
         }
         return Drive.Builder(
             AndroidHttp.newCompatibleTransport(),
@@ -341,5 +350,51 @@ class GoogleDriveManager @Inject constructor(
         private const val TAG = "GoogleDriveManager"
         const val SERVICE_CODE = 1001
         private const val WORK_FOLDER_NAME = "Parabox"
+
+        /**
+         * Parses the Activity result [Intent] from [GoogleSignInClient.getSignInIntent],
+         * preserving exact [ApiException] status codes even when resultCode != RESULT_OK.
+         */
+        fun parseSignInIntentResult(data: Intent?): Result<GoogleSignInAccount> {
+            if (data == null) {
+                return Result.failure(IllegalStateException("Google 登录已取消或未返回结果"))
+            }
+            return try {
+                val account = GoogleSignIn.getSignedInAccountFromIntent(data)
+                    .getResult(ApiException::class.java)
+                if (account != null) {
+                    Result.success(account)
+                } else {
+                    Result.failure(IllegalStateException("Google 登录未返回账号信息"))
+                }
+            } catch (e: ApiException) {
+                Log.e(TAG, "Google Sign-In failed: statusCode=${e.statusCode}, message=${e.statusMessage}", e)
+                Result.failure(e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Google Sign-In unexpected error", t)
+                Result.failure(t)
+            }
+        }
+
+        fun formatSignInError(error: Throwable?): String {
+            if (error is ApiException) {
+                return when (error.statusCode) {
+                    CommonStatusCodes.DEVELOPER_ERROR ->
+                        "Google 登录配置错误 (10)：当前安装包签名 SHA-1 未在 Google Cloud / Firebase 控制台注册"
+                    GoogleSignInStatusCodes.SIGN_IN_CANCELLED,
+                    CommonStatusCodes.CANCELED ->
+                        "已取消 Google Drive 登录"
+                    GoogleSignInStatusCodes.SIGN_IN_FAILED ->
+                        "Google Drive 登录失败 (12500)，请检查网络或 OAuth 配置"
+                    CommonStatusCodes.NETWORK_ERROR ->
+                        "网络错误 (7)，无法连接 Google 服务"
+                    CommonStatusCodes.SIGN_IN_REQUIRED ->
+                        "需要重新授权 Google 账号 (4)"
+                    else ->
+                        "Google Drive 登录失败 (${error.statusCode}): ${error.statusMessage ?: error.localizedMessage.orEmpty()}"
+                }
+            }
+            return error?.localizedMessage ?: "Google Drive 登录未完成"
+        }
     }
 }
