@@ -423,16 +423,15 @@ object TdMessageMapper {
                 val doc = content.document
                 val fileName = doc?.fileName?.ifBlank { "document" } ?: "document"
                 val ext = fileName.substringAfterLast('.', "")
-                val resInfo = if (autoDownloadMedia && doc?.document != null) {
-                    mediaBridge.downloadAndShareFile(
-                        client = client,
-                        tdFile = doc.document,
-                        hostPackageName = hostPackageName,
-                        maxSizeBytes = maxDownloadBytes,
-                    )
-                } else {
-                    ParaboxResourceInfo.ParaboxEmptyInfo
-                }
+                val resInfo = resolveLazyOrFallback(
+                    sessionId = sessionId,
+                    tdFile = doc?.document,
+                    client = client,
+                    mediaBridge = mediaBridge,
+                    hostPackageName = hostPackageName,
+                    autoDownloadMedia = autoDownloadMedia,
+                    maxDownloadBytes = maxDownloadBytes,
+                )
                 elements.add(
                     ParaboxFile(
                         name = fileName,

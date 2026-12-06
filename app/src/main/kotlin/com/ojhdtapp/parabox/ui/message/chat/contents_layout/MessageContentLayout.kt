@@ -82,6 +82,7 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.CachedMediaHandle
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -696,24 +697,100 @@ fun AudioLayout(
 @Composable
 fun FileLayout(
     modifier: Modifier = Modifier,
-    fileName: String = "",
-    fileSize: Long = 0L,
+    file: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile,
+    transferTask: com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity? = null,
     textColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    onClick: () -> Unit = {},
+    onLongClick: () -> Unit = {},
 ) {
-    val label = buildString {
-        append("[文件] ")
-        append(fileName.ifBlank { "未知文件" })
-        if (fileSize > 0L) {
-            val kb = fileSize / 1024.0
-            val formatted = if (kb >= 1024.0) String.format("%.1f MB", kb / 1024.0) else String.format("%.1f KB", kb)
-            append(" ($formatted)")
+    val safeName = file.name.ifBlank { "未知文件" }
+    val ext = file.extension.ifBlank { safeName.substringAfterLast('.', "") }
+    val status = transferTask?.status
+    val isActive = status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING ||
+        status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING
+    val isPaused = status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.PAUSED
+    val isCompleted = status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED &&
+        !transferTask?.localUri.isNullOrBlank()
+    val progress = if (transferTask != null && transferTask.totalBytes > 0L) {
+        (transferTask.transferredBytes.toFloat() / transferTask.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        -1f
+    }
+
+    Column(
+        modifier = modifier
+            .width(240.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .pointerInput(file, transferTask?.status) {
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onLongPress = { onLongClick() },
+                )
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = com.ojhdtapp.parabox.ui.file.fileIconForExtension(ext),
+                        contentDescription = null,
+                        tint = textColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = safeName,
+                    color = textColor,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val statusText = buildString {
+                    if (file.size > 0L) {
+                        append(com.ojhdtapp.parabox.core.util.FileUtil.formatFileSize(file.size))
+                    }
+                    val suffix = when {
+                        isActive && progress >= 0f -> "下载中 ${(progress * 100).toInt()}%"
+                        isActive -> "下载中..."
+                        isPaused -> "已暂停 · 点击继续"
+                        isCompleted -> "已下载 · 点击打开"
+                        status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.FAILED -> "下载失败 · 点击重试"
+                        else -> "点击下载"
+                    }
+                    if (isNotEmpty()) append(" · ")
+                    append(suffix)
+                }
+                Text(
+                    text = statusText,
+                    color = textColor.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (isActive || isPaused) {
+            com.ojhdtapp.parabox.ui.file.MaterialYouWavyProgressIndicator(
+                progress = if (progress >= 0f) progress else 0f,
+                isRunning = isActive,
+                activeColor = textColor,
+                trackColor = textColor.copy(alpha = 0.22f),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
-    Text(
-        modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-        text = label,
-        color = textColor,
-    )
 }
 
 @Composable

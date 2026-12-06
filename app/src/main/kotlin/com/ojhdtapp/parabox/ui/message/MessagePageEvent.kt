@@ -44,6 +44,14 @@ sealed interface MessagePageEvent : UiEvent {
     data class ExpandImagePreviewerToolbar(val expand: Boolean): MessagePageEvent
     data class UpdateImagePreviewerSnapshotList(val list: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>, val targetElementIndex: Int) : MessagePageEvent
     data class UpdateInfoMediaSnapshotList(val list: List<MessagePageState.InfoAreaState.InfoMediaItem>) : MessagePageEvent
+    data class UpdateInfoFileSnapshotList(val list: List<MessagePageState.InfoAreaState.InfoFileItem>) : MessagePageEvent
+    data class DownloadFile(val file: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile, val messageId: Long? = null) : MessagePageEvent
+    data class DownloadVideo(val video: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo, val messageId: Long? = null) : MessagePageEvent
+    data class UploadFileToGoogleDrive(val file: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile, val messageId: Long? = null) : MessagePageEvent
+    data class PauseTransfer(val taskId: String) : MessagePageEvent
+    data class ResumeTransfer(val taskId: String) : MessagePageEvent
+    data class OpenDownloadedFile(val uri: String, val mimeType: String) : MessagePageEvent
+    data class UpdateTransferTaskMap(val map: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity>) : MessagePageEvent
     data class AddMeme(val meme: Uri, val onSuccess: (path: File) -> Unit, val onFailure: () -> Unit): MessagePageEvent
     data class AddImagesToMeme(val images: List<ParaboxImage>) : MessagePageEvent
     data class UpdateMemeList(val list: List<Uri>) : MessagePageEvent

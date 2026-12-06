@@ -105,6 +105,7 @@ fun InfoArea(
     modifier: Modifier = Modifier,
     contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
     infoAreaState: MessagePageState.InfoAreaState,
+    transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyMap(),
     previewerState: ImagePreviewerState,
     imageSnapshotList: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>,
     onImageClick: (indexOfSnapshot: Int, elementId: Long) -> Unit,
@@ -197,7 +198,12 @@ fun InfoArea(
                 }
 
                 2 -> {
-
+                    InfoFileArea(
+                        fileSnapshotList = infoAreaState.fileSnapshotList,
+                        transferTasksByResourceKey = transferTasksByResourceKey,
+                        onLazyListEndReached = onLazyGridEndReached,
+                        onEvent = onEvent,
+                    )
                 }
 
                 3 -> {
@@ -574,6 +580,128 @@ fun InfoGalleryArea(
             }
         }
 
+    }
+}
+
+@Composable
+fun InfoFileArea(
+    modifier: Modifier = Modifier,
+    fileSnapshotList: List<MessagePageState.InfoAreaState.InfoFileItem>,
+    transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity>,
+    onLazyListEndReached: () -> Unit,
+    onEvent: (MessagePageEvent) -> Unit,
+) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(listState.canScrollForward) {
+        if (!listState.canScrollForward) {
+            onLazyListEndReached()
+        }
+    }
+    if (fileSnapshotList.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "暂无文件",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(
+                count = fileSnapshotList.size,
+                key = { fileSnapshotList[it].elementId },
+            ) { idx ->
+                val item = fileSnapshotList[idx]
+                val file = item.file
+                val ext = file.extension.ifBlank { file.name.substringAfterLast('.', "") }
+                val key = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                    file.resourceInfo,
+                    com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                    file.name,
+                )
+                val task = transferTasksByResourceKey[key]
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    onClick = {
+                        when (task?.status) {
+                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING,
+                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING ->
+                                onEvent(MessagePageEvent.PauseTransfer(task.taskId))
+                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.PAUSED ->
+                                onEvent(MessagePageEvent.ResumeTransfer(task.taskId))
+                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED -> {
+                                val uri = task.localUri
+                                if (!uri.isNullOrBlank()) {
+                                    onEvent(MessagePageEvent.OpenDownloadedFile(uri, task.mimeType))
+                                } else {
+                                    onEvent(MessagePageEvent.DownloadFile(file))
+                                }
+                            }
+                            else -> onEvent(MessagePageEvent.DownloadFile(file))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = com.ojhdtapp.parabox.ui.file.fileIconForExtension(ext),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = file.name.ifBlank { "未知文件" },
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            val subtitle = buildString {
+                                if (file.size > 0L) append(com.ojhdtapp.parabox.core.util.FileUtil.formatFileSize(file.size))
+                                if (item.senderName.isNotBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(item.senderName)
+                                }
+                            }
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Spacer(modifier = Modifier.navigationBarsPadding())
+            }
+        }
     }
 }
 

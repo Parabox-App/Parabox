@@ -93,7 +93,21 @@ class MessagePageViewModel @Inject constructor(
     val fileUtil: FileUtil,
     val extensionManager: ExtensionManager,
     val mainRepository: MainRepository,
+    val transferManager: com.ojhdtapp.parabox.domain.service.transfer.TransferManager,
 ) : BaseViewModel<MessagePageState, MessagePageEvent, MessagePageEffect>() {
+
+    init {
+        viewModelScope.launch {
+            transferManager.observeAllTasks().collect { tasks ->
+                val map = buildMap {
+                    tasks.forEach { t ->
+                        if (!containsKey(t.resourceKey)) put(t.resourceKey, t)
+                    }
+                }
+                sendEvent(MessagePageEvent.UpdateTransferTaskMap(map))
+            }
+        }
+    }
 
     @Volatile
     private var activeFocusedChat: Chat? = null
@@ -777,6 +791,153 @@ class MessagePageViewModel @Inject constructor(
                         )
                     )
                 )
+            }
+
+            is MessagePageEvent.UpdateInfoFileSnapshotList -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        infoAreaState = state.chatDetail.infoAreaState.copy(
+                            fileSnapshotList = event.list,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateTransferTaskMap -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        transferTasksByResourceKey = event.map,
+                    )
+                )
+            }
+
+            is MessagePageEvent.DownloadFile -> {
+                val chat = state.chatDetail.chat
+                val existingKey = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                    event.file.resourceInfo,
+                    com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                    event.file.name,
+                )
+                val existing = state.chatDetail.transferTasksByResourceKey[existingKey]
+                if (existing?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !existing.localUri.isNullOrBlank()) {
+                    if (!FileUtil.openFileWithSystem(context, existing.localUri, existing.mimeType)) {
+                        sendEffect(MessagePageEffect.ShowSnackBar("无法打开文件，请确认文件仍在本地"))
+                    }
+                    return state
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val connName = extensionManager.connectionFlow.value
+                        .firstOrNull { it.connectionId == chat?.extensionId }
+                        ?.let { it.alias.ifBlank { it.name } }
+                    val task = transferManager.enqueueDownload(
+                        resourceInfo = event.file.resourceInfo,
+                        fileName = event.file.name,
+                        fileSize = event.file.size,
+                        mimeType = FileUtil.resolveMimeType(event.file.name),
+                        mediaType = com.ojhdtapp.parabox.data.local.entity.TransferMediaType.FILE,
+                        chatId = chat?.chatId,
+                        chatName = chat?.name,
+                        connectionName = connName,
+                        messageId = event.messageId,
+                    )
+                    if (task.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !task.localUri.isNullOrBlank()) {
+                        withContext(Dispatchers.Main) {
+                            FileUtil.openFileWithSystem(context, task.localUri, task.mimeType)
+                        }
+                    } else {
+                        sendEffect(MessagePageEffect.ShowSnackBar("开始下载：${event.file.name}"))
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.DownloadVideo -> {
+                val chat = state.chatDetail.chat
+                val name = event.video.fileName?.ifBlank { null } ?: "video_${System.currentTimeMillis()}.mp4"
+                val existingKey = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                    event.video.resourceInfo,
+                    com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                    name,
+                )
+                val existing = state.chatDetail.transferTasksByResourceKey[existingKey]
+                if (existing?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !existing.localUri.isNullOrBlank()) {
+                    if (!FileUtil.openFileWithSystem(context, existing.localUri, existing.mimeType)) {
+                        sendEffect(MessagePageEffect.ShowSnackBar("无法打开视频，请确认文件仍在本地"))
+                    }
+                    return state
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val connName = extensionManager.connectionFlow.value
+                        .firstOrNull { it.connectionId == chat?.extensionId }
+                        ?.let { it.alias.ifBlank { it.name } }
+                    val task = transferManager.enqueueDownload(
+                        resourceInfo = event.video.resourceInfo,
+                        fileName = name,
+                        fileSize = event.video.fileSize,
+                        mimeType = event.video.mimeType ?: FileUtil.resolveMimeType(name, "video/mp4"),
+                        mediaType = com.ojhdtapp.parabox.data.local.entity.TransferMediaType.VIDEO,
+                        chatId = chat?.chatId,
+                        chatName = chat?.name,
+                        connectionName = connName,
+                        messageId = event.messageId,
+                    )
+                    if (task.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !task.localUri.isNullOrBlank()) {
+                        withContext(Dispatchers.Main) {
+                            FileUtil.openFileWithSystem(context, task.localUri, task.mimeType)
+                        }
+                    } else {
+                        sendEffect(MessagePageEffect.ShowSnackBar("开始下载视频：$name"))
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.UploadFileToGoogleDrive -> {
+                val chat = state.chatDetail.chat
+                viewModelScope.launch(Dispatchers.IO) {
+                    val connName = extensionManager.connectionFlow.value
+                        .firstOrNull { it.connectionId == chat?.extensionId }
+                        ?.let { it.alias.ifBlank { it.name } }
+                    val res = transferManager.enqueueGoogleDriveUpload(
+                        resourceInfo = event.file.resourceInfo,
+                        fileName = event.file.name,
+                        fileSize = event.file.size,
+                        mimeType = FileUtil.resolveMimeType(event.file.name),
+                        mediaType = com.ojhdtapp.parabox.data.local.entity.TransferMediaType.FILE,
+                        chatId = chat?.chatId,
+                        chatName = chat?.name,
+                        connectionName = connName,
+                        messageId = event.messageId,
+                    )
+                    sendEffect(
+                        MessagePageEffect.ShowSnackBar(
+                            if (res.isSuccess) "已开始上传到 Google Drive：${event.file.name}"
+                            else res.exceptionOrNull()?.message ?: "请先在「工作」页登录 Google Drive"
+                        )
+                    )
+                }
+                state
+            }
+
+            is MessagePageEvent.PauseTransfer -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    transferManager.pauseTransfer(event.taskId)
+                }
+                state
+            }
+
+            is MessagePageEvent.ResumeTransfer -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    transferManager.resumeTransfer(event.taskId)
+                }
+                state
+            }
+
+            is MessagePageEvent.OpenDownloadedFile -> {
+                if (!FileUtil.openFileWithSystem(context, event.uri, event.mimeType)) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("无法打开文件，请确认文件仍在本地"))
+                }
+                state
             }
 
             is MessagePageEvent.AddMeme -> {
@@ -2065,23 +2226,41 @@ class MessagePageViewModel @Inject constructor(
         viewModelScope.launch {
             val enrichedContents = withContext(Dispatchers.IO) {
                 sendMessage.contents.map { element ->
-                    if (element is ParaboxVideo && (element.length <= 0L || element.width <= 0 || element.height <= 0)) {
-                        val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
-                        if (localUri != null) {
-                            val probed = com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.probeLocalVideo(context, localUri)
-                            element.copy(
-                                length = element.length.takeIf { it > 0L } ?: probed.durationMs,
-                                fileName = element.fileName ?: probed.fileName ?: "video.mp4",
-                                fileSize = element.fileSize.takeIf { it > 0L } ?: probed.fileSize,
-                                width = element.width.takeIf { it > 0 } ?: probed.width,
-                                height = element.height.takeIf { it > 0 } ?: probed.height,
-                                mimeType = element.mimeType ?: probed.mimeType ?: "video/mp4",
-                            )
-                        } else {
-                            element
+                    when {
+                        element is ParaboxVideo && (element.length <= 0L || element.width <= 0 || element.height <= 0) -> {
+                            val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                            if (localUri != null) {
+                                val probed = com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.probeLocalVideo(context, localUri)
+                                element.copy(
+                                    length = element.length.takeIf { it > 0L } ?: probed.durationMs,
+                                    fileName = element.fileName ?: probed.fileName ?: "video.mp4",
+                                    fileSize = element.fileSize.takeIf { it > 0L } ?: probed.fileSize,
+                                    width = element.width.takeIf { it > 0 } ?: probed.width,
+                                    height = element.height.takeIf { it > 0 } ?: probed.height,
+                                    mimeType = element.mimeType ?: probed.mimeType ?: "video/mp4",
+                                )
+                            } else {
+                                element
+                            }
                         }
-                    } else {
-                        element
+                        element is ParaboxFile -> {
+                            val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                            if (localUri != null && localUri.scheme == "content" && !localUri.authority.orEmpty().endsWith(".provider")) {
+                                val staged = fileUtil.stageUriForPersistentUpload(localUri, element.name)
+                                val stagedUri = staged?.let { fileUtil.getUriForFile(it) }
+                                if (staged != null && stagedUri != null) {
+                                    element.copy(
+                                        size = element.size.takeIf { it > 0L } ?: staged.length(),
+                                        resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(stagedUri),
+                                    )
+                                } else {
+                                    element
+                                }
+                            } else {
+                                element
+                            }
+                        }
+                        else -> element
                     }
                 }
             }

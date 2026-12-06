@@ -82,6 +82,12 @@ object DataStoreKeys {
     val CLOUD_USED_SPACE = longPreferencesKey("cloud_used_space")
     val CLOUD_APP_USED_SPACE = longPreferencesKey("cloud_app_used_space")
 
+    val ONEDRIVE_NAME = stringPreferencesKey("onedrive_name")
+    val ONEDRIVE_MAIL = stringPreferencesKey("onedrive_mail")
+    val ONEDRIVE_TOTAL_SPACE = longPreferencesKey("onedrive_total_space")
+    val ONEDRIVE_USED_SPACE = longPreferencesKey("onedrive_used_space")
+    val ONEDRIVE_APP_USED_SPACE = longPreferencesKey("onedrive_app_used_space")
+
     val REQUEST_NOTIFICATION_PERMISSION_FIRST_TIME =
         booleanPreferencesKey("show_notification_first_time")
 

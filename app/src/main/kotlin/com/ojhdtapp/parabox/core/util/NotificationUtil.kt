@@ -87,6 +87,14 @@ class NotificationUtil @Inject constructor(
         const val PLAY_APP_UPDATE_CHANNEL_ID = "play_app_update_channel"
         const val PLAY_APP_UPDATE_NOTIFICATION_ID = 9997
 
+        const val TRANSFER_PROGRESS_CHANNEL_ID = "file_transfer_progress_channel"
+        const val TRANSFER_RESULT_CHANNEL_ID = "file_transfer_result_channel"
+        private const val TRANSFER_NOTIFICATION_BASE_ID = 40000
+
+        fun transferNotificationId(taskId: String): Int {
+            return TRANSFER_NOTIFICATION_BASE_ID + (taskId.hashCode() and 0x7FFF)
+        }
+
         private const val AVATAR_ICON_SIZE_PX = 192
         private const val NOTIFICATION_DEBOUNCE_MS = 400L
         private const val SHORTCUT_MIN_INTERVAL_MS = 30_000L
@@ -1019,5 +1027,165 @@ class NotificationUtil @Inject constructor(
             setSmallIcon(R.drawable.ic_stat_name)
         }
         notificationManager.notify(PLAY_APP_UPDATE_NOTIFICATION_ID, builder.build())
+    }
+
+    fun buildTransferProgressNotification(
+        taskId: String,
+        fileName: String,
+        transferredBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSec: Long,
+        isUpload: Boolean,
+        isGoogleDrive: Boolean = false,
+    ): Notification {
+        createNotificationChannel(
+            TRANSFER_PROGRESS_CHANNEL_ID,
+            "文件传输进度",
+            "显示文件与视频的下载/上传进度",
+            NotificationManager.IMPORTANCE_LOW,
+        )
+        val actionLabel = when {
+            isUpload && isGoogleDrive -> "正在上传到 Google Drive"
+            isUpload -> "正在上传"
+            else -> "正在下载"
+        }
+        val progressPercent = if (totalBytes > 0L) {
+            ((transferredBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+        val indeterminate = totalBytes <= 0L
+        val subtitle = buildString {
+            append(FileUtil.formatFileSize(transferredBytes))
+            if (totalBytes > 0L) {
+                append(" / ")
+                append(FileUtil.formatFileSize(totalBytes))
+                append(" ($progressPercent%)")
+            }
+            if (speedBytesPerSec > 0L) {
+                append(" · ")
+                append(FileUtil.formatFileSize(speedBytesPerSec))
+                append("/s")
+            }
+        }
+        val pausePendingIntent = PendingIntent.getBroadcast(
+            context,
+            (taskId.hashCode() and 0x7FFF) + 1,
+            Intent(context, com.ojhdtapp.parabox.domain.service.transfer.TransferActionReceiver::class.java).apply {
+                action = com.ojhdtapp.parabox.domain.service.transfer.TransferActionReceiver.ACTION_PAUSE
+                putExtra(com.ojhdtapp.parabox.domain.service.transfer.TransferActionReceiver.EXTRA_TASK_ID, taskId)
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val cancelPendingIntent = PendingIntent.getBroadcast(
+            context,
+            (taskId.hashCode() and 0x7FFF) + 2,
+            Intent(context, com.ojhdtapp.parabox.domain.service.transfer.TransferActionReceiver::class.java).apply {
+                action = com.ojhdtapp.parabox.domain.service.transfer.TransferActionReceiver.ACTION_CANCEL
+                putExtra(com.ojhdtapp.parabox.domain.service.transfer.TransferActionReceiver.EXTRA_TASK_ID, taskId)
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Builder(context, TRANSFER_PROGRESS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_name)
+            .setContentTitle("$actionLabel · $fileName")
+            .setContentText(subtitle)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, progressPercent, indeterminate)
+            .apply {
+                if (!isUpload) {
+                    addAction(
+                        Notification.Action.Builder(
+                            null,
+                            "暂停",
+                            pausePendingIntent,
+                        ).build()
+                    )
+                }
+                addAction(
+                    Notification.Action.Builder(
+                        null,
+                        "取消",
+                        cancelPendingIntent,
+                    ).build()
+                )
+            }
+            .build()
+    }
+
+    fun sendTransferCompleteNotification(
+        taskId: String,
+        fileName: String,
+        localUri: String?,
+        mimeType: String,
+        isUpload: Boolean = false,
+        isGoogleDrive: Boolean = false,
+    ) {
+        createNotificationChannel(
+            TRANSFER_RESULT_CHANNEL_ID,
+            "文件传输结果",
+            "文件与视频传输完成或失败提醒",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        val title = when {
+            isUpload && isGoogleDrive -> "已上传到 Google Drive"
+            isUpload -> "上传完成"
+            else -> "下载完成"
+        }
+        val contentIntent = if (!isUpload && !localUri.isNullOrBlank()) {
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(localUri.toUri(), mimeType.ifBlank { "*/*" })
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            PendingIntent.getActivity(
+                context,
+                transferNotificationId(taskId),
+                viewIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        } else {
+            PendingIntent.getActivity(
+                context,
+                transferNotificationId(taskId),
+                Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
+        val notification = Notification.Builder(context, TRANSFER_RESULT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_name)
+            .setContentTitle(title)
+            .setContentText(fileName)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build()
+        notificationManager.notify(transferNotificationId(taskId), notification)
+    }
+
+    fun sendTransferFailedNotification(
+        taskId: String,
+        fileName: String,
+        reason: String,
+        isUpload: Boolean = false,
+    ) {
+        createNotificationChannel(
+            TRANSFER_RESULT_CHANNEL_ID,
+            "文件传输结果",
+            "文件与视频传输完成或失败提醒",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        )
+        val notification = Notification.Builder(context, TRANSFER_RESULT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_name)
+            .setContentTitle(if (isUpload) "上传失败 · $fileName" else "下载失败 · $fileName")
+            .setContentText(reason)
+            .setAutoCancel(true)
+            .build()
+        notificationManager.notify(transferNotificationId(taskId), notification)
+    }
+
+    fun cancelTransferNotification(taskId: String) {
+        notificationManager.cancel(transferNotificationId(taskId))
     }
 }

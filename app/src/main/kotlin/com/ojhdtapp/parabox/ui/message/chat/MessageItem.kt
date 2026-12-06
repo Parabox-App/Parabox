@@ -452,6 +452,33 @@ fun MessageItem(
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                             isMenuVisible = true
                                         },
+                                        transferTasksByResourceKey = state.transferTasksByResourceKey,
+                                        onFileClick = { file, task ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                when (task?.status) {
+                                                    com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING,
+                                                    com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING ->
+                                                        onEvent(MessagePageEvent.PauseTransfer(task.taskId))
+                                                    com.ojhdtapp.parabox.data.local.entity.TransferStatus.PAUSED ->
+                                                        onEvent(MessagePageEvent.ResumeTransfer(task.taskId))
+                                                    com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED -> {
+                                                        val uri = task.localUri
+                                                        if (!uri.isNullOrBlank()) {
+                                                            onEvent(MessagePageEvent.OpenDownloadedFile(uri, task.mimeType))
+                                                        } else {
+                                                            onEvent(MessagePageEvent.DownloadFile(file, messageWithSender.message.messageId))
+                                                        }
+                                                    }
+                                                    else -> onEvent(MessagePageEvent.DownloadFile(file, messageWithSender.message.messageId))
+                                                }
+                                            }
+                                        },
+                                        onFileLongClick = {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            isMenuVisible = true
+                                        },
                                         onLocationClick = { loc ->
                                             if (state.selectedMessageList.isNotEmpty()) {
                                                 onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
@@ -508,6 +535,9 @@ private fun ParaboxMessageElement.toLayout(
     onImageLongClick: () -> Unit,
     onVideoClick: (ParaboxVideo, android.graphics.Rect?) -> Unit,
     onVideoLongClick: () -> Unit,
+    transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity>,
+    onFileClick: (ParaboxFile, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity?) -> Unit,
+    onFileLongClick: () -> Unit,
     onLocationClick: (ParaboxLocation) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit,
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)?,
@@ -593,11 +623,21 @@ private fun ParaboxMessageElement.toLayout(
             onClick = { bounds -> onVideoClick(this, bounds) },
             onLongClick = onVideoLongClick,
         )
-        is ParaboxFile -> FileLayout(
-            fileName = name,
-            fileSize = size,
-            textColor = textColor,
-        )
+        is ParaboxFile -> {
+            val key = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                resourceInfo,
+                com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                name,
+            )
+            val task = transferTasksByResourceKey[key]
+            FileLayout(
+                file = this,
+                transferTask = task,
+                textColor = textColor,
+                onClick = { onFileClick(this, task) },
+                onLongClick = onFileLongClick,
+            )
+        }
         is ParaboxLocation -> LocationLayout(
             name = name,
             description = description,

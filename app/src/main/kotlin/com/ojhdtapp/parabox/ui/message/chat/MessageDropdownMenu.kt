@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Flag
@@ -98,6 +99,8 @@ fun MessageDropdownMenu(
                 )
             })
         val messageImages = message.contents.filterIsInstance<ParaboxImage>()
+        val messageVideos = message.contents.filterIsInstance<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo>()
+        val messageFiles = message.contents.filterIsInstance<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile>()
         val hasTextContent = message.contents.any { it is ParaboxPlainText || it is ParaboxAnnotatedText }
         if (messageImages.isNotEmpty()) {
             androidx.compose.material3.DropdownMenuItem(
@@ -121,6 +124,52 @@ fun MessageDropdownMenu(
                 leadingIcon = {
                     Icon(
                         Icons.Outlined.FileDownload,
+                        contentDescription = null
+                    )
+                })
+        }
+        if (messageVideos.isNotEmpty()) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = "下载视频") },
+                onClick = {
+                    messageVideos.forEach { vid ->
+                        onEvent(MessagePageEvent.DownloadVideo(vid, message.messageId))
+                    }
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.FileDownload,
+                        contentDescription = null
+                    )
+                })
+        }
+        if (messageFiles.isNotEmpty()) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = "下载文件") },
+                onClick = {
+                    messageFiles.forEach { file ->
+                        onEvent(MessagePageEvent.DownloadFile(file, message.messageId))
+                    }
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.FileDownload,
+                        contentDescription = null
+                    )
+                })
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = "上传到 Google Drive") },
+                onClick = {
+                    messageFiles.forEach { file ->
+                        onEvent(MessagePageEvent.UploadFileToGoogleDrive(file, message.messageId))
+                    }
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.CloudUpload,
                         contentDescription = null
                     )
                 })

@@ -69,7 +69,19 @@ import com.ojhdtapp.parabox.core.util.video.VideoPlayerDataSourceFactory
 import com.ojhdtapp.parabox.ui.theme.ParaboxDarkDynamicTheme
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import dagger.hilt.android.AndroidEntryPoint
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.lifecycleScope
+import com.ojhdtapp.parabox.data.local.entity.TransferDestination
+import com.ojhdtapp.parabox.data.local.entity.TransferMediaType
+import com.ojhdtapp.parabox.data.local.entity.TransferStatus
+import com.ojhdtapp.parabox.domain.service.transfer.TransferManager
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @OptIn(UnstableApi::class)
@@ -78,6 +90,9 @@ class VideoPlayerActivity : AppCompatActivity() {
 
     @Inject
     lateinit var videoPlayerDataSourceFactory: VideoPlayerDataSourceFactory
+
+    @Inject
+    lateinit var transferManager: TransferManager
 
     private lateinit var exoPlayer: ExoPlayer
 
@@ -152,12 +167,71 @@ class VideoPlayerActivity : AppCompatActivity() {
 
         setContent {
             ParaboxDarkDynamicTheme {
+                val resInfo = remember(videoUriState) { buildResourceInfoFromUri(videoUriState) }
+                val resKey = remember(resInfo, videoTitleState) {
+                    resInfo?.let {
+                        TransferManager.buildResourceKey(
+                            it,
+                            TransferDestination.LOCAL,
+                            videoTitleState.ifBlank { "video.mp4" },
+                        )
+                    }
+                }
+                val downloadTask by remember(resKey) {
+                    if (resKey != null) transferManager.observeTaskByResourceKey(resKey)
+                    else kotlinx.coroutines.flow.flowOf(null)
+                }.collectAsState(initial = null)
+                val downloadProgress = downloadTask?.let { t ->
+                    if (t.totalBytes > 0L) (t.transferredBytes.toFloat() / t.totalBytes.toFloat()).coerceIn(0f, 1f)
+                    else -1f
+                } ?: -1f
+
                 VideoPlayerScreen(
                     player = exoPlayer,
                     title = videoTitleState,
                     fallbackDurationMs = initialDurationMsState,
                     isInPipMode = isInPipModeState,
                     supportsPip = supportsPip,
+                    downloadStatus = downloadTask?.status,
+                    downloadProgress = downloadProgress,
+                    onDownloadClick = resInfo?.let { info ->
+                        {
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                val task = downloadTask
+                                when (task?.status) {
+                                    TransferStatus.RUNNING, TransferStatus.PENDING -> {
+                                        transferManager.pauseTransfer(task.taskId)
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(this@VideoPlayerActivity, "已暂停下载", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    TransferStatus.PAUSED -> {
+                                        transferManager.resumeTransfer(task.taskId)
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(this@VideoPlayerActivity, "继续下载视频", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    TransferStatus.COMPLETED -> {
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(this@VideoPlayerActivity, "视频已下载到本地", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    else -> {
+                                        val name = videoTitleState.ifBlank { "parabox_video_${System.currentTimeMillis()}.mp4" }
+                                        transferManager.enqueueDownload(
+                                            resourceInfo = info,
+                                            fileName = name,
+                                            mimeType = videoMimeTypeState ?: "video/mp4",
+                                            mediaType = TransferMediaType.VIDEO,
+                                        )
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(this@VideoPlayerActivity, "已加入下载队列，可在「工作」页查看进度", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onBack = { finishWithTransition() },
                     onEnterPip = { enterPipMode() },
                     onToggleOrientation = { toggleScreenOrientation() },
@@ -367,6 +441,16 @@ class VideoPlayerActivity : AppCompatActivity() {
         private const val MIN_PIP_RATIO = 0.42f
         private const val MAX_PIP_RATIO = 2.38f
 
+        internal fun buildResourceInfoFromUri(uriString: String): ParaboxResourceInfo? {
+            if (uriString.isBlank()) return null
+            val lower = uriString.lowercase()
+            return if (lower.startsWith("content://") || lower.startsWith("file://")) {
+                ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(Uri.parse(uriString))
+            } else {
+                ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo(uriString)
+            }
+        }
+
         internal fun computePipAspectRatio(width: Int, height: Int): Rational {
             if (width <= 0 || height <= 0) return Rational(16, 9)
             val raw = width.toFloat() / height.toFloat()
@@ -417,6 +501,9 @@ private fun VideoPlayerScreen(
     fallbackDurationMs: Long,
     isInPipMode: Boolean,
     supportsPip: Boolean,
+    downloadStatus: Int? = null,
+    downloadProgress: Float = -1f,
+    onDownloadClick: (() -> Unit)? = null,
     onBack: () -> Unit,
     onEnterPip: () -> Unit,
     onToggleOrientation: () -> Unit,
@@ -612,6 +699,9 @@ private fun VideoPlayerScreen(
                 VideoPlayerTopBar(
                     title = title,
                     supportsPip = supportsPip,
+                    downloadStatus = downloadStatus,
+                    downloadProgress = downloadProgress,
+                    onDownloadClick = onDownloadClick,
                     onBack = onBack,
                     onEnterPip = onEnterPip,
                     modifier = Modifier.align(Alignment.TopCenter),

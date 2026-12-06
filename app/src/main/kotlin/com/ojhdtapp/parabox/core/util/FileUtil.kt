@@ -392,7 +392,259 @@ class FileUtil @Inject constructor(
         }
     }
 
+    /**
+     * Publishes [sourceFile] into the system Downloads/Parabox directory so it is visible in
+     * Android's Files/Downloads app. On API 26-28 also registers it with [android.app.DownloadManager].
+     */
+    fun publishToDownloads(sourceFile: File, fileName: String, mimeType: String): Uri? {
+        if (!sourceFile.exists()) return null
+        val safeName = fileName.ifBlank { sourceFile.name }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        val resolvedMime = mimeType.ifBlank { resolveMimeType(safeName) }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                put(MediaStore.Downloads.MIME_TYPE, resolvedMime)
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Parabox")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    sourceFile.inputStream().use { input ->
+                        input.copyTo(out, DEFAULT_BUFFER_SIZE)
+                    }
+                    out.flush()
+                } ?: throw IllegalStateException("Unable to open Downloads output stream")
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                uri
+            } catch (e: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                Log.w("FileUtil", "Failed to publish file to MediaStore.Downloads", e)
+                null
+            }
+        } else {
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "Parabox",
+            )
+            if (!dir.exists() && !dir.mkdirs()) return null
+            val destFile = uniqueTargetFile(dir, safeName)
+            try {
+                sourceFile.inputStream().use { input ->
+                    destFile.outputStream().use { output ->
+                        input.copyTo(output, DEFAULT_BUFFER_SIZE)
+                        output.flush()
+                    }
+                }
+                @Suppress("DEPRECATION")
+                runCatching {
+                    val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                    dm.addCompletedDownload(
+                        destFile.name,
+                        destFile.name,
+                        true,
+                        resolvedMime,
+                        destFile.absolutePath,
+                        destFile.length(),
+                        false,
+                    )
+                }
+                getUriForFile(destFile) ?: Uri.fromFile(destFile)
+            } catch (e: Exception) {
+                runCatching { destFile.delete() }
+                Log.w("FileUtil", "Failed to publish file to legacy Downloads", e)
+                null
+            }
+        }
+    }
+
+    /**
+     * Publishes [sourceFile] into system Movies/Parabox via MediaStore.Video so it appears in Gallery.
+     */
+    fun publishToVideoGallery(sourceFile: File, fileName: String, mimeType: String): Uri? {
+        if (!sourceFile.exists()) return null
+        val safeName = fileName.ifBlank { "parabox_video_${System.currentTimeMillis()}.mp4" }
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        val resolvedMime = mimeType.ifBlank { resolveMimeType(safeName, "video/mp4") }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, safeName)
+                put(MediaStore.Video.Media.MIME_TYPE, resolvedMime)
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Parabox")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    sourceFile.inputStream().use { input ->
+                        input.copyTo(out, DEFAULT_BUFFER_SIZE)
+                    }
+                    out.flush()
+                } ?: throw IllegalStateException("Unable to open Video output stream")
+                values.clear()
+                values.put(MediaStore.Video.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                uri
+            } catch (e: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                Log.w("FileUtil", "Failed to publish video to MediaStore", e)
+                null
+            }
+        } else {
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                "Parabox",
+            )
+            if (!dir.exists() && !dir.mkdirs()) return null
+            val destFile = uniqueTargetFile(dir, safeName)
+            try {
+                sourceFile.inputStream().use { input ->
+                    destFile.outputStream().use { output ->
+                        input.copyTo(output, DEFAULT_BUFFER_SIZE)
+                        output.flush()
+                    }
+                }
+                MediaScannerConnection.scanFile(context, arrayOf(destFile.absolutePath), arrayOf(resolvedMime), null)
+                getUriForFile(destFile) ?: Uri.fromFile(destFile)
+            } catch (e: Exception) {
+                runCatching { destFile.delete() }
+                null
+            }
+        }
+    }
+
+    /**
+     * Copies a transient picker [uri] into a persistent staging file under externalFilesDir
+     * so retries and background uploads don't lose URI read permission.
+     */
+    fun stageUriForPersistentUpload(uri: Uri, suggestedName: String): File? {
+        val stagingDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "upload_staging").apply {
+            mkdirs()
+        }
+        val safeName = suggestedName.ifBlank { "file_${System.currentTimeMillis()}" }
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        val destFile = File(stagingDir, "${System.currentTimeMillis()}_$safeName")
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                destFile.outputStream().use { output ->
+                    input.copyTo(output, DEFAULT_BUFFER_SIZE)
+                    output.flush()
+                }
+            } ?: return null
+            destFile.takeIf { it.exists() && it.length() > 0L }
+        } catch (e: Exception) {
+            runCatching { destFile.delete() }
+            Log.w("FileUtil", "Failed to stage upload URI: $uri", e)
+            null
+        }
+    }
+
+    private fun uniqueTargetFile(dir: File, name: String): File {
+        var candidate = File(dir, name)
+        if (!candidate.exists()) return candidate
+        val base = name.substringBeforeLast('.', name)
+        val ext = name.substringAfterLast('.', "")
+        var idx = 1
+        while (candidate.exists()) {
+            val suffix = if (ext.isNotEmpty()) "$base ($idx).$ext" else "$base ($idx)"
+            candidate = File(dir, suffix)
+            idx++
+        }
+        return candidate
+    }
+
     companion object {
+        fun formatFileSize(bytes: Long): String {
+            if (bytes <= 0L) return "0 B"
+            val units = arrayOf("B", "KB", "MB", "GB", "TB")
+            var value = bytes.toDouble()
+            var idx = 0
+            while (value >= 1024.0 && idx < units.lastIndex) {
+                value /= 1024.0
+                idx++
+            }
+            return if (idx == 0) {
+                "${bytes} B"
+            } else {
+                String.format(java.util.Locale.US, "%.1f %s", value, units[idx])
+            }
+        }
+
+        fun resolveMimeType(fileName: String?, fallback: String = "application/octet-stream"): String {
+            val ext = fileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+            if (ext.isBlank()) return fallback
+            return when (ext) {
+                "mp4", "m4v" -> "video/mp4"
+                "mkv" -> "video/x-matroska"
+                "webm" -> "video/webm"
+                "mov" -> "video/quicktime"
+                "avi" -> "video/x-msvideo"
+                "pdf" -> "application/pdf"
+                "zip" -> "application/zip"
+                "rar" -> "application/vnd.rar"
+                "7z" -> "application/x-7z-compressed"
+                "apk" -> "application/vnd.android.package-archive"
+                "doc" -> "application/msword"
+                "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                "xls" -> "application/vnd.ms-excel"
+                "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                "ppt" -> "application/vnd.ms-powerpoint"
+                "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                "txt", "log", "md" -> "text/plain"
+                "mp3" -> "audio/mpeg"
+                "wav" -> "audio/wav"
+                "m4a" -> "audio/mp4"
+                "ogg", "opus" -> "audio/ogg"
+                "jpg", "jpeg" -> "image/jpeg"
+                "png" -> "image/png"
+                "gif" -> "image/gif"
+                "webp" -> "image/webp"
+                else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: fallback
+            }
+        }
+
+        fun openFileWithSystem(context: Context, uriString: String, mimeType: String): Boolean {
+            return try {
+                val uri = Uri.parse(uriString)
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mimeType.ifBlank { "*/*" })
+                    addFlags(
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                    )
+                }
+                context.startActivity(android.content.Intent.createChooser(intent, "打开文件").apply {
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                true
+            } catch (e: Exception) {
+                Log.w("FileUtil", "Failed to open file: $uriString", e)
+                false
+            }
+        }
+
+        fun shareFile(context: Context, uriString: String, mimeType: String, title: String = "分享文件"): Boolean {
+            return try {
+                val uri = Uri.parse(uriString)
+                val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = mimeType.ifBlank { "*/*" }
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(android.content.Intent.createChooser(intent, title).apply {
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                true
+            } catch (e: Exception) {
+                Log.w("FileUtil", "Failed to share file: $uriString", e)
+                false
+            }
+        }
+
         fun createTempFile(context: Context, type: String, extension: String): File{
             return File.createTempFile(type, extension, context.cacheDir)
         }

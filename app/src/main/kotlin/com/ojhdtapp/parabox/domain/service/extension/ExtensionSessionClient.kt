@@ -420,7 +420,9 @@ class ExtensionSessionClient(
             if (endpoint is ExtensionEndpoint.BinderService && uriPermissionGranter != null) {
                 grantUrisForElements(endpoint.packageName, message.contents)
             }
-            unaryStub(timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS).sendMessage(
+            val hasLargeMedia = message.contents.any { it is ParaboxFile || it is ParaboxVideo }
+            val timeoutSec = if (hasLargeMedia) MEDIA_SEND_MESSAGE_TIMEOUT_SECONDS else SEND_MESSAGE_TIMEOUT_SECONDS
+            unaryStub(timeoutSeconds = timeoutSec).sendMessage(
                 SendMessageRequest.newBuilder()
                     .setSessionId(sessionId)
                     .setMessage(message.toProto())
@@ -442,6 +444,7 @@ class ExtensionSessionClient(
 
     companion object {
         private const val SEND_MESSAGE_TIMEOUT_SECONDS = 60L
+        private const val MEDIA_SEND_MESSAGE_TIMEOUT_SECONDS = 300L
         private const val STREAM_RESOURCE_TIMEOUT_SECONDS = 30L
         private const val PUSH_PROCESS_TIMEOUT_SECONDS = 25L
         private const val SYNC_CHAT_TIMEOUT_SECONDS = 20L

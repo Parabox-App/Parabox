@@ -11,10 +11,19 @@ import com.ojhdtapp.parabox.data.local.entity.ContactEntity
 import com.ojhdtapp.parabox.data.local.entity.ConnectionInfoEntity
 import com.ojhdtapp.parabox.data.local.entity.MessageEntity
 import com.ojhdtapp.parabox.data.local.entity.RecentQueryEntity
+import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
 
 @Database(
-    entities = [MessageEntity::class, ContactEntity::class, ChatEntity::class, RecentQueryEntity::class, ConnectionInfoEntity::class, ContactChatCrossRef::class],
-    version = 2,
+    entities = [
+        MessageEntity::class,
+        ContactEntity::class,
+        ChatEntity::class,
+        RecentQueryEntity::class,
+        ConnectionInfoEntity::class,
+        ContactChatCrossRef::class,
+        TransferTaskEntity::class,
+    ],
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -25,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val recentQueryDao: RecentQueryDao
     abstract val connectionInfoDao: ExtensionInfoDao
     abstract val contactChatCrossRefDao: ContactChatCrossRefDao
+    abstract val transferTaskDao: TransferTaskDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -34,6 +44,48 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_message_entity_pkg_extensionId_uid` ON `message_entity` (`pkg`, `extensionId`, `uid`)"
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `transfer_task_entity` (
+                        `taskId` TEXT NOT NULL,
+                        `resourceKey` TEXT NOT NULL,
+                        `direction` INTEGER NOT NULL,
+                        `destination` INTEGER NOT NULL,
+                        `mediaType` INTEGER NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `extension` TEXT NOT NULL,
+                        `resourceInfo` TEXT NOT NULL,
+                        `status` INTEGER NOT NULL,
+                        `transferredBytes` INTEGER NOT NULL,
+                        `totalBytes` INTEGER NOT NULL,
+                        `speedBytesPerSec` INTEGER NOT NULL,
+                        `partFilePath` TEXT,
+                        `localUri` TEXT,
+                        `remoteFileId` TEXT,
+                        `systemDownloadId` INTEGER NOT NULL,
+                        `chatId` INTEGER,
+                        `chatName` TEXT,
+                        `connectionName` TEXT,
+                        `messageId` INTEGER,
+                        `errorMessage` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`taskId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_transfer_task_entity_resourceKey` ON `transfer_task_entity` (`resourceKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_transfer_task_entity_status_updatedAt` ON `transfer_task_entity` (`status`, `updatedAt`)"
                 )
             }
         }

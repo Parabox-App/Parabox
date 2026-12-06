@@ -36,4 +36,9 @@ interface MessageRepository {
         timestamp: Long,
         messageId: Long,
     ): Int
+
+    fun observeMessagesByContentTypes(
+        contentTypesMask: Int,
+        limit: Int = 200,
+    ): Flow<List<QueryMessage>>
 }

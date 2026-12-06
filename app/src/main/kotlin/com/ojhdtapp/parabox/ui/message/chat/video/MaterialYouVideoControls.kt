@@ -47,6 +47,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
@@ -104,6 +106,9 @@ internal val M3_PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 internal fun VideoPlayerTopBar(
     title: String,
     supportsPip: Boolean,
+    downloadStatus: Int? = null,
+    downloadProgress: Float = -1f,
+    onDownloadClick: (() -> Unit)? = null,
     onBack: () -> Unit,
     onEnterPip: () -> Unit,
     modifier: Modifier = Modifier,
@@ -145,8 +150,53 @@ internal fun VideoPlayerTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (onDownloadClick != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            val isCompleted = downloadStatus == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED
+            val isActive = downloadStatus == com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING ||
+                downloadStatus == com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING
+            FilledTonalIconButton(
+                onClick = onDownloadClick,
+                colors = if (isCompleted) {
+                    IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    tonalColors
+                },
+                modifier = Modifier.size(40.dp),
+            ) {
+                when {
+                    isActive -> {
+                        val animatedDownloadProgress by animateFloatAsState(
+                            targetValue = downloadProgress.coerceIn(0f, 1f),
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "video_top_download_progress",
+                        )
+                        CircularProgressIndicator(
+                            progress = { animatedDownloadProgress },
+                            modifier = Modifier.size(20.dp),
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            strokeWidth = 2.5.dp,
+                            strokeCap = StrokeCap.Round,
+                        )
+                    }
+                    isCompleted -> Icon(
+                        imageVector = Icons.Rounded.DownloadDone,
+                        contentDescription = "已下载",
+                        modifier = Modifier.size(20.dp),
+                    )
+                    else -> Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = "下载视频",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
         if (supportsPip) {
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             FilledTonalIconButton(
                 onClick = onEnterPip,
                 colors = tonalColors,

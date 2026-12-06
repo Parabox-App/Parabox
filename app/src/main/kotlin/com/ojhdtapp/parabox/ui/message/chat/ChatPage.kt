@@ -236,6 +236,7 @@ fun ChatInfoExtraPane(
                 modifier = Modifier.fillMaxSize(),
                 contactPagingDataFlow = viewModel.contactPagingDataFlow,
                 infoAreaState = state.chatDetail.infoAreaState,
+                transferTasksByResourceKey = state.chatDetail.transferTasksByResourceKey,
                 previewerState = previewerState,
                 imageSnapshotList = state.chatDetail.imagePreviewerState.imageSnapshotList,
                 onImageClick = { _, elementId ->
@@ -275,6 +276,11 @@ fun ChatInfoExtraPane(
                         )
                         refreshInfoMediaSnapshotList(
                             oldList = oldMediaList,
+                            messageLazyPagingItems = messageLazyPagingItems,
+                            onEvent = onEvent,
+                        )
+                        refreshInfoFileSnapshotList(
+                            oldList = state.chatDetail.infoAreaState.fileSnapshotList,
                             messageLazyPagingItems = messageLazyPagingItems,
                             onEvent = onEvent,
                         )
@@ -1145,4 +1151,37 @@ fun refreshInfoMediaSnapshotList(
         }
     }.sortedBy { it.indexInPaging }
     onEvent(MessagePageEvent.UpdateInfoMediaSnapshotList(newList))
+}
+
+fun refreshInfoFileSnapshotList(
+    oldList: List<MessagePageState.InfoAreaState.InfoFileItem>,
+    messageLazyPagingItems: LazyPagingItems<ChatPageUiModel>,
+    onEvent: (MessagePageEvent) -> Unit,
+) {
+    val newList = oldList.toMutableList().apply {
+        messageLazyPagingItems.itemSnapshotList.forEachIndexed { index, chatPageUiModel ->
+            if (chatPageUiModel is ChatPageUiModel.MessageWithSender) {
+                val tempList = mutableListOf<MessagePageState.InfoAreaState.InfoFileItem>()
+                chatPageUiModel.message.contents.forEachIndexed { mIndex, element ->
+                    if (element is com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile) {
+                        val mElementId = chatPageUiModel.message.contentsId[mIndex]
+                        if (this.find { it.elementId == mElementId } == null) {
+                            tempList.add(
+                                0,
+                                MessagePageState.InfoAreaState.InfoFileItem(
+                                    file = element,
+                                    elementId = mElementId,
+                                    indexInPaging = index,
+                                    timestamp = chatPageUiModel.message.timestamp,
+                                    senderName = chatPageUiModel.sender.name,
+                                ),
+                            )
+                        }
+                    }
+                }
+                addAll(tempList)
+            }
+        }
+    }.sortedBy { it.indexInPaging }
+    onEvent(MessagePageEvent.UpdateInfoFileSnapshotList(newList))
 }

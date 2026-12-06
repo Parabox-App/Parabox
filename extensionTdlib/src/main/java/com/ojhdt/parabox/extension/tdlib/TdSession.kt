@@ -1122,6 +1122,7 @@ class TdSession(
         }
 
         val replyTo = outbound.replyToMessageId?.let { TdApi.InputMessageReplyToMessage(it, null) }
+        var preserveStagedForResume = false
         return try {
             val queuedMessages: List<TdApi.Message> = if (outbound.canSendAsAlbum) {
                 val albumResult = tdClient.send<TdApi.Messages>(
@@ -1182,9 +1183,12 @@ class TdSession(
                                 )
                             }
                             null -> {
+                                // Keep staged files intact so TDLib's native useFileDatabase can resume
+                                // uploading the local file in the background without losing progress.
+                                preserveStagedForResume = true
                                 return ParaboxResult(
                                     ParaboxResult.ERROR_TIMEOUT,
-                                    "等待 Telegram 服务端确认超时，请检查网络连接",
+                                    "等待 Telegram 服务端确认超时，后台将继续尝试上传",
                                 )
                             }
                         }
@@ -1201,7 +1205,9 @@ class TdSession(
             Log.e(TAG, "[$accountId] onSendMessage failed", e)
             ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
         } finally {
-            cleanupStagedFiles(outbound.stagedFiles)
+            if (!preserveStagedForResume) {
+                cleanupStagedFiles(outbound.stagedFiles)
+            }
         }
     }
 

@@ -22,8 +22,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.hazeEffect
 
-/** Long, gentle feather band below the status bar so the blur dissolves imperceptibly. */
-internal val StatusBarBlurExtend = 36.dp
+/** Gentle feather band below the status bar that dissolves before top bars/search bars. */
+internal val StatusBarBlurExtend = 12.dp
 private val StatusBarBlurRadius = 10.dp
 private const val StatusBarBlurHoldFraction = 0.15f
 private const val StatusBarHandOffStartFraction = 0.35f

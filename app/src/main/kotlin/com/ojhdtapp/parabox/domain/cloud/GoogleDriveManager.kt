@@ -1,0 +1,345 @@
+package com.ojhdtapp.parabox.domain.cloud
+
+import android.content.Context
+import android.util.Log
+import androidx.datastore.preferences.core.edit
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.Scope
+import com.google.api.client.extensions.android.http.AndroidHttp
+import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
+import com.google.api.client.googleapis.media.MediaHttpDownloader
+import com.google.api.client.googleapis.media.MediaHttpUploader
+import com.google.api.client.http.FileContent
+import com.google.api.client.json.jackson2.JacksonFactory
+import com.google.api.services.drive.Drive
+import com.google.api.services.drive.DriveScopes
+import com.ojhdtapp.parabox.R
+import com.ojhdtapp.parabox.core.util.DataStoreKeys
+import com.ojhdtapp.parabox.core.util.dataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class GoogleDriveAccountState(
+    val isSignedIn: Boolean = false,
+    val displayName: String? = null,
+    val email: String? = null,
+    val avatarUrl: String? = null,
+    val workFolderId: String? = null,
+    val totalSpace: Long = 0L,
+    val usedSpace: Long = 0L,
+    val appUsedSpace: Long = 0L,
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
+) {
+    val remainingSpace: Long
+        get() = (totalSpace - usedSpace).coerceAtLeast(0L)
+}
+
+/**
+ * Manages Google Drive authentication, storage quota inspection, and resumable
+ * chunked file upload/download (derived from `origin/develop`'s GoogleDriveUtil).
+ */
+@Singleton
+class GoogleDriveManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _state = MutableStateFlow(GoogleDriveAccountState())
+    val state: StateFlow<GoogleDriveAccountState> = _state.asStateFlow()
+
+    init {
+        scope.launch {
+            restoreCachedState()
+        }
+    }
+
+    fun buildSignInClient(activityContext: Context = context): GoogleSignInClient {
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail()
+            .requestProfile()
+            .requestScopes(
+                Scope(DriveScopes.DRIVE_METADATA),
+                Scope(DriveScopes.DRIVE_APPDATA),
+                Scope(DriveScopes.DRIVE_FILE),
+            )
+            .build()
+        return GoogleSignIn.getClient(activityContext, gso)
+    }
+
+    fun isSignedIn(): Boolean = GoogleSignIn.getLastSignedInAccount(context) != null
+
+    suspend fun handleSignInAccount(account: GoogleSignInAccount?) {
+        if (account == null) {
+            clearAccountData()
+            return
+        }
+        val name = account.displayName.orEmpty()
+        val email = account.email.orEmpty()
+        val avatar = account.photoUrl?.toString().orEmpty()
+        context.dataStore.edit { prefs ->
+            prefs[DataStoreKeys.GOOGLE_NAME] = name
+            prefs[DataStoreKeys.GOOGLE_MAIL] = email
+            prefs[DataStoreKeys.GOOGLE_AVATAR] = avatar
+            prefs[DataStoreKeys.SETTINGS_CLOUD_SERVICE] = SERVICE_CODE
+        }
+        _state.update {
+            it.copy(
+                isSignedIn = true,
+                displayName = name.ifBlank { null },
+                email = email.ifBlank { null },
+                avatarUrl = avatar.ifBlank { null },
+                errorMessage = null,
+            )
+        }
+        refreshDriveInfo()
+    }
+
+    suspend fun signOut(activityContext: Context = context) {
+        withContext(Dispatchers.Main) {
+            runCatching { buildSignInClient(activityContext).signOut() }
+        }
+        clearAccountData()
+    }
+
+    private suspend fun clearAccountData() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(DataStoreKeys.GOOGLE_NAME)
+            prefs.remove(DataStoreKeys.GOOGLE_MAIL)
+            prefs.remove(DataStoreKeys.GOOGLE_AVATAR)
+            prefs.remove(DataStoreKeys.GOOGLE_WORK_FOLDER_ID)
+            prefs.remove(DataStoreKeys.CLOUD_TOTAL_SPACE)
+            prefs.remove(DataStoreKeys.CLOUD_USED_SPACE)
+            prefs.remove(DataStoreKeys.CLOUD_APP_USED_SPACE)
+            if (prefs[DataStoreKeys.SETTINGS_CLOUD_SERVICE] == SERVICE_CODE) {
+                prefs[DataStoreKeys.SETTINGS_CLOUD_SERVICE] = 0
+            }
+        }
+        _state.value = GoogleDriveAccountState(isSignedIn = false)
+    }
+
+    private suspend fun restoreCachedState() {
+        val lastAccount = runCatching { GoogleSignIn.getLastSignedInAccount(context) }.getOrNull()
+        val prefs = runCatching { context.dataStore.data.first() }.getOrNull()
+        if (lastAccount == null) {
+            _state.value = GoogleDriveAccountState(isSignedIn = false)
+            return
+        }
+        _state.value = GoogleDriveAccountState(
+            isSignedIn = true,
+            displayName = prefs?.get(DataStoreKeys.GOOGLE_NAME)?.ifBlank { null } ?: lastAccount.displayName,
+            email = prefs?.get(DataStoreKeys.GOOGLE_MAIL)?.ifBlank { null } ?: lastAccount.email,
+            avatarUrl = prefs?.get(DataStoreKeys.GOOGLE_AVATAR)?.ifBlank { null } ?: lastAccount.photoUrl?.toString(),
+            workFolderId = prefs?.get(DataStoreKeys.GOOGLE_WORK_FOLDER_ID)?.ifBlank { null },
+            totalSpace = prefs?.get(DataStoreKeys.CLOUD_TOTAL_SPACE) ?: 0L,
+            usedSpace = prefs?.get(DataStoreKeys.CLOUD_USED_SPACE) ?: 0L,
+            appUsedSpace = prefs?.get(DataStoreKeys.CLOUD_APP_USED_SPACE) ?: 0L,
+        )
+        refreshDriveInfo()
+    }
+
+    suspend fun refreshDriveInfo(): Result<GoogleDriveAccountState> = withContext(Dispatchers.IO) {
+        val drive = getDriveService() ?: run {
+            _state.update { it.copy(isSignedIn = false, isRefreshing = false) }
+            return@withContext Result.failure(IllegalStateException("Google Drive 未登录"))
+        }
+        _state.update { it.copy(isRefreshing = true, errorMessage = null) }
+        runCatching {
+            val about = drive.about().get().setFields("storageQuota").execute()
+            val quota = about.storageQuota
+            val totalSpace = quota?.limit ?: 0L
+            val usedSpace = quota?.usage ?: 0L
+
+            val folderId = ensureWorkFolderId(drive)
+            val appUsedSpace = if (folderId != null) {
+                computeFolderSize(drive, folderId)
+            } else {
+                0L
+            }
+
+            context.dataStore.edit { prefs ->
+                if (folderId != null) {
+                    prefs[DataStoreKeys.GOOGLE_WORK_FOLDER_ID] = folderId
+                }
+                prefs[DataStoreKeys.CLOUD_TOTAL_SPACE] = totalSpace
+                prefs[DataStoreKeys.CLOUD_USED_SPACE] = usedSpace
+                prefs[DataStoreKeys.CLOUD_APP_USED_SPACE] = appUsedSpace
+            }
+
+            val updated = _state.value.copy(
+                isSignedIn = true,
+                workFolderId = folderId,
+                totalSpace = totalSpace,
+                usedSpace = usedSpace,
+                appUsedSpace = appUsedSpace,
+                isRefreshing = false,
+                errorMessage = null,
+            )
+            _state.value = updated
+            updated
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to refresh Google Drive info", err)
+            _state.update {
+                it.copy(
+                    isRefreshing = false,
+                    errorMessage = err.localizedMessage ?: "获取 Google Drive 空间信息失败",
+                )
+            }
+        }
+    }
+
+    /**
+     * Uploads [file] into the `"Parabox"` folder on Google Drive using Google's
+     * chunked Resumable Upload protocol (`MediaHttpUploader`) with progress callbacks.
+     */
+    suspend fun uploadFileResumable(
+        file: File,
+        fileName: String,
+        mimeType: String,
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!file.exists()) {
+            return@withContext Result.failure(IllegalStateException("待上传文件不存在"))
+        }
+        val drive = getDriveService()
+            ?: return@withContext Result.failure(IllegalStateException("请先登录 Google Drive"))
+
+        runCatching {
+            val folderId = _state.value.workFolderId?.takeIf { it.isNotBlank() }
+                ?: ensureWorkFolderId(drive)
+                ?: throw IllegalStateException("无法创建或定位 Google Drive Parabox 目录")
+
+            val totalBytes = file.length().coerceAtLeast(1L)
+            val metadata = com.google.api.services.drive.model.File().apply {
+                name = fileName.ifBlank { file.name }
+                parents = listOf(folderId)
+            }
+            val mediaContent = FileContent(mimeType.ifBlank { "application/octet-stream" }, file)
+            val request = drive.files().create(metadata, mediaContent).apply {
+                fields = "id, name, size"
+            }
+            request.mediaHttpUploader?.apply {
+                isDirectUploadEnabled = false
+                chunkSize = MediaHttpUploader.MINIMUM_CHUNK_SIZE * 4 // 1 MiB resumable chunks
+                setProgressListener { uploader ->
+                    val uploaded = uploader.numBytesUploaded.coerceIn(0L, totalBytes)
+                    onProgress(uploaded, totalBytes)
+                }
+            }
+            val created = request.execute()
+            onProgress(totalBytes, totalBytes)
+            val fileId = created?.id?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Google Drive 未返回文件 ID")
+            scope.launch { refreshDriveInfo() }
+            fileId
+        }
+    }
+
+    /**
+     * Downloads a Google Drive file by [fileId] to [destFile] with chunked progress updates.
+     */
+    suspend fun downloadFile(
+        fileId: String,
+        destFile: File,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val drive = getDriveService()
+            ?: return@withContext Result.failure(IllegalStateException("请先登录 Google Drive"))
+
+        runCatching {
+            destFile.parentFile?.mkdirs()
+            val meta = drive.files().get(fileId).setFields("size").execute()
+            val totalBytes = meta?.getSize() ?: 0L
+            val request = drive.files().get(fileId)
+            request.mediaHttpDownloader?.apply {
+                isDirectDownloadEnabled = false
+                chunkSize = MediaHttpDownloader.MAXIMUM_CHUNK_SIZE.coerceAtMost(MediaHttpUploader.MINIMUM_CHUNK_SIZE * 4)
+                setProgressListener { downloader ->
+                    val downloaded = downloader.numBytesDownloaded
+                    onProgress(downloaded, totalBytes.coerceAtLeast(downloaded))
+                }
+            }
+            FileOutputStream(destFile).use { fos ->
+                request.executeMediaAndDownloadTo(fos)
+            }
+            val finalSize = destFile.length()
+            onProgress(finalSize, maxOf(totalBytes, finalSize))
+            destFile
+        }
+    }
+
+    private fun getDriveService(): Drive? {
+        val account = runCatching { GoogleSignIn.getLastSignedInAccount(context) }.getOrNull() ?: return null
+        val androidAccount = account.account ?: return null
+        val credential = GoogleAccountCredential.usingOAuth2(
+            context,
+            listOf(DriveScopes.DRIVE_FILE, DriveScopes.DRIVE_METADATA),
+        ).apply {
+            selectedAccount = androidAccount
+        }
+        return Drive.Builder(
+            AndroidHttp.newCompatibleTransport(),
+            JacksonFactory.getDefaultInstance(),
+            credential,
+        )
+            .setApplicationName(context.getString(R.string.app_name))
+            .build()
+    }
+
+    private fun ensureWorkFolderId(drive: Drive): String? {
+        val existing = drive.files().list()
+            .setQ("mimeType='application/vnd.google-apps.folder' and name='$WORK_FOLDER_NAME' and trashed=false")
+            .setSpaces("drive")
+            .setFields("files(id, name)")
+            .execute()
+            .files
+            ?.firstOrNull()
+            ?.id
+        if (!existing.isNullOrBlank()) return existing
+
+        val folderMeta = com.google.api.services.drive.model.File().apply {
+            name = WORK_FOLDER_NAME
+            mimeType = "application/vnd.google-apps.folder"
+        }
+        return drive.files().create(folderMeta).setFields("id").execute()?.id
+    }
+
+    private fun computeFolderSize(drive: Drive, folderId: String): Long {
+        var total = 0L
+        var pageToken: String? = null
+        do {
+            val result = drive.files().list()
+                .setQ("'$folderId' in parents and trashed=false")
+                .setSpaces("drive")
+                .setFields("nextPageToken, files(id, size)")
+                .setPageToken(pageToken)
+                .execute()
+            result.files?.forEach { f ->
+                total += (f.getSize() ?: 0L)
+            }
+            pageToken = result.nextPageToken
+        } while (!pageToken.isNullOrBlank())
+        return total
+    }
+
+    companion object {
+        private const val TAG = "GoogleDriveManager"
+        const val SERVICE_CODE = 1001
+        private const val WORK_FOLDER_NAME = "Parabox"
+    }
+}

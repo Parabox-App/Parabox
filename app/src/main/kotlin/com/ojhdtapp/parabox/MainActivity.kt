@@ -2,7 +2,7 @@ package com.ojhdtapp.parabox
 
 import com.ojhdtapp.parabox.ui.common.paneFocusAnchor
 
-import FilePage
+import com.ojhdtapp.parabox.ui.file.FilePage
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -578,7 +578,14 @@ class MainActivity : AppCompatActivity() {
                                                 entry<MenuRoute.FileList>(
                                                     metadata = AppNavTransitions.menuTabMetadata(MenuTab.File),
                                                 ) {
-                                                    FilePage(modifier = Modifier.fillMaxSize())
+                                                    FilePage(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        viewModel = filePageViewModel,
+                                                        mainSharedState = mainSharedState,
+                                                        layoutType = layoutType,
+                                                        onOpenCloudSettings = { openSettings(com.ojhdtapp.parabox.ui.setting.Setting.CLOUD) },
+                                                        onMainSharedEvent = mainSharedViewModel::sendEvent,
+                                                    )
                                                 }
 
                                                 entry<MenuRoute.ContactList>(

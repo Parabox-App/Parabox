@@ -18,6 +18,7 @@ import com.ojhdtapp.parabox.data.local.entity.MessageVerifyStateUpdate
 import com.ojhdtapp.parabox.data.local.entity.MessageWithSenderEntity
 import com.ojhdtapp.parabox.data.local.entity.QueryMessageEntity
 import com.ojhdtapp.parabox.domain.model.QueryMessage
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MessageDao {
@@ -128,6 +129,18 @@ interface MessageDao {
         extensionId: Long,
         uids: List<String>,
     ): List<MessageWithSenderEntity>
+
+    @Transaction
+    @Query(
+        "SELECT * FROM message_entity " +
+                "WHERE (contentTypes & :contentTypesMask) > 0 " +
+                "ORDER BY timestamp DESC, messageId DESC " +
+                "LIMIT :limit"
+    )
+    fun observeMessagesByContentTypes(
+        contentTypesMask: Int,
+        limit: Int,
+    ): Flow<List<QueryMessageEntity>>
 
     @Query(
         "SELECT COUNT(*) FROM message_entity " +

@@ -19,6 +19,7 @@ import com.ojhdtapp.parabox.ui.message.chat.AudioRecorderState
 import com.ojhdtapp.parabox.ui.message.chat.EditAreaMode
 import com.ojhdtapp.parabox.ui.message.chat.ToolbarState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
@@ -51,6 +52,7 @@ data class MessagePageState(
         val chatSearchState: ChatSearchState = ChatSearchState(),
         val atCache: Map<String, Resource<Contact>> = emptyMap(),
         val sendingStates: Map<Long, MessageSendStatus> = emptyMap(),
+        val transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyMap(),
         val historySyncState: com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus = com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus.IDLE,
     )
 
@@ -81,7 +83,16 @@ data class MessagePageState(
         val realTimeChat: Chat? = null,
         val loadState: LoadState = LoadState.LOADING,
         val mediaSnapshotList: List<InfoMediaItem> = emptyList(),
+        val fileSnapshotList: List<InfoFileItem> = emptyList(),
     ) {
+        data class InfoFileItem(
+            val file: ParaboxFile,
+            val elementId: Long,
+            val indexInPaging: Int,
+            val timestamp: Long = 0L,
+            val senderName: String = "",
+        )
+
         sealed interface InfoMediaItem {
             val elementId: Long
             val indexInPaging: Int
