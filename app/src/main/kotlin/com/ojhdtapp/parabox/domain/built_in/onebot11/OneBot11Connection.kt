@@ -566,8 +566,9 @@ class OneBot11Connection(
             }
 //            is ParaboxQuoteReply -> {
 //            }
-//            is ParaboxForward -> {
-//            }
+            is ParaboxForward -> {
+                TextData(formatAsSummaryText())
+            }
             else -> {
                 EmptyData
             }
@@ -598,7 +599,7 @@ class OneBot11Connection(
                 "reply"
             }
             is ParaboxForward -> {
-                "forward"
+                "text"
             }
             else -> {
                 "unsupported"

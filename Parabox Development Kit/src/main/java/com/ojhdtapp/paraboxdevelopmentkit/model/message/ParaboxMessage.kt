@@ -70,7 +70,11 @@ data class ParaboxVideo(
     val length: Long = 0L,
     val fileName: String? = null,
     val fileSize: Long = 0L,
-    val resourceInfo: ParaboxResourceInfo
+    val resourceInfo: ParaboxResourceInfo,
+    val width: Int = 0,
+    val height: Int = 0,
+    val thumbnailResourceInfo: ParaboxResourceInfo? = null,
+    val mimeType: String? = null,
 ) : ParaboxMessageElement {
     override fun contentToString(): String {
         return "[视频]"
@@ -167,7 +171,12 @@ data class ParaboxQuoteReply(
 @Parcelize
 @Serializable
 data class ParaboxForward(
-    val list: List<ForwardNode>
+    val list: List<ForwardNode> = emptyList(),
+    val id: String? = null,
+    val title: String? = null,
+    val summary: String? = null,
+    val preview: List<String> = emptyList(),
+    val isLoaded: Boolean = false,
 ): ParaboxMessageElement {
     @Parcelize
     @Serializable
@@ -178,8 +187,50 @@ data class ParaboxForward(
         val messages: List<ParaboxMessageElement>
     ) : Parcelable
 
+    fun resolveForwardId(): String? =
+        id?.takeIf { it.isNotBlank() } ?: list.singleOrNull()?.id?.takeIf { it.isNotBlank() }
+
+    fun hasLoadedNodes(): Boolean =
+        isLoaded || list.size > 1 || list.any { it.sender != null || it.id.isNullOrBlank() }
+
     override fun contentToString(): String {
-        return "[合并转发]"
+        val label = title?.takeIf { it.isNotBlank() }
+        return if (label != null) "[合并转发] $label" else "[合并转发]"
+    }
+
+    fun formatAsSummaryText(): String = buildString {
+        val header = title?.takeIf { it.isNotBlank() } ?: "聊天记录"
+        append("[合并转发] ").append(header)
+        if (list.isNotEmpty()) {
+            list.forEach { node ->
+                val senderName = node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
+                    ?: node.sender?.uid?.takeIf { it.isNotBlank() }
+                val body = node.messages.joinToString(" ") { elem ->
+                    when (elem) {
+                        is ParaboxPlainText -> elem.text
+                        is ParaboxAnnotatedText -> elem.contentToString()
+                        is ParaboxAt -> "@${elem.target.basicInfo.name ?: elem.target.uid}"
+                        is ParaboxAtAll -> "@全体成员"
+                        else -> elem.contentToString()
+                    }
+                }.trim()
+                if (body.isNotBlank() || senderName != null) {
+                    append('\n')
+                    if (senderName != null) {
+                        append(senderName).append(": ")
+                    }
+                    append(body.ifBlank { "[消息]" })
+                }
+            }
+        } else if (preview.isNotEmpty()) {
+            preview.forEach { line ->
+                if (line.isNotBlank()) {
+                    append('\n').append(line)
+                }
+            }
+        } else if (!summary.isNullOrBlank()) {
+            append('\n').append(summary)
+        }
     }
 
     override fun getType(): Int {

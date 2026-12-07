@@ -12,6 +12,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement
     indices = [
         Index(value = ["chatId", "timestamp"]),
         Index(value = ["pkg", "extensionId", "uid"]),
+        Index(value = ["timestamp", "messageId"]),
     ],
 )
 data class MessageEntity(

@@ -3,6 +3,7 @@ package com.ojhdtapp.parabox.ui.message
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -22,9 +23,20 @@ fun MessageDialogsHost(
     val state by viewModel.uiState.collectAsState()
     val mainSharedState by mainSharedViewModel.uiState.collectAsState()
 
+    val availableConnectionFilters = remember(mainSharedState.accountPanel.connections) {
+        mainSharedState.accountPanel.connections.map { conn ->
+            ChatFilter.Connection(
+                connectionId = conn.connectionId,
+                label = conn.alias.ifBlank { conn.extensionName },
+                extensionName = conn.extensionName,
+            )
+        }
+    }
+
     EnabledChatFilterDialog(
         openDialog = state.openEnabledChatFilterDialog,
         enabledList = mainSharedState.datastore.enabledChatFilterList,
+        availableConnectionFilters = availableConnectionFilters,
         onConfirm = {
             mainSharedViewModel.sendEvent(MainSharedEvent.UpdateEnabledChatFilterList(it))
             viewModel.sendEvent(

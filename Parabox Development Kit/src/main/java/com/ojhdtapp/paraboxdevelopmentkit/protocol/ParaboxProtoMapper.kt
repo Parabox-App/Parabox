@@ -279,10 +279,19 @@ object ParaboxProtoMapper {
                 VideoElementProto.newBuilder()
                     .setLength(length)
                     .setFileSize(fileSize)
+                    .setWidth(width)
+                    .setHeight(height)
                     .also { b ->
                         if (fileName != null) {
                             b.setHasFileName(true)
                             b.setFileName(fileName)
+                        }
+                        if (thumbnailResourceInfo != null) {
+                            b.setThumbnailResourceInfo(thumbnailResourceInfo.toProto())
+                        }
+                        if (mimeType != null) {
+                            b.setHasMimeType(true)
+                            b.setMimeType(mimeType)
                         }
                     }
                     .setResourceInfo(resourceInfo.toProto())
@@ -332,11 +341,24 @@ object ParaboxProtoMapper {
                         .build()
                 )
             }
-            is ParaboxForward -> builder.setForward(
-                ForwardElementProto.newBuilder()
-                    .addAllNodes(list.map { it.toProto() })
-                    .build()
-            )
+            is ParaboxForward -> {
+                val src = this
+                builder.setForward(
+                    ForwardElementProto.newBuilder()
+                        .addAllNodes(src.list.map { it.toProto() })
+                        .apply {
+                            if (src.id != null) {
+                                setHasId(true)
+                                setId(src.id)
+                            }
+                            if (!src.title.isNullOrBlank()) setTitle(src.title)
+                            if (!src.summary.isNullOrBlank()) setSummary(src.summary)
+                            if (src.preview.isNotEmpty()) addAllPreview(src.preview)
+                            setIsLoaded(src.isLoaded)
+                        }
+                        .build()
+                )
+            }
             is ParaboxAnnotatedText -> builder.setAnnotatedText(
                 AnnotatedTextElementProto.newBuilder()
                     .addAllItems(list.map { it.toProto() })
@@ -368,6 +390,10 @@ object ParaboxProtoMapper {
             fileName = if (video.hasFileName) video.fileName else null,
             fileSize = video.fileSize,
             resourceInfo = if (video.hasResourceInfo()) video.resourceInfo.toDomain() else ParaboxResourceInfo.ParaboxEmptyInfo,
+            width = video.width,
+            height = video.height,
+            thumbnailResourceInfo = if (video.hasThumbnailResourceInfo()) video.thumbnailResourceInfo.toDomain() else null,
+            mimeType = if (video.hasMimeType) video.mimeType else null,
         )
         MessageElementProto.ElementCase.FILE -> ParaboxFile(
             name = file.name,
@@ -390,6 +416,11 @@ object ParaboxProtoMapper {
         )
         MessageElementProto.ElementCase.FORWARD -> ParaboxForward(
             list = forward.nodesList.map { it.toDomain() },
+            id = if (forward.hasId) forward.id else null,
+            title = forward.title.takeIf { it.isNotBlank() },
+            summary = forward.summary.takeIf { it.isNotBlank() },
+            preview = forward.previewList.toList(),
+            isLoaded = forward.isLoaded,
         )
         MessageElementProto.ElementCase.ANNOTATED_TEXT -> ParaboxAnnotatedText(
             list = annotatedText.itemsList.mapNotNull { it.toDomain() as? ParaboxText },

@@ -107,6 +107,7 @@ dependencies {
     // ViewModel
     val lifecycleVersion = "2.8.7"
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:$lifecycleVersion")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:$lifecycleVersion")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:$lifecycleVersion")
     // ViewModel utilities for Compose
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:$lifecycleVersion")
@@ -176,7 +177,15 @@ dependencies {
     implementation("io.coil-kt.coil3:coil:3.0.0-rc01")
     implementation("io.coil-kt:coil-gif:$coilVersion")
     implementation("io.coil-kt:coil-svg:$coilVersion")
+    implementation("io.coil-kt:coil-video:$coilVersion")
     implementation("io.coil-kt:coil-compose:$coilVersion")
+
+    // Media3 ExoPlayer
+    val media3Version = "1.6.1"
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-ui:$media3Version")
+    implementation("androidx.media3:media3-datasource:$media3Version")
+    implementation("androidx.media3:media3-common:$media3Version")
 
     // FontAwesome Icon
     implementation("com.github.Gurupreet:FontAwesomeCompose:1.1.0")
@@ -199,6 +208,9 @@ dependencies {
 
     // Window
     implementation("androidx.window:window:1.3.0")
+
+    // Haze (progressive status bar blur)
+    implementation("dev.chrisbanes.haze:haze:1.7.0")
 
     // hilt
     val hiltVersion = "2.56.2"
@@ -233,9 +245,6 @@ dependencies {
     compileOnly("io.ktor:ktor-client-core:$ktorVersion")
     compileOnly("io.ktor:ktor-client-okhttp:$ktorVersion")
 
-    // Pine
-    implementation("top.canyie.pine:core:0.2.9")
-
     // Pinyin
     implementation("com.belerweb:pinyin4j:2.5.1")
 
@@ -262,6 +271,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.maps.android:maps-compose:2.11.4")
     implementation("com.google.android.gms:play-services-maps:19.0.0")
+    implementation("com.google.android.libraries.places:places:4.1.0")
 
     // Google Drive Api
     implementation("com.google.android.gms:play-services-auth:21.2.0")

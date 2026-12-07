@@ -1,5 +1,6 @@
 package com.ojhdtapp.parabox.ui.navigation.suite
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -83,6 +84,16 @@ internal fun PaddingValues.withBottomBarClearance(clearance: Dp): PaddingValues 
     return object : PaddingValues by insets {
         override fun calculateBottomPadding() = insets.calculateBottomPadding() + clearance
     }
+}
+
+@Composable
+internal fun Modifier.snackbarBottomBarPadding(): Modifier {
+    val clearance by animateDpAsState(
+        targetValue = LocalBottomBarClearance.current,
+        animationSpec = tween(durationMillis = 220),
+        label = "snackbar_bottom_bar_clearance",
+    )
+    return this.padding(bottom = clearance)
 }
 
 @Composable

@@ -1122,6 +1122,7 @@ class TdSession(
         }
 
         val replyTo = outbound.replyToMessageId?.let { TdApi.InputMessageReplyToMessage(it, null) }
+        var preserveStagedForResume = false
         return try {
             val queuedMessages: List<TdApi.Message> = if (outbound.canSendAsAlbum) {
                 val albumResult = tdClient.send<TdApi.Messages>(
@@ -1182,9 +1183,12 @@ class TdSession(
                                 )
                             }
                             null -> {
+                                // Keep staged files intact so TDLib's native useFileDatabase can resume
+                                // uploading the local file in the background without losing progress.
+                                preserveStagedForResume = true
                                 return ParaboxResult(
                                     ParaboxResult.ERROR_TIMEOUT,
-                                    "等待 Telegram 服务端确认超时，请检查网络连接",
+                                    "等待 Telegram 服务端确认超时，后台将继续尝试上传",
                                 )
                             }
                         }
@@ -1201,7 +1205,9 @@ class TdSession(
             Log.e(TAG, "[$accountId] onSendMessage failed", e)
             ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
         } finally {
-            cleanupStagedFiles(outbound.stagedFiles)
+            if (!preserveStagedForResume) {
+                cleanupStagedFiles(outbound.stagedFiles)
+            }
         }
     }
 
@@ -1241,6 +1247,90 @@ class TdSession(
                     parent.delete()
                 }
             }
+        }
+    }
+
+    override suspend fun onForwardMessages(
+        targetChat: ParaboxChat,
+        sourceChatUid: String,
+        messageUids: List<String>,
+        asMergedForward: Boolean,
+    ): ParaboxResult {
+        val tdClient = client
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG)
+        if (asMergedForward) {
+            return ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "Telegram 不支持原生合并转发卡片")
+        }
+        val targetChatId = targetChat.uid.toLongOrNull()
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "无效的目标 Telegram Chat ID: ${targetChat.uid}")
+        if (messageUids.isEmpty()) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "待转发消息列表为空")
+        }
+
+        val parsedPairs = messageUids.mapNotNull { uid ->
+            TdMessageMapper.parseMessageUuid(uid)
+                ?: uid.toLongOrNull()?.let { msgId ->
+                    sourceChatUid.toLongOrNull()?.let { fromId -> fromId to msgId }
+                }
+        }
+        if (parsedPairs.size != messageUids.size) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "无法解析部分 Telegram 消息 ID")
+        }
+        val groupedBySource = parsedPairs.groupBy({ it.first }, { it.second })
+
+        return try {
+            var lastConfirmedId: Long? = null
+            for ((fromChatId, msgIds) in groupedBySource) {
+                val result = tdClient.send<TdApi.Messages>(
+                    TdApi.ForwardMessages(
+                        targetChatId,
+                        0L,
+                        fromChatId,
+                        msgIds.toLongArray(),
+                        null,
+                        false,
+                        false,
+                    )
+                )
+                val forwarded = result.messages?.filterNotNull().orEmpty()
+                if (forwarded.isEmpty()) {
+                    return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "Telegram 转发未返回消息")
+                }
+                for (msg in forwarded) {
+                    recordLocallySent(targetChatId, msg.id)
+                    when (val sendingState = msg.sendingState) {
+                        null -> lastConfirmedId = msg.id
+                        is TdApi.MessageSendingStateFailed -> {
+                            val errCode = sendingState.error?.code ?: -1
+                            val errMsg = sendingState.error?.message.orEmpty()
+                            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, formatTdError(errCode, errMsg))
+                        }
+                        is TdApi.MessageSendingStatePending -> {
+                            val ack = awaitSendAck(targetChatId, msg.id)
+                            when (ack) {
+                                is SendAck.Succeeded -> {
+                                    recordLocallySent(targetChatId, ack.finalMessageId)
+                                    lastConfirmedId = ack.finalMessageId
+                                }
+                                is SendAck.Failed -> {
+                                    return ParaboxResult(
+                                        ParaboxResult.ERROR_UNKNOWN,
+                                        formatTdError(ack.code, ack.message),
+                                    )
+                                }
+                                null -> {
+                                    return ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "Telegram 转发超时")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val finalUuid = lastConfirmedId?.let { TdMessageMapper.formatMessageUuid(targetChatId, it) }.orEmpty()
+            ParaboxResult(ParaboxResult.SUCCESS, finalUuid.ifEmpty { ParaboxResult.SUCCESS_MSG })
+        } catch (e: Exception) {
+            Log.e(TAG, "[$accountId] onForwardMessages failed", e)
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
         }
     }
 
@@ -1821,7 +1911,10 @@ class TdSession(
         }
     }
 
-    override fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = flow {
+    override fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> =
+        onStreamResource(resourceId, offset, 0L)
+
+    override fun onStreamResource(resourceId: String, offset: Long, length: Long): Flow<ResourceChunk> = flow {
         val tdClient = client ?: return@flow
         val isAvatar = resourceId.startsWith(TdResourceUri.PREFIX_AVATAR_USER) ||
             resourceId.startsWith(TdResourceUri.PREFIX_AVATAR_CHAT)
@@ -1843,51 +1936,114 @@ class TdSession(
             }
             else -> {
                 val fileId = resourceId.toIntOrNull() ?: return@flow
-                TdApi.File().apply { id = fileId }
+                runCatching {
+                    tdClient.send<TdApi.File>(TdApi.GetFile(fileId))
+                }.getOrElse { TdApi.File().apply { id = fileId } }
             }
         }
 
-        val maxBytes = if (isAvatar) AVATAR_MAX_BYTES else maxDownloadBytes
         val expectedSize = resolvedFile.expectedSize.takeIf { it > 0L } ?: resolvedFile.size
-        if (maxBytes > 0L && expectedSize > maxBytes) return@flow
+        if (isAvatar && expectedSize > AVATAR_MAX_BYTES) return@flow
 
-        val tdFile = withTimeoutOrNull(STREAM_DOWNLOAD_TIMEOUT_MS) {
-            runCatching {
-                tdClient.send<TdApi.File>(TdApi.DownloadFile(resolvedFile.id, 32, 0, 0, true))
-            }.getOrNull()
-        } ?: return@flow
+        // Progressive chunked streaming using TDLib offset/limit DownloadFile so large videos
+        // can start playback and seek immediately without waiting for full download.
+        val windowBytes = 512L * 1024L
+        var currentPos = offset.coerceAtLeast(0L)
+        var bytesRemaining = if (length > 0L) length else Long.MAX_VALUE
+        var knownTotalSize = expectedSize
+        var detectedMimeType: String? = null
+        var lastTdFileId = 0
+        val buffer = ByteArray(STREAM_CHUNK_BYTES)
 
-        val path = tdFile.local?.path.orEmpty()
-        val file = File(path)
-        if (path.isBlank() || !file.exists()) return@flow
-
-        val mimeType = detectMimeType(file)
-        val totalSize = file.length()
-        val startOffset = offset.coerceIn(0L, totalSize)
         try {
-            RandomAccessFile(file, "r").use { raf ->
-                raf.seek(startOffset)
-                val buffer = ByteArray(STREAM_CHUNK_BYTES)
-                var remaining = totalSize - startOffset
-                while (remaining > 0) {
-                    val read = raf.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                    if (read <= 0) break
-                    remaining -= read
-                    emit(
-                        ResourceChunk.newBuilder()
-                            .setData(ByteString.copyFrom(buffer, 0, read))
-                            .setTotalSize(totalSize)
-                            .setMimeType(mimeType)
-                            .setEof(remaining <= 0)
-                            .build()
-                    )
+            while (bytesRemaining > 0L) {
+                if (knownTotalSize > 0L && currentPos >= knownTotalSize) break
+                val requestLimit = if (length > 0L) {
+                    minOf(windowBytes, bytesRemaining)
+                } else {
+                    windowBytes
                 }
+                val tdFile = withTimeoutOrNull(STREAM_DOWNLOAD_TIMEOUT_MS) {
+                    runCatching {
+                        tdClient.send<TdApi.File>(
+                            TdApi.DownloadFile(resolvedFile.id, 32, currentPos, requestLimit, true)
+                        )
+                    }.getOrNull()
+                } ?: break
+
+                lastTdFileId = tdFile.id
+                val path = tdFile.local?.path.orEmpty()
+                val file = File(path)
+                if (path.isBlank() || !file.exists()) break
+
+                val tdSize = tdFile.size.takeIf { it > 0L } ?: tdFile.expectedSize.takeIf { it > 0L } ?: 0L
+                val fileLength = file.length()
+                if (tdSize > knownTotalSize) knownTotalSize = tdSize
+                if (tdFile.local?.isDownloadingCompleted == true && fileLength > 0L) {
+                    knownTotalSize = fileLength
+                }
+                val totalSizeForChunk = knownTotalSize.takeIf { it > 0L } ?: fileLength
+                if (detectedMimeType == null) {
+                    detectedMimeType = detectMimeType(file)
+                }
+
+                // Determine how many contiguous bytes are available from currentPos
+                val availableFromPos = if (tdFile.local?.isDownloadingCompleted == true) {
+                    (fileLength - currentPos).coerceAtLeast(0L)
+                } else {
+                    val localPrefix = tdFile.local?.downloadedPrefixSize ?: 0L
+                    val localOffset = tdFile.local?.downloadOffset ?: 0L
+                    if (currentPos in localOffset until (localOffset + localPrefix)) {
+                        (localOffset + localPrefix - currentPos).coerceAtLeast(0L)
+                    } else {
+                        (fileLength - currentPos).coerceAtLeast(0L)
+                    }
+                }
+
+                val toReadThisWindow = minOf(availableFromPos, bytesRemaining, requestLimit)
+                if (toReadThisWindow <= 0L) break
+
+                RandomAccessFile(file, "r").use { raf ->
+                    raf.seek(currentPos)
+                    var windowRemaining = toReadThisWindow
+                    while (windowRemaining > 0L) {
+                        val read = raf.read(buffer, 0, minOf(buffer.size.toLong(), windowRemaining).toInt())
+                        if (read <= 0) {
+                            windowRemaining = 0L
+                            break
+                        }
+                        currentPos += read
+                        windowRemaining -= read
+                        if (bytesRemaining != Long.MAX_VALUE) {
+                            bytesRemaining -= read
+                        }
+                        val reachedEnd = (totalSizeForChunk > 0L && currentPos >= totalSizeForChunk) ||
+                            (bytesRemaining <= 0L)
+                        emit(
+                            ResourceChunk.newBuilder()
+                                .setData(ByteString.copyFrom(buffer, 0, read))
+                                .setTotalSize(totalSizeForChunk)
+                                .setMimeType(detectedMimeType.orEmpty())
+                                .setEof(reachedEnd)
+                                .build()
+                        )
+                    }
+                }
+
+                if (totalSizeForChunk > 0L && currentPos >= totalSizeForChunk) break
             }
         } finally {
-            // Reclaim TDLib local cache immediately after streaming; host Coil LRU holds the bounded cache.
-            if (tdFile.id != 0) {
+            // Reclaim TDLib cache for small non-video full reads (avatars/stickers/images cached by host Coil LRU);
+            // keep videos and range-streamed large files so ExoPlayer seeks hit TDLib cache directly.
+            val isVideoMime = detectedMimeType?.startsWith("video/") == true
+            val shouldDelete = lastTdFileId != 0 &&
+                offset == 0L &&
+                length == 0L &&
+                !isVideoMime &&
+                knownTotalSize in 1L..(4L * 1024L * 1024L)
+            if (shouldDelete) {
                 runCatching {
-                    tdClient.send<TdApi.Ok>(TdApi.DeleteFile(tdFile.id))
+                    tdClient.send<TdApi.Ok>(TdApi.DeleteFile(lastTdFileId))
                 }
             }
         }

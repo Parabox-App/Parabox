@@ -22,6 +22,7 @@ import com.ojhdtapp.parabox.domain.repository.ConnectionInfoRepository
 import com.ojhdtapp.parabox.domain.repository.ContactRepository
 import com.ojhdtapp.parabox.domain.repository.MainRepository
 import com.ojhdtapp.parabox.domain.repository.MessageRepository
+import com.ojhdtapp.parabox.domain.service.automation.AutomationEngine
 import com.ojhdtapp.parabox.domain.service.extension.DataStoreExtensionTrustStore
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionDiscovery
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
@@ -60,7 +61,12 @@ object AppModule {
             app, AppDatabase::class.java,
             "main_db"
         )
-            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4,
+                AppDatabase.MIGRATION_4_5,
+            )
             .addTypeConverter(Converters(GsonParser()))
             .build()
 
@@ -163,8 +169,14 @@ object AppModule {
     fun provideMainRepository(
         @ApplicationContext applicationContext: Context,
         database: AppDatabase,
-        notificationUtil: NotificationUtil
-    ): MainRepository = MainRepositoryImpl(context = applicationContext, db = database, notificationUtil = notificationUtil)
+        notificationUtil: NotificationUtil,
+        automationEngine: AutomationEngine,
+    ): MainRepository = MainRepositoryImpl(
+        context = applicationContext,
+        db = database,
+        notificationUtil = notificationUtil,
+        automationEngine = automationEngine,
+    )
 
     @Provides
     @Singleton

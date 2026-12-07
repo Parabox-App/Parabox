@@ -3,6 +3,7 @@ package com.ojhdtapp.parabox.ui.message.chat
 import android.util.Log
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -61,7 +62,26 @@ import androidx.compose.ui.util.fastJoinToString
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
-import coil.compose.rememberAsyncImagePainter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toAndroidRectF
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
+import androidx.core.graphics.toRect
+import coil.compose.AsyncImage
+import com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil
+import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import coil.request.ImageRequest
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
@@ -85,6 +105,7 @@ fun InfoArea(
     modifier: Modifier = Modifier,
     contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
     infoAreaState: MessagePageState.InfoAreaState,
+    transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyMap(),
     previewerState: ImagePreviewerState,
     imageSnapshotList: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>,
     onImageClick: (indexOfSnapshot: Int, elementId: Long) -> Unit,
@@ -168,7 +189,7 @@ fun InfoArea(
 
                 1 -> {
                     InfoGalleryArea(
-                        imageSnapshotList = imageSnapshotList,
+                        mediaSnapshotList = infoAreaState.mediaSnapshotList,
                         previewerState = previewerState,
                         onImageClick = onImageClick,
                         onLazyGridEndReached = onLazyGridEndReached,
@@ -177,7 +198,12 @@ fun InfoArea(
                 }
 
                 2 -> {
-
+                    InfoFileArea(
+                        fileSnapshotList = infoAreaState.fileSnapshotList,
+                        transferTasksByResourceKey = transferTasksByResourceKey,
+                        onLazyListEndReached = onLazyGridEndReached,
+                        onEvent = onEvent,
+                    )
                 }
 
                 3 -> {
@@ -419,15 +445,14 @@ fun InfoSettingArea(
 @Composable
 fun InfoGalleryArea(
     modifier: Modifier = Modifier,
-    imageSnapshotList: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>,
+    mediaSnapshotList: List<MessagePageState.InfoAreaState.InfoMediaItem>,
     previewerState: ImagePreviewerState,
     onImageClick: (indexOfSnapshot: Int, elementId: Long) -> Unit,
     onLazyGridEndReached: () -> Unit,
     onEvent: (MessagePageEvent) -> Unit
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val density = LocalDensity.current
+    val view = LocalView.current
     val state = rememberLazyGridState()
     LaunchedEffect(state.canScrollForward) {
         if (!state.canScrollForward) {
@@ -442,33 +467,241 @@ fun InfoGalleryArea(
         verticalArrangement = Arrangement.spacedBy(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        itemsIndexed(items = imageSnapshotList, key = { index, item -> item.elementId }) { index, item ->
-            val painter = rememberAsyncImagePainter(
-                model = ImageRequest.Builder(context)
-                    .data(item.image.resourceInfo.getModel())
-                    .size(coil.size.Size.ORIGINAL)
-                    .crossfade(true)
-                    .memoryCacheKey("${item.elementId}")
-                    .build(),
-                error = painterResource(id = R.drawable.image_lost),
-                fallback = painterResource(id = R.drawable.image_lost),
-                contentScale = ContentScale.Fit,
-            )
-            TransformImageView(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1F)
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            onImageClick(index, item.elementId)
+        itemsIndexed(items = mediaSnapshotList, key = { _, item -> item.elementId }) { index, item ->
+            when (item) {
+                is MessagePageState.InfoAreaState.InfoMediaItem.Image -> {
+                    val painter = coil.compose.rememberAsyncImagePainter(
+                        model = ImageRequest.Builder(context)
+                            .data(item.image.resourceInfo.getModel())
+                            .size(coil.size.Size.ORIGINAL)
+                            .crossfade(true)
+                            .memoryCacheKey("${item.elementId}")
+                            .build(),
+                        error = painterResource(id = R.drawable.image_lost),
+                        fallback = painterResource(id = R.drawable.image_lost),
+                        contentScale = ContentScale.Fit,
+                    )
+                    TransformImageView(
+                        modifier = modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1F)
+                            .pointerInput(item.elementId) {
+                                detectTapGestures {
+                                    onImageClick(index, item.elementId)
+                                }
+                            }
+                            .animateItem(),
+                        key = "info_area_${item.elementId}",
+                        painter = painter,
+                        previewerState = previewerState,
+                    )
+                }
+
+                is MessagePageState.InfoAreaState.InfoMediaItem.Video -> {
+                    val video = item.video
+                    val thumbModel: Any? = remember(video.thumbnailResourceInfo, video.resourceInfo) {
+                        video.thumbnailResourceInfo?.getModel() ?: when (val res = video.resourceInfo) {
+                            is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
+                            is ParaboxResourceInfo.ParaboxSyncedInfo ->
+                                (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                            else -> null
                         }
-                    }.animateItem(),
-                key = "info_area_${item.elementId}",
-                painter = painter,
-                previewerState = previewerState,
-            )
+                    }
+                    var boundsRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color(0xFF23272F), Color(0xFF14171C))
+                                )
+                            )
+                            .onGloballyPositioned { coords ->
+                                boundsRect = coords.boundsInWindow().toAndroidRectF().toRect()
+                            }
+                            .pointerInput(item.elementId, video) {
+                                detectTapGestures {
+                                    VideoPlayerActivity.launch(
+                                        context = context,
+                                        video = video,
+                                        sourceView = view,
+                                        sourceBounds = boundsRect,
+                                    )
+                                }
+                            }
+                            .animateItem(),
+                    ) {
+                        if (thumbModel != null) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(thumbModel)
+                                    .crossfade(true)
+                                    .memoryCacheKey("video_thumb_${item.elementId}")
+                                    .build(),
+                                contentDescription = video.fileName ?: "视频",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .align(Alignment.Center)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.52f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayArrow,
+                                contentDescription = "播放视频",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        if (video.length > 0L) {
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp),
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.62f),
+                            ) {
+                                Text(
+                                    text = VideoMetadataUtil.formatDuration(video.length),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
+    }
+}
+
+@Composable
+fun InfoFileArea(
+    modifier: Modifier = Modifier,
+    fileSnapshotList: List<MessagePageState.InfoAreaState.InfoFileItem>,
+    transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity>,
+    onLazyListEndReached: () -> Unit,
+    onEvent: (MessagePageEvent) -> Unit,
+) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(listState.canScrollForward) {
+        if (!listState.canScrollForward) {
+            onLazyListEndReached()
+        }
+    }
+    if (fileSnapshotList.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "暂无文件",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(
+                count = fileSnapshotList.size,
+                key = { fileSnapshotList[it].elementId },
+            ) { idx ->
+                val item = fileSnapshotList[idx]
+                val file = item.file
+                val ext = file.extension.ifBlank { file.name.substringAfterLast('.', "") }
+                val key = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                    file.resourceInfo,
+                    com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                    file.name,
+                )
+                val task = transferTasksByResourceKey[key]
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    onClick = {
+                        when (task?.status) {
+                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING,
+                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING ->
+                                onEvent(MessagePageEvent.PauseTransfer(task.taskId))
+                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.PAUSED ->
+                                onEvent(MessagePageEvent.ResumeTransfer(task.taskId))
+                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED -> {
+                                val uri = task.localUri
+                                if (!uri.isNullOrBlank()) {
+                                    onEvent(MessagePageEvent.OpenDownloadedFile(uri, task.mimeType))
+                                } else {
+                                    onEvent(MessagePageEvent.DownloadFile(file))
+                                }
+                            }
+                            else -> onEvent(MessagePageEvent.DownloadFile(file))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = com.ojhdtapp.parabox.ui.file.fileIconForExtension(ext),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = file.name.ifBlank { "未知文件" },
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            val subtitle = buildString {
+                                if (file.size > 0L) append(com.ojhdtapp.parabox.core.util.FileUtil.formatFileSize(file.size))
+                                if (item.senderName.isNotBlank()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(item.senderName)
+                                }
+                            }
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Spacer(modifier = Modifier.navigationBarsPadding())
+            }
+        }
     }
 }
 

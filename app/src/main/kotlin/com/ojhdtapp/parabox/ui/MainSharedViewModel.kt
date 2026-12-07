@@ -329,6 +329,9 @@ class MainSharedViewModel @Inject constructor(
                     newChatSheet = state.newChatSheet.copy(
                         visible = false,
                         editingChat = null,
+                        contacts = emptyList(),
+                        chats = emptyList(),
+                        extensionNameMap = emptyMap(),
                         isSubmitting = false,
                         errorMessage = null,
                     )
@@ -350,6 +353,9 @@ class MainSharedViewModel @Inject constructor(
                     newChatSheet = state.newChatSheet.copy(
                         visible = if (event.dismiss) false else state.newChatSheet.visible,
                         editingChat = if (event.dismiss) null else state.newChatSheet.editingChat,
+                        contacts = if (event.dismiss) emptyList() else state.newChatSheet.contacts,
+                        chats = if (event.dismiss) emptyList() else state.newChatSheet.chats,
+                        extensionNameMap = if (event.dismiss) emptyMap() else state.newChatSheet.extensionNameMap,
                         isSubmitting = event.isSubmitting,
                         errorMessage = event.errorMessage,
                     )
@@ -1204,6 +1210,15 @@ class MainSharedViewModel @Inject constructor(
         }
     }
 
+    val messageBadgeNum: StateFlow<Int> = context.dataStore.data
+        .map { it[DataStoreKeys.MESSAGE_BADGE_NUM] ?: 0 }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = 0,
+        )
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             extensionManager.connectionFlow.collectLatest { connections ->
@@ -1223,38 +1238,72 @@ class MainSharedViewModel @Inject constructor(
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            context.dataStore.data.collectLatest {
-                sendEvent(MainSharedEvent.UpdateDataStore(
-                    uiState.value.datastore.copy(
-                        messageBadgeNum = it[DataStoreKeys.MESSAGE_BADGE_NUM] ?: 0,
-                        localName = it[DataStoreKeys.USER_NAME] ?: "User",
-                        localAvatarUri = it[DataStoreKeys.USER_AVATAR]?.takeIf { it.isNotBlank() }
-                            ?.let { Uri.parse(it) }
-                            ?: Uri.EMPTY,
-                        enabledChatFilterList = gson.fromJson(
-                            it[DataStoreKeys.CHAT_FILTERS],
-                            Array<String>::class.java
-                        )
-                            ?.map { key -> ChatFilter.fromKey(key) }?.filterNotNull() ?: emptyList(),
-                        enableMarqueeEffectOnChatName = it[DataStoreKeys.SETTINGS_ENABLE_MARQUEE_EFFECT_ON_CHAT_NAME]
-                            ?: true,
-                        enableSwipeToDismiss = it[DataStoreKeys.SETTINGS_ENABLE_SWIPE_TO_DISMISS] ?: true,
-                        displayAvatarOnTopAppBar = it[DataStoreKeys.SETTINGS_DISPLAY_AVATAR_ON_TOP_APPBAR] ?: true,
-                        displayTimeOnEachMsg = it[DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG] ?: false,
-                        enableInnerBrowser = it[DataStoreKeys.SETTINGS_ENABLE_INNER_BROWSER] ?: true,
-                        sendViaEnter = it[DataStoreKeys.SETTINGS_SEND_VIA_ENTER] ?: false,
-                        enableHistoryGapHeal = it[DataStoreKeys.SETTINGS_ENABLE_HISTORY_GAP_HEAL] ?: true,
-                        enableDynamicColor = it[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true,
-                        useFloatingNavigation = it[DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION] ?: true,
-                        enableForegroundNotification = it[DataStoreKeys.SETTINGS_ALLOW_FOREGROUND_NOTIFICATION]
-                            ?: false,
-                        theme = it[DataStoreKeys.SETTINGS_THEME]?.let { Theme.fromOrdinal(it) }
-                            ?: Theme.WILLOW,
-                        darkMode = it[DataStoreKeys.SETTINGS_DARK_MODE]?.let { DataStoreKeys.DarkMode.fromOrdinal(it) }
-                            ?: DataStoreKeys.DarkMode.FOLLOW_SYSTEM,
+            var lastChatFiltersJson: String? = null
+            var lastConnectionSignature: List<Triple<Long, String, String>> = emptyList()
+            var cachedChatFilters: List<ChatFilter> = emptyList()
+
+            kotlinx.coroutines.flow.combine(
+                context.dataStore.data,
+                extensionManager.connectionFlow,
+            ) { it, connections ->
+                val rawChatFiltersJson = it[DataStoreKeys.CHAT_FILTERS]
+                val connectionSignature = connections.map { conn ->
+                    Triple(conn.connectionId, conn.alias, conn.name)
+                }
+                val parsedChatFilters = if (
+                    rawChatFiltersJson == lastChatFiltersJson &&
+                    connectionSignature == lastConnectionSignature
+                ) {
+                    cachedChatFilters
+                } else {
+                    val connectionMap = connections.associateBy { conn -> conn.connectionId }
+                    val parsed = gson.fromJson(
+                        rawChatFiltersJson,
+                        Array<String>::class.java
                     )
-                ))
+                        ?.mapNotNull { key ->
+                            ChatFilter.fromKey(key) { connId ->
+                                connectionMap[connId]?.let { conn ->
+                                    conn.alias.ifBlank { conn.name } to conn.name
+                                }
+                            }
+                        } ?: emptyList()
+                    lastChatFiltersJson = rawChatFiltersJson
+                    lastConnectionSignature = connectionSignature
+                    cachedChatFilters = parsed
+                    parsed
+                }
+
+                MainSharedState.DataStore(
+                    messageBadgeNum = 0,
+                    localName = it[DataStoreKeys.USER_NAME] ?: "User",
+                    localAvatarUri = it[DataStoreKeys.USER_AVATAR]?.takeIf { uri -> uri.isNotBlank() }
+                        ?.let { uri -> Uri.parse(uri) }
+                        ?: Uri.EMPTY,
+                    enabledChatFilterList = parsedChatFilters,
+                    enableMarqueeEffectOnChatName = it[DataStoreKeys.SETTINGS_ENABLE_MARQUEE_EFFECT_ON_CHAT_NAME]
+                        ?: false,
+                    enableSwipeToDismiss = it[DataStoreKeys.SETTINGS_ENABLE_SWIPE_TO_DISMISS] ?: true,
+                    displayAvatarOnTopAppBar = it[DataStoreKeys.SETTINGS_DISPLAY_AVATAR_ON_TOP_APPBAR] ?: true,
+                    displayTimeOnEachMsg = it[DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG] ?: false,
+                    enableInnerBrowser = it[DataStoreKeys.SETTINGS_ENABLE_INNER_BROWSER] ?: true,
+                    sendViaEnter = it[DataStoreKeys.SETTINGS_SEND_VIA_ENTER] ?: false,
+                    enableHistoryGapHeal = it[DataStoreKeys.SETTINGS_ENABLE_HISTORY_GAP_HEAL] ?: true,
+                    enableDynamicColor = it[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true,
+                    useFloatingNavigation = it[DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION] ?: true,
+                    enableStatusBarBlur = it[DataStoreKeys.SETTINGS_ENABLE_STATUS_BAR_BLUR] ?: true,
+                    enableForegroundNotification = it[DataStoreKeys.SETTINGS_ALLOW_FOREGROUND_NOTIFICATION]
+                        ?: false,
+                    theme = it[DataStoreKeys.SETTINGS_THEME]?.let { ord -> Theme.fromOrdinal(ord) }
+                        ?: Theme.WILLOW,
+                    darkMode = it[DataStoreKeys.SETTINGS_DARK_MODE]?.let { ord -> DataStoreKeys.DarkMode.fromOrdinal(ord) }
+                        ?: DataStoreKeys.DarkMode.FOLLOW_SYSTEM,
+                )
             }
+                .distinctUntilChanged()
+                .collectLatest { snapshot ->
+                    sendEvent(MainSharedEvent.UpdateDataStore(snapshot))
+                }
         }
     }
 }

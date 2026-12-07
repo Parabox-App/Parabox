@@ -61,6 +61,7 @@ object DataStoreKeys {
     val SETTINGS_THEME = intPreferencesKey("settings_theme")
     val SETTINGS_DARK_MODE = intPreferencesKey("settings_dark_mode")
     val SETTINGS_USE_FLOATING_NAVIGATION = booleanPreferencesKey("settings_use_floating_navigation")
+    val SETTINGS_ENABLE_STATUS_BAR_BLUR = booleanPreferencesKey("settings_enable_status_bar_blur")
     val SETTINGS_ML_KIT_ENTITY_EXTRACTION =
         booleanPreferencesKey("settings_ml_kit_entity_extraction")
     val SETTINGS_ML_KIT_SMART_REPLY = booleanPreferencesKey("settings_ml_kit_smart_reply")
@@ -80,6 +81,12 @@ object DataStoreKeys {
     val CLOUD_TOTAL_SPACE = longPreferencesKey("cloud_total_space")
     val CLOUD_USED_SPACE = longPreferencesKey("cloud_used_space")
     val CLOUD_APP_USED_SPACE = longPreferencesKey("cloud_app_used_space")
+
+    val ONEDRIVE_NAME = stringPreferencesKey("onedrive_name")
+    val ONEDRIVE_MAIL = stringPreferencesKey("onedrive_mail")
+    val ONEDRIVE_TOTAL_SPACE = longPreferencesKey("onedrive_total_space")
+    val ONEDRIVE_USED_SPACE = longPreferencesKey("onedrive_used_space")
+    val ONEDRIVE_APP_USED_SPACE = longPreferencesKey("onedrive_app_used_space")
 
     val REQUEST_NOTIFICATION_PERMISSION_FIRST_TIME =
         booleanPreferencesKey("show_notification_first_time")

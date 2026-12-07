@@ -34,7 +34,7 @@ data class MainSharedState(
         val localAvatarUri: Uri = Uri.EMPTY,
         val enabledChatFilterList: List<ChatFilter> = emptyList(),
 
-        val enableMarqueeEffectOnChatName: Boolean = true,
+        val enableMarqueeEffectOnChatName: Boolean = false,
         val enableSwipeToDismiss: Boolean = true,
         val displayAvatarOnTopAppBar: Boolean = true,
         val displayTimeOnEachMsg: Boolean = false,
@@ -43,6 +43,7 @@ data class MainSharedState(
         val enableHistoryGapHeal: Boolean = true,
         val enableDynamicColor: Boolean = true,
         val useFloatingNavigation: Boolean = true,
+        val enableStatusBarBlur: Boolean = true,
         val enableForegroundNotification: Boolean = false,
         val theme: Theme = Theme.WILLOW,
         val darkMode: DataStoreKeys.DarkMode = DataStoreKeys.DarkMode.FOLLOW_SYSTEM,

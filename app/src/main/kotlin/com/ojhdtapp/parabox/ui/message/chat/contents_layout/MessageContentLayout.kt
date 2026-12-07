@@ -5,7 +5,22 @@ import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.view.Surface
 import android.view.TextureView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +31,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,9 +41,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Subject
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay
@@ -80,11 +100,23 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.CachedMediaHandle
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toAndroidRectF
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.core.graphics.toRect
+import coil.compose.AsyncImage
 import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
+import com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import com.ojhdtapp.parabox.core.util.LocalFileUtil
 import com.ojhdtapp.parabox.core.util.audio.AudioPlayer
+import com.ojhdtapp.parabox.core.util.audio.AudioRecorder
+import com.ojhdtapp.parabox.core.util.audio.AudioWaveformCache
 import com.ojhdtapp.parabox.core.util.audio.LocalAudioPlayer
 import com.ojhdtapp.parabox.core.util.audio.LocalAudioRecorder
+import com.ojhdtapp.parabox.ui.message.chat.AudioRecorderState
 import com.ojhdtapp.parabox.core.util.awaitUntilSuccess
 import com.ojhdtapp.parabox.core.util.formatAudioTimeMs
 import com.ojhdtapp.parabox.core.util.toMSString
@@ -414,13 +446,18 @@ fun AudioLayout(
     fileName: String? = null,
     textColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     isSentByMe: Boolean = false,
+    animatePlayButtonEntrance: Boolean = false,
+    onPlayButtonEntranceConsumed: () -> Unit = {},
 ) {
     val player = LocalAudioPlayer.current
     val hapticFeedback = LocalHapticFeedback.current
     val globalState by player.playbackState.collectAsState()
 
-    val itemKey = remember(elementId, resourceInfo) {
-        "$elementId:${resourceInfo.getModel()?.toString().orEmpty()}"
+    val resourceModelKey = remember(resourceInfo) {
+        resourceInfo.getModel()?.toString().orEmpty()
+    }
+    val itemKey = remember(elementId, resourceModelKey) {
+        "$elementId:$resourceModelKey"
     }
     val isActive = globalState.activeKey == itemKey
     val status = if (isActive) globalState.status else AudioPlayer.PlayStatus.Idle
@@ -438,6 +475,17 @@ fun AudioLayout(
     var scrubFraction by remember(itemKey) { mutableFloatStateOf(0f) }
     var bubbleWidthPx by remember { mutableIntStateOf(1) }
 
+    var playButtonVisible by remember(itemKey) { mutableStateOf(!animatePlayButtonEntrance) }
+    LaunchedEffect(itemKey, animatePlayButtonEntrance) {
+        if (animatePlayButtonEntrance && !playButtonVisible) {
+            playButtonVisible = true
+            kotlinx.coroutines.delay(380L)
+            onPlayButtonEntranceConsumed()
+        } else if (!animatePlayButtonEntrance && !playButtonVisible) {
+            playButtonVisible = true
+        }
+    }
+
     val baseFraction = if (effectiveDurationMs > 0) {
         (currentPositionMs.toFloat() / effectiveDurationMs.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -454,19 +502,13 @@ fun AudioLayout(
         val ratio = (lengthSeconds.coerceIn(2L, 60L) - 2L) / 58f
         (196f + ratio * 60f).dp
     }
-    val waveformBars = remember(elementId) {
-        val rng = Random(elementId xor 0x5A3C9E1BL)
-        List(28) { idx ->
-            val envelope = 0.65f + 0.35f * kotlin.math.sin((idx + 1) * Math.PI / 29.0).toFloat()
-            (0.24f + rng.nextFloat() * 0.76f) * envelope
-        }
-    }
-    val displayTitle = remember(fileName) {
-        val clean = fileName?.trim().orEmpty()
-        if (clean.isNotEmpty() && !clean.startsWith("tg_voice_") && !clean.startsWith("record_")) {
-            clean
-        } else {
-            null
+    val waveformBars = remember(elementId, resourceModelKey) {
+        AudioWaveformCache.get(resourceModelKey) ?: run {
+            val rng = Random(elementId xor 0x5A3C9E1BL)
+            List(AudioRecorder.WAVEFORM_BAR_COUNT) { idx ->
+                val envelope = 0.65f + 0.35f * kotlin.math.sin((idx + 1) * Math.PI / 29.0).toFloat()
+                (0.24f + rng.nextFloat() * 0.76f) * envelope
+            }
         }
     }
 
@@ -533,74 +575,76 @@ fun AudioLayout(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(
-            modifier = Modifier.size(40.dp),
-            shape = CircleShape,
-            color = buttonContainerColor,
-            contentColor = buttonContentColor,
-            onClick = {
-                player.togglePlayPause(
-                    itemKey = itemKey,
-                    resourceInfo = resourceInfo,
-                    fallbackDurationSec = lengthSeconds,
-                    fileName = fileName,
-                )
-            },
+        AnimatedVisibility(
+            visible = playButtonVisible,
+            enter = expandHorizontally(
+                expandFrom = Alignment.Start,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            ) + fadeIn(tween(220)) + scaleIn(
+                initialScale = 0.72f,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            ),
+            exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(tween(150)),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Crossfade(targetState = status, label = "audio_play_status") { s ->
-                    when (s) {
-                        AudioPlayer.PlayStatus.Loading -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = buttonContentColor,
-                                strokeWidth = 2.dp,
-                            )
-                        }
-                        AudioPlayer.PlayStatus.Playing -> {
-                            Icon(
-                                modifier = Modifier.size(22.dp),
-                                imageVector = Icons.Outlined.Pause,
-                                contentDescription = "pause",
-                            )
-                        }
-                        AudioPlayer.PlayStatus.Error -> {
-                            Icon(
-                                modifier = Modifier.size(22.dp),
-                                imageVector = Icons.Outlined.Replay,
-                                contentDescription = "retry",
-                            )
-                        }
-                        AudioPlayer.PlayStatus.Idle,
-                        AudioPlayer.PlayStatus.Paused -> {
-                            Icon(
-                                modifier = Modifier.size(22.dp),
-                                imageVector = Icons.Outlined.PlayArrow,
-                                contentDescription = "play",
-                            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(40.dp),
+                    shape = CircleShape,
+                    color = buttonContainerColor,
+                    contentColor = buttonContentColor,
+                    onClick = {
+                        player.togglePlayPause(
+                            itemKey = itemKey,
+                            resourceInfo = resourceInfo,
+                            fallbackDurationSec = lengthSeconds,
+                            fileName = fileName,
+                        )
+                    },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Crossfade(targetState = status, label = "audio_play_status") { s ->
+                            when (s) {
+                                AudioPlayer.PlayStatus.Loading -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        color = buttonContentColor,
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                                AudioPlayer.PlayStatus.Playing -> {
+                                    Icon(
+                                        modifier = Modifier.size(22.dp),
+                                        imageVector = Icons.Outlined.Pause,
+                                        contentDescription = "pause",
+                                    )
+                                }
+                                AudioPlayer.PlayStatus.Error -> {
+                                    Icon(
+                                        modifier = Modifier.size(22.dp),
+                                        imageVector = Icons.Outlined.Replay,
+                                        contentDescription = "retry",
+                                    )
+                                }
+                                AudioPlayer.PlayStatus.Idle,
+                                AudioPlayer.PlayStatus.Paused -> {
+                                    Icon(
+                                        modifier = Modifier.size(22.dp),
+                                        imageVector = Icons.Outlined.PlayArrow,
+                                        contentDescription = "play",
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+                Spacer(modifier = Modifier.width(10.dp))
             }
         }
-
-        Spacer(modifier = Modifier.width(10.dp))
 
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (displayTitle != null) {
-                Text(
-                    text = displayTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
             // Interactive M3 waveform progress track
             Canvas(
                 modifier = Modifier
@@ -684,66 +728,612 @@ fun AudioLayout(
     }
 }
 
+/**
+ * Live outgoing voice recording bubble shown at the bottom of the chat while the user
+ * holds to record (`Recording` / `Confirmed`) and while previewing (`Done`).
+ * Matches the outgoing [AudioLayout] bubble geometry and animates the Play/Pause button
+ * into view on the left once recording finishes.
+ */
+@Composable
+fun LiveRecordingAudioBubble(
+    modifier: Modifier = Modifier,
+    recorderState: AudioRecorderState,
+    recordedAudioFile: java.io.File?,
+    recordedDurationMs: Long,
+) {
+    val audioRecorder = LocalAudioRecorder.current
+    val player = LocalAudioPlayer.current
+    val hapticFeedback = LocalHapticFeedback.current
+    val liveState by audioRecorder.recordingState.collectAsState()
+    val globalPlayerState by player.playbackState.collectAsState()
+
+    val isDone = recorderState is AudioRecorderState.Done && recordedAudioFile != null
+    val isConfirmed = recorderState is AudioRecorderState.Confirmed
+    val elapsedMs = if (isDone) recordedDurationMs.coerceAtLeast(liveState.elapsedMs) else liveState.elapsedMs
+    val elapsedSec = ((elapsedMs + 500L) / 1000L).coerceAtLeast(0L)
+
+    val targetWidthDp = remember(elapsedSec) {
+        val ratio = (elapsedSec.coerceIn(2L, 60L) - 2L) / 58f
+        (196f + ratio * 60f).dp
+    }
+    val bubbleWidthDp by animateDpAsState(
+        targetValue = targetWidthDp,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "live_recording_bubble_width",
+    )
+
+    val previewResourceInfo = remember(recordedAudioFile) {
+        recordedAudioFile?.let {
+            ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(android.net.Uri.fromFile(it))
+        }
+    }
+    val previewItemKey = remember(recordedAudioFile) {
+        "recording_preview:${recordedAudioFile?.absolutePath.orEmpty()}"
+    }
+    val isPreviewActive = isDone && globalPlayerState.activeKey == previewItemKey
+    val playStatus = if (isPreviewActive) globalPlayerState.status else AudioPlayer.PlayStatus.Idle
+    val effectiveDurationMs = if (isPreviewActive && globalPlayerState.durationMs > 0) {
+        globalPlayerState.durationMs
+    } else {
+        elapsedMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+    val currentPositionMs = if (isPreviewActive) globalPlayerState.positionMs else 0
+    val playedFraction = if (isDone && effectiveDurationMs > 0) {
+        (currentPositionMs.toFloat() / effectiveDurationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    val bubbleBg = MaterialTheme.colorScheme.primaryContainer
+    val borderColor = if (isConfirmed) MaterialTheme.colorScheme.primary else bubbleBg
+    val textColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val activeBarColor = MaterialTheme.colorScheme.primary
+    val inactiveBarColor = textColor.copy(alpha = 0.26f)
+
+    val pulseTransition = rememberInfiniteTransition(label = "recording_dot_pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "recording_dot_alpha",
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(if (isConfirmed) 2.dp else 3.dp, borderColor),
+            color = bubbleBg,
+        ) {
+            Row(
+                modifier = Modifier
+                    .width(bubbleWidthDp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AnimatedVisibility(
+                    visible = isDone && previewResourceInfo != null,
+                    enter = expandHorizontally(
+                        expandFrom = Alignment.Start,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    ) + fadeIn(tween(220)) + scaleIn(
+                        initialScale = 0.72f,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    ),
+                    exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(tween(150)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            modifier = Modifier.size(40.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            onClick = {
+                                previewResourceInfo?.let { res ->
+                                    player.togglePlayPause(
+                                        itemKey = previewItemKey,
+                                        resourceInfo = res,
+                                        fallbackDurationSec = elapsedSec.coerceAtLeast(1L),
+                                        fileName = recordedAudioFile?.name,
+                                    )
+                                }
+                            },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Crossfade(targetState = playStatus, label = "recording_preview_play_status") { s ->
+                                    when (s) {
+                                        AudioPlayer.PlayStatus.Loading -> {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                strokeWidth = 2.dp,
+                                            )
+                                        }
+                                        AudioPlayer.PlayStatus.Playing -> {
+                                            Icon(
+                                                modifier = Modifier.size(22.dp),
+                                                imageVector = Icons.Outlined.Pause,
+                                                contentDescription = "pause",
+                                            )
+                                        }
+                                        AudioPlayer.PlayStatus.Error -> {
+                                            Icon(
+                                                modifier = Modifier.size(22.dp),
+                                                imageVector = Icons.Outlined.Replay,
+                                                contentDescription = "retry",
+                                            )
+                                        }
+                                        AudioPlayer.PlayStatus.Idle,
+                                        AudioPlayer.PlayStatus.Paused -> {
+                                            Icon(
+                                                modifier = Modifier.size(22.dp),
+                                                imageVector = Icons.Outlined.PlayArrow,
+                                                contentDescription = "play",
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val bars = liveState.liveBars
+                    val totalSlots = AudioRecorder.WAVEFORM_BAR_COUNT
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp)
+                            .pointerInput(isDone, previewItemKey, effectiveDurationMs, previewResourceInfo) {
+                                if (!isDone || previewResourceInfo == null) return@pointerInput
+                                detectTapGestures { offset ->
+                                    if (effectiveDurationMs > 0 && size.width > 0) {
+                                        val fraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                        val targetMs = (fraction * effectiveDurationMs).roundToInt()
+                                            .coerceIn(0, effectiveDurationMs)
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        player.seekTo(
+                                            itemKey = previewItemKey,
+                                            positionMs = targetMs,
+                                            resourceInfo = previewResourceInfo,
+                                            fallbackDurationSec = elapsedSec.coerceAtLeast(1L),
+                                            fileName = recordedAudioFile?.name,
+                                        )
+                                    }
+                                }
+                            },
+                    ) {
+                        if (size.width <= 0f || size.height <= 0f) return@Canvas
+                        val slotWidth = size.width / totalSlots.toFloat()
+                        val barWidth = (slotWidth * 0.56f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+                        val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+                        val progressX = playedFraction * size.width
+
+                        for (idx in 0 until totalSlots) {
+                            val centerX = idx * slotWidth + slotWidth / 2f
+                            val hasSample = idx < bars.size
+                            val amp = if (hasSample) bars[idx] else 0.14f
+                            val barHeight = (size.height * amp).coerceAtLeast(4.dp.toPx())
+                            val top = (size.height - barHeight) / 2f
+                            val color = if (isDone) {
+                                val isPlayed = centerX <= progressX && playedFraction > 0f
+                                if (isPlayed) activeBarColor else inactiveBarColor
+                            } else {
+                                if (hasSample) activeBarColor else inactiveBarColor
+                            }
+                            drawRoundRect(
+                                color = color,
+                                topLeft = Offset(centerX - barWidth / 2f, top),
+                                size = Size(barWidth, barHeight),
+                                cornerRadius = corner,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (!isDone) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            (if (isConfirmed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                                                .copy(alpha = pulseAlpha)
+                                        ),
+                                )
+                            }
+                            val timeLabel = if (isDone && (playStatus == AudioPlayer.PlayStatus.Playing || playStatus == AudioPlayer.PlayStatus.Paused)) {
+                                "${currentPositionMs.formatAudioTimeMs()} / ${effectiveDurationMs.formatAudioTimeMs()}"
+                            } else {
+                                elapsedMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().formatAudioTimeMs()
+                            }
+                            Text(
+                                text = timeLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = textColor.copy(alpha = 0.78f),
+                                maxLines = 1,
+                            )
+                        }
+                        if (isConfirmed) {
+                            Text(
+                                text = "松开发送",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun FileLayout(
     modifier: Modifier = Modifier,
-    fileName: String = "",
-    fileSize: Long = 0L,
+    file: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile,
+    transferTask: com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity? = null,
     textColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    onClick: () -> Unit = {},
+    onLongClick: () -> Unit = {},
 ) {
-    val label = buildString {
-        append("[文件] ")
-        append(fileName.ifBlank { "未知文件" })
-        if (fileSize > 0L) {
-            val kb = fileSize / 1024.0
-            val formatted = if (kb >= 1024.0) String.format("%.1f MB", kb / 1024.0) else String.format("%.1f KB", kb)
-            append(" ($formatted)")
+    val safeName = file.name.ifBlank { "未知文件" }
+    val ext = file.extension.ifBlank { safeName.substringAfterLast('.', "") }
+    val status = transferTask?.status
+    val isActive = status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING ||
+        status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING
+    val isPaused = status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.PAUSED
+    val isCompleted = status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED &&
+        !transferTask?.localUri.isNullOrBlank()
+    val progress = if (transferTask != null && transferTask.totalBytes > 0L) {
+        (transferTask.transferredBytes.toFloat() / transferTask.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        -1f
+    }
+
+    Column(
+        modifier = modifier
+            .width(240.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .pointerInput(file, transferTask?.status) {
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onLongPress = { onLongClick() },
+                )
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = com.ojhdtapp.parabox.ui.file.fileIconForExtension(ext),
+                        contentDescription = null,
+                        tint = textColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = safeName,
+                    color = textColor,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val statusText = buildString {
+                    if (file.size > 0L) {
+                        append(com.ojhdtapp.parabox.core.util.FileUtil.formatFileSize(file.size))
+                    }
+                    val suffix = when {
+                        isActive && progress >= 0f -> "下载中 ${(progress * 100).toInt()}%"
+                        isActive -> "下载中..."
+                        isPaused -> "已暂停 · 点击继续"
+                        isCompleted -> "已下载 · 点击打开"
+                        status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.FAILED -> "下载失败 · 点击重试"
+                        else -> "点击下载"
+                    }
+                    if (isNotEmpty()) append(" · ")
+                    append(suffix)
+                }
+                Text(
+                    text = statusText,
+                    color = textColor.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (isActive || isPaused) {
+            com.ojhdtapp.parabox.ui.file.MaterialYouWavyProgressIndicator(
+                progress = if (progress >= 0f) progress else 0f,
+                isRunning = isActive,
+                activeColor = textColor,
+                trackColor = textColor.copy(alpha = 0.22f),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
-    Text(
-        modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-        text = label,
-        color = textColor,
-    )
 }
 
 @Composable
 fun VideoLayout(
     modifier: Modifier = Modifier,
-    fileName: String? = null,
-    length: Long = 0L,
-    textColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    video: ParaboxVideo,
+    elementId: Long = 0L,
+    onClick: (android.graphics.Rect?) -> Unit = {},
+    onLongClick: () -> Unit = {},
 ) {
-    val label = buildString {
-        append("[视频]")
-        if (!fileName.isNullOrBlank()) append(" $fileName")
-        if (length > 0L) append(" (${length}s)")
+    val context = LocalContext.current
+    val boxSize = remember(video.width, video.height) {
+        if (video.width > 0 && video.height > 0) {
+            val ratio = video.width.toFloat() / video.height.toFloat()
+            if (ratio >= 1f) {
+                val w = 240.dp
+                val h = (240f / ratio).dp.coerceIn(112.dp, 240.dp)
+                w to h
+            } else {
+                val h = 260.dp
+                val w = (260f * ratio).dp.coerceIn(140.dp, 240.dp)
+                w to h
+            }
+        } else {
+            220.dp to 132.dp
+        }
     }
-    Text(
-        modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-        text = label,
-        color = textColor,
-    )
+
+    val thumbnailModel: Any? = remember(video.thumbnailResourceInfo, video.resourceInfo) {
+        val explicitThumb = video.thumbnailResourceInfo?.getModel()
+        if (explicitThumb != null) {
+            explicitThumb
+        } else {
+            // Fall back to Coil VideoFrameDecoder for local video URIs, or derived QQ thumbnail URI
+            when (val res = video.resourceInfo) {
+                is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
+                is ParaboxResourceInfo.ParaboxSyncedInfo ->
+                    (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                is ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo -> {
+                    if (res.url.contains("/media/qq_video_")) {
+                        res.url.replace("/media/qq_video_", "/media/qq_video_thumb_")
+                    } else {
+                        null
+                    }
+                }
+                else -> null
+            }
+        }
+    }
+
+    var boundsRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+
+    Box(
+        modifier = modifier
+            .size(width = boxSize.first, height = boxSize.second)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF23272F), Color(0xFF14171C))
+                )
+            )
+            .onGloballyPositioned { coords ->
+                boundsRect = coords.boundsInWindow().toAndroidRectF().toRect()
+            }
+            .pointerInput(video, elementId) {
+                detectTapGestures(
+                    onTap = { onClick(boundsRect) },
+                    onLongPress = { onLongClick() },
+                )
+            },
+    ) {
+        if (thumbnailModel != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(thumbnailModel)
+                    .crossfade(true)
+                    .memoryCacheKey("video_thumb_$elementId")
+                    .build(),
+                contentDescription = video.fileName ?: "视频缩略图",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Subtle bottom scrim for duration legibility
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
+                    )
+                ),
+        )
+
+        // Center translucent play button
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .align(Alignment.Center)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.52f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.PlayArrow,
+                contentDescription = "播放视频",
+                tint = Color.White,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+
+        // Bottom-end duration badge
+        if (video.length > 0L) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp),
+                shape = RoundedCornerShape(8.dp),
+                color = Color.Black.copy(alpha = 0.62f),
+            ) {
+                Text(
+                    text = VideoMetadataUtil.formatDuration(video.length),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
 fun LocationLayout(
     modifier: Modifier = Modifier,
     name: String? = null,
+    description: String? = null,
     latitude: Double = 0.0,
     longitude: Double = 0.0,
     textColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    onClick: (() -> Unit)? = null,
 ) {
-    val label = if (!name.isNullOrBlank()) {
-        "[位置] $name"
-    } else {
-        String.format("[位置] %.5f, %.5f", latitude, longitude)
+    val context = LocalContext.current
+    val apiKey = remember(context) {
+        com.ojhdtapp.parabox.core.util.MapExternalLauncher.readMapsStaticApiKey(context)
     }
-    Text(
-        modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-        text = label,
-        color = textColor,
-    )
+    val staticMapUrl = remember(latitude, longitude, apiKey) {
+        com.ojhdtapp.parabox.core.util.MapExternalLauncher.buildStaticMapUrl(
+            latitude = latitude,
+            longitude = longitude,
+            apiKey = apiKey,
+        )
+    }
+    var mapLoadFailed by remember(staticMapUrl) { mutableStateOf(false) }
+
+    val titleText = name?.trim()?.takeIf { it.isNotEmpty() } ?: "位置信息"
+    val coordText = remember(latitude, longitude) {
+        String.format(java.util.Locale.US, "%.5f, %.5f", latitude, longitude)
+    }
+    val subtitleText = description?.trim()?.takeIf { it.isNotEmpty() && it != titleText } ?: coordText
+    val clickModifier = if (onClick != null) {
+        Modifier.clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
+
+    Column(
+        modifier = modifier
+            .width(240.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .then(clickModifier),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(130.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (staticMapUrl != null && !mapLoadFailed) {
+                coil.compose.AsyncImage(
+                    model = coil.request.ImageRequest.Builder(context)
+                        .data(staticMapUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = titleText,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    onError = { mapLoadFailed = true },
+                )
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.LocationOn,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = coordText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.titleSmall,
+                color = textColor,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitleText,
+                style = MaterialTheme.typography.bodySmall,
+                color = textColor.copy(alpha = 0.78f),
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable
@@ -801,6 +1391,163 @@ fun QuoteReplyLayout(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+fun ForwardLayout(
+    modifier: Modifier = Modifier,
+    forward: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward,
+    textColor: Color,
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    onLoadClick: (() -> Unit)? = null,
+    onOpenClick: (() -> Unit)? = null,
+) {
+    val isLoaded = forward.hasLoadedNodes()
+    val forwardId = forward.resolveForwardId()
+    val title = forward.title?.takeIf { it.isNotBlank() } ?: "聊天记录"
+    val previewLines = remember(forward) {
+        when {
+            !isLoaded -> emptyList()
+            forward.preview.isNotEmpty() -> forward.preview.take(4)
+            else -> com.ojhdtapp.parabox.domain.util.ForwardTreeUpdater.buildPreviewLines(forward.list, maxLines = 4)
+        }
+    }
+    val footerText = remember(forward, isLoaded) {
+        if (isLoaded) {
+            val count = forward.list.size
+            if (count > 0) "共 $count 条转发消息 · 点击查看" else "点击查看转发内容"
+        } else {
+            forward.summary?.takeIf { it.isNotBlank() } ?: "合并转发消息"
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .widthIn(min = 216.dp, max = 280.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (isLoaded && onOpenClick != null) {
+                    Modifier.clickable(onClick = onOpenClick)
+                } else {
+                    Modifier
+                }
+            ),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Subject,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (isLoaded) {
+                if (previewLines.isNotEmpty()) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        previewLines.forEach { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = textColor.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                androidx.compose.material3.HorizontalDivider(
+                    color = textColor.copy(alpha = 0.12f),
+                    thickness = 0.5.dp,
+                )
+                Text(
+                    text = footerText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = errorMessage ?: footerText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (errorMessage != null) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        textColor.copy(alpha = 0.72f)
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (forwardId != null && onLoadClick != null) {
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onLoadClick,
+                        enabled = !isLoading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "正在加载...",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (errorMessage != null) "重试加载" else "加载转发内容",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

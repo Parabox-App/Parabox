@@ -82,6 +82,7 @@ import com.ojhdtapp.parabox.ui.message.chat.EmptyPlainContactItem
 import kotlinx.coroutines.launch
 import me.saket.cascade.CascadeDropdownMenu
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
+import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
 import my.nanihadesuka.compose.InternalLazyColumnScrollbar
 import my.nanihadesuka.compose.ScrollbarSelectionMode
@@ -125,7 +126,12 @@ fun ContactPage(
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(
             WindowInsets.displayCutout.only(WindowInsetsSides.Bottom),
         ),
-        snackbarHost = { SnackbarHost(hostState = snackBarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                modifier = Modifier.snackbarBottomBarPadding(),
+                hostState = snackBarHostState,
+            )
+        },
         containerColor = Color.Transparent,
         topBar = {
             if (layoutType == LayoutType.SPLIT) {

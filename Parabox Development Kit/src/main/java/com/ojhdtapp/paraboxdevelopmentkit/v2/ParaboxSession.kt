@@ -106,7 +106,19 @@ abstract class ParaboxSession(
 
     open suspend fun onQueryForwardNode(nodeId: String): ParaboxForward.ForwardNode? = null
 
+    open suspend fun onQueryForwardBundle(nodeId: String): ParaboxForward? = null
+
+    open suspend fun onForwardMessages(
+        targetChat: ParaboxChat,
+        sourceChatUid: String,
+        messageUids: List<String>,
+        asMergedForward: Boolean = false,
+    ): ParaboxResult = ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "当前扩展不支持按消息 ID 原生转发")
+
     open fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = emptyFlow()
+
+    open fun onStreamResource(resourceId: String, offset: Long, length: Long): Flow<ResourceChunk> =
+        onStreamResource(resourceId, offset)
 
     open suspend fun onLifecycleEvent(event: LifecycleEventProto) {}
 

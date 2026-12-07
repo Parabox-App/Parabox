@@ -28,6 +28,7 @@ import com.ojhdtapp.parabox.data.local.entity.RecentQueryTimestampUpdate
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.model.RecentQuery
 import com.ojhdtapp.parabox.domain.repository.MainRepository
+import com.ojhdtapp.parabox.domain.service.automation.AutomationEngine
 import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
@@ -44,7 +45,8 @@ import kotlinx.coroutines.flow.flow
 class MainRepositoryImpl @Inject constructor(
     val context: Context,
     private val db: AppDatabase,
-    val notificationUtil: NotificationUtil
+    val notificationUtil: NotificationUtil,
+    private val automationEngine: AutomationEngine? = null,
 ) : MainRepository {
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingBadgeDelta = AtomicInteger(0)
@@ -278,6 +280,20 @@ class MainRepositoryImpl @Inject constructor(
                             chatId = resolvedChatId,
                             connectionInfo = info,
                         )
+                        if (resolvedMessageId > 0L) {
+                            val resolvedChatDisplayName = originalChatName?.takeIf { it.isNotBlank() }
+                                ?: msg.chat.basicInfo.name?.takeIf { it.isNotBlank() }
+                                ?: "未知会话"
+                            val resolvedConnName = info.alias.ifBlank { info.name }
+                            automationEngine?.onIncomingMessage(
+                                messageId = resolvedMessageId,
+                                chatId = resolvedChatId,
+                                chatName = resolvedChatDisplayName,
+                                connectionId = info.connectionId,
+                                connectionName = resolvedConnName,
+                                elements = msg.contents,
+                            )
+                        }
                     } else {
                         Log.d("parabox", "receiveMessage silent-backfill uuid=${msg.uuid} chatId=$resolvedChatId msgId=$resolvedMessageId")
                     }
@@ -608,8 +624,11 @@ class MainRepositoryImpl @Inject constructor(
         incrementUnread: Boolean,
     ) {
         if (subChatId <= 0L || latestMessageId <= 0L) return
-        val compiledChats = db.chatDao.getCompiledChats()
-        compiledChats.forEach { parent ->
+        val parentIndex = getOrLoadCompiledChatParentIndex()
+        val parentIds = parentIndex[subChatId] ?: return
+        if (parentIds.isEmpty()) return
+        val parents = db.chatDao.getChatsByIds(parentIds)
+        parents.forEach { parent ->
             if (subChatId in parent.subChatIds) {
                 db.chatDao.updateLatestMessageId(
                     ChatLatestMessageIdUpdate(
@@ -627,6 +646,19 @@ class MainRepositoryImpl @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun getOrLoadCompiledChatParentIndex(): Map<Long, List<Long>> {
+        compiledChatParentIndexCache?.let { return it }
+        val compiledChats = db.chatDao.getCompiledChats()
+        val map = HashMap<Long, MutableList<Long>>()
+        compiledChats.forEach { parent ->
+            parent.subChatIds.forEach { subId ->
+                map.getOrPut(subId) { mutableListOf() }.add(parent.chatId)
+            }
+        }
+        compiledChatParentIndexCache = map
+        return map
     }
 
     override suspend fun markMessageSendSuccess(messageId: Long, remoteUid: String?) = withContext(Dispatchers.IO) {
@@ -683,8 +715,15 @@ class MainRepositoryImpl @Inject constructor(
 
     companion object {
         private const val SELF_CONTACT_UID = "__parabox_self__"
-        private const val BADGE_FLUSH_DEBOUNCE_MS = 500L
+        private const val BADGE_FLUSH_DEBOUNCE_MS = 2_000L
         private const val UID_QUERY_CHUNK_SIZE = 500
+
+        @Volatile
+        private var compiledChatParentIndexCache: Map<Long, List<Long>>? = null
+
+        fun invalidateCompiledChatsCache() {
+            compiledChatParentIndexCache = null
+        }
 
         internal fun isMissingOrPlaceholderNameStatic(value: String?): Boolean {
             val trimmed = value?.trim().orEmpty()

@@ -1,6 +1,12 @@
 package com.ojhdtapp.parabox.ui.message.chat.contents_layout
 
+import android.net.Uri
 import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -60,6 +66,10 @@ fun ImageSendingLayout(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val isVideo = remember(model) {
+        val uri = model as? Uri
+        uri != null && runCatching { context.contentResolver.getType(uri) }.getOrNull()?.startsWith("video/") == true
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
@@ -87,9 +97,26 @@ fun ImageSendingLayout(
                             }
                         }
                     },
-                contentDescription = "image",
+                contentDescription = if (isVideo) "video" else "image",
                 contentScale = ContentScale.Crop
             )
+            if (isVideo) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .align(Alignment.Center)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PlayArrow,
+                        contentDescription = "video",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
             FilledIconButton(
                 modifier = Modifier
                     .size(32.dp)

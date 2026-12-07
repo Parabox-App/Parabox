@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.text.input.TextFieldValue
 import com.google.android.gms.maps.model.LatLng
 import com.ojhdtapp.parabox.core.util.LoadState
+import com.ojhdtapp.parabox.core.util.PlaceCandidate
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.Chat
@@ -18,7 +19,10 @@ import com.ojhdtapp.parabox.ui.message.chat.AudioRecorderState
 import com.ojhdtapp.parabox.ui.message.chat.EditAreaMode
 import com.ojhdtapp.parabox.ui.message.chat.ToolbarState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,12 +46,19 @@ data class MessagePageState(
         val selectedMessageList: List<Message> = emptyList(),
         val openDeleteMessageConfirmDialog: Boolean = false,
         val imagePreviewerState: ImagePreviewerState = ImagePreviewerState(),
+        val locationPreviewerState: LocationPreviewerState = LocationPreviewerState(),
+        val forwardViewerState: ForwardViewerState = ForwardViewerState(),
+        val loadingForwardIds: Set<String> = emptySet(),
+        val forwardErrors: Map<String, String> = emptyMap(),
         val editAreaState: EditAreaState = EditAreaState(),
         val infoAreaState: InfoAreaState = InfoAreaState(),
         val chatSearchState: ChatSearchState = ChatSearchState(),
         val atCache: Map<String, Resource<Contact>> = emptyMap(),
         val sendingStates: Map<Long, MessageSendStatus> = emptyMap(),
+        val transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyMap(),
         val historySyncState: com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus = com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus.IDLE,
+        val animateAudioPlayButtonUri: String? = null,
+        val forwardState: ForwardState = ForwardState(),
     )
 
     data class EditAreaState @OptIn(ExperimentalFoundationApi::class) constructor(
@@ -76,7 +87,34 @@ data class MessagePageState(
         val expanded: Boolean = false,
         val realTimeChat: Chat? = null,
         val loadState: LoadState = LoadState.LOADING,
-    )
+        val mediaSnapshotList: List<InfoMediaItem> = emptyList(),
+        val fileSnapshotList: List<InfoFileItem> = emptyList(),
+    ) {
+        data class InfoFileItem(
+            val file: ParaboxFile,
+            val elementId: Long,
+            val indexInPaging: Int,
+            val timestamp: Long = 0L,
+            val senderName: String = "",
+        )
+
+        sealed interface InfoMediaItem {
+            val elementId: Long
+            val indexInPaging: Int
+
+            data class Image(
+                val image: ParaboxImage,
+                override val elementId: Long,
+                override val indexInPaging: Int,
+            ) : InfoMediaItem
+
+            data class Video(
+                val video: ParaboxVideo,
+                override val elementId: Long,
+                override val indexInPaging: Int,
+            ) : InfoMediaItem
+        }
+    }
 
     data class ChatSearchState(
         val isActive: Boolean = false,
@@ -114,11 +152,59 @@ data class MessagePageState(
         )
     }
 
+    data class LocationPreviewerState(
+        val visible: Boolean = false,
+        val location: ParaboxLocation? = null,
+        val expandMenu: Boolean = false,
+    )
+
+    data class ForwardViewerState(
+        val visible: Boolean = false,
+        val rootMessageId: Long = -1L,
+        val extensionId: Long = -1L,
+        val stack: List<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward> = emptyList(),
+    )
+
+    enum class ForwardMode {
+        INDIVIDUAL,
+        MERGED,
+    }
+
+    data class ForwardState(
+        val pendingMessages: List<Message> = emptyList(),
+        val showModeDialog: Boolean = false,
+        val mode: ForwardMode = ForwardMode.INDIVIDUAL,
+        val showChatPickerDialog: Boolean = false,
+        val chatPickerQuery: String = "",
+        val chatPickerLoadState: LoadState = LoadState.LOADING,
+        val allChats: List<Chat> = emptyList(),
+        val isForwarding: Boolean = false,
+    ) {
+        val filteredChats: List<Chat>
+            get() {
+                val q = chatPickerQuery.trim()
+                return if (q.isEmpty()) {
+                    allChats
+                } else {
+                    allChats.filter {
+                        it.name.contains(q, ignoreCase = true) ||
+                            it.uid.contains(q, ignoreCase = true)
+                    }
+                }
+            }
+    }
+
     data class LocationPickerState(
         val currentLocation: LatLng = LatLng(0.0, 0.0),
         val selectedLocation: LatLng = LatLng(0.0, 0.0),
         val firstLocationGotten: Boolean = false,
+        val selectedLocationName: String = "",
         val selectedLocationAddress: String = "",
         val selectedLocationAddressLoadState: LoadState = LoadState.LOADING,
+        val searchQuery: String = "",
+        val searchCandidates: List<PlaceCandidate> = emptyList(),
+        val isSearching: Boolean = false,
+        val showSearchDropdown: Boolean = false,
+        val cameraMoveNonce: Int = 0,
     )
 }

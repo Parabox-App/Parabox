@@ -2,7 +2,7 @@ package com.ojhdtapp.parabox
 
 import com.ojhdtapp.parabox.ui.common.paneFocusAnchor
 
-import FilePage
+import com.ojhdtapp.parabox.ui.file.FilePage
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -42,7 +42,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -50,6 +53,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.flowWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -95,7 +99,10 @@ import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.NewChatBottomSheet
 import com.ojhdtapp.parabox.ui.common.LocalFixedInsets
 import com.ojhdtapp.parabox.ui.common.LocalSystemUiController
+import com.ojhdtapp.parabox.ui.common.StatusBarProgressiveBlurOverlay
 import com.ojhdtapp.parabox.ui.common.SystemUiController
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.ojhdtapp.parabox.ui.common.enableTransparentNavigationBar
 import com.ojhdtapp.parabox.ui.contact.ContactDetailPage
 import com.ojhdtapp.parabox.ui.contact.ContactDetailPlaceholder
@@ -111,6 +118,7 @@ import com.ojhdtapp.parabox.ui.message.chat.ChatImagePreviewerEffectHost
 import com.ojhdtapp.parabox.ui.message.chat.ChatInfoExtraPane
 import com.ojhdtapp.parabox.ui.message.chat.ChatPage
 import com.ojhdtapp.parabox.ui.message.chat.EmptyChatPage
+import com.ojhdtapp.parabox.ui.message.chat.LocationPreviewer
 import com.ojhdtapp.parabox.ui.message.chat.MyImagePreviewer
 import com.ojhdtapp.parabox.ui.message.chat.rememberChatImagePreviewerState
 import com.ojhdtapp.parabox.ui.navigation.AppNavTransitions
@@ -221,8 +229,8 @@ class MainActivity : AppCompatActivity() {
             val contactPageViewModel = hiltViewModel<ContactPageViewModel>()
             val settingPageViewModel = hiltViewModel<SettingPageViewModel>()
 
-            val mainSharedState by mainSharedViewModel.uiState.collectAsState()
-            val messageState by messagePageViewModel.uiState.collectAsState()
+            val mainSharedState by mainSharedViewModel.uiState.collectAsStateWithLifecycle()
+            val messageState by messagePageViewModel.uiState.collectAsStateWithLifecycle()
 
             val darkTheme = mainSharedState.datastore.darkMode.isDarkTheme()
             DisposableEffect(darkTheme) {
@@ -413,9 +421,19 @@ class MainActivity : AppCompatActivity() {
                         onEvent = mainSharedViewModel::sendEvent,
                     )
 
+                    val statusBarHazeState = rememberHazeState()
+                    var suppressStatusBarBlur by remember { mutableStateOf(false) }
+                    val showStatusBarBlur = mainSharedState.datastore.enableStatusBarBlur && !suppressStatusBarBlur
+
                     // Unified Root Navigation 3 NavDisplay (Main <-> Settings with M3 Predictive Back)
+                    Box(modifier = Modifier.fillMaxSize()) {
                     NavDisplay(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (showStatusBarBlur) Modifier.hazeSource(statusBarHazeState)
+                                else Modifier
+                            ),
                         backStack = rootBackStack,
                         onBack = { exitSettings() },
                         transitionSpec = { AppNavTransitions.forwardTransition() },
@@ -434,6 +452,12 @@ class MainActivity : AppCompatActivity() {
                                 )
                                 val previewerState = rememberChatImagePreviewerState(messageState)
                                 val messageLazyPagingItems = messagePageViewModel.messagePagingDataFlow.collectAsLazyPagingItems()
+                                LaunchedEffect(previewerState.canClose) {
+                                    suppressStatusBarBlur = previewerState.canClose
+                                }
+                                DisposableEffect(Unit) {
+                                    onDispose { suppressStatusBarBlur = false }
+                                }
 
                                 MessageDialogsHost(
                                     mainSharedViewModel = mainSharedViewModel,
@@ -555,7 +579,14 @@ class MainActivity : AppCompatActivity() {
                                                 entry<MenuRoute.FileList>(
                                                     metadata = AppNavTransitions.menuTabMetadata(MenuTab.File),
                                                 ) {
-                                                    FilePage(modifier = Modifier.fillMaxSize())
+                                                    FilePage(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        viewModel = filePageViewModel,
+                                                        mainSharedState = mainSharedState,
+                                                        layoutType = layoutType,
+                                                        onOpenCloudSettings = { openSettings(com.ojhdtapp.parabox.ui.setting.Setting.CLOUD) },
+                                                        onMainSharedEvent = mainSharedViewModel::sendEvent,
+                                                    )
                                                 }
 
                                                 entry<MenuRoute.ContactList>(
@@ -594,11 +625,25 @@ class MainActivity : AppCompatActivity() {
                                         )
                                     }
 
+                                            // In-window merged forward viewer overlay (below media/location previewers)
+                                            com.ojhdtapp.parabox.ui.message.chat.ForwardViewerOverlay(
+                                                state = messageState.chatDetail,
+                                                layoutType = layoutType,
+                                                previewerState = previewerState,
+                                                onEvent = messagePageViewModel::sendEvent,
+                                            )
+
                                             // Fullscreen media previewer with Google-spec predictive back overlay
                                             MyImagePreviewer(
                                                 previewerState = previewerState,
                                                 state = messageState.chatDetail,
                                                 layoutType = layoutType,
+                                                onEvent = messagePageViewModel::sendEvent,
+                                            )
+
+                                            // Fullscreen location previewer with predictive back overlay
+                                            LocationPreviewer(
+                                                state = messageState.chatDetail,
                                                 onEvent = messagePageViewModel::sendEvent,
                                             )
 
@@ -634,6 +679,12 @@ class MainActivity : AppCompatActivity() {
                             }
                         },
                     )
+                    StatusBarProgressiveBlurOverlay(
+                        hazeState = statusBarHazeState,
+                        enabled = showStatusBarBlur,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    }
                 }
             }
         }

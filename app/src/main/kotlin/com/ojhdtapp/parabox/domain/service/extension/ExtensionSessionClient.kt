@@ -6,6 +6,7 @@ import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionTranspor
 import com.ojhdtapp.parabox.protocol.v2.BasicInfoRequest
 import com.ojhdtapp.parabox.protocol.v2.ChatFocusFrame
 import com.ojhdtapp.parabox.protocol.v2.ExtensionSessionFrame
+import com.ojhdtapp.parabox.protocol.v2.ForwardMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.ForwardNodeRequest
 import com.ojhdtapp.parabox.protocol.v2.HeartbeatFrame
 import com.ojhdtapp.parabox.protocol.v2.HostSessionFrame
@@ -420,7 +421,9 @@ class ExtensionSessionClient(
             if (endpoint is ExtensionEndpoint.BinderService && uriPermissionGranter != null) {
                 grantUrisForElements(endpoint.packageName, message.contents)
             }
-            unaryStub(timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS).sendMessage(
+            val hasLargeMedia = message.contents.any { it is ParaboxFile || it is ParaboxVideo }
+            val timeoutSec = if (hasLargeMedia) MEDIA_SEND_MESSAGE_TIMEOUT_SECONDS else SEND_MESSAGE_TIMEOUT_SECONDS
+            unaryStub(timeoutSeconds = timeoutSec).sendMessage(
                 SendMessageRequest.newBuilder()
                     .setSessionId(sessionId)
                     .setMessage(message.toProto())
@@ -442,6 +445,7 @@ class ExtensionSessionClient(
 
     companion object {
         private const val SEND_MESSAGE_TIMEOUT_SECONDS = 60L
+        private const val MEDIA_SEND_MESSAGE_TIMEOUT_SECONDS = 300L
         private const val STREAM_RESOURCE_TIMEOUT_SECONDS = 30L
         private const val PUSH_PROCESS_TIMEOUT_SECONDS = 25L
         private const val SYNC_CHAT_TIMEOUT_SECONDS = 20L
@@ -452,7 +456,10 @@ class ExtensionSessionClient(
             when (elem) {
                 is ParaboxImage -> grantResourceUri(targetPackage, elem.resourceInfo)
                 is ParaboxAudio -> grantResourceUri(targetPackage, elem.resourceInfo)
-                is ParaboxVideo -> grantResourceUri(targetPackage, elem.resourceInfo)
+                is ParaboxVideo -> {
+                    grantResourceUri(targetPackage, elem.resourceInfo)
+                    elem.thumbnailResourceInfo?.let { grantResourceUri(targetPackage, it) }
+                }
                 is ParaboxFile -> grantResourceUri(targetPackage, elem.resourceInfo)
                 is ParaboxQuoteReply -> grantUrisForElements(targetPackage, elem.messages)
                 is ParaboxForward -> elem.list.forEach { node -> grantUrisForElements(targetPackage, node.messages) }
@@ -470,6 +477,38 @@ class ExtensionSessionClient(
                 grantResourceUri(targetPackage, resourceInfo.local)
             }
             else -> Unit
+        }
+    }
+
+    suspend fun forwardMessages(
+        targetChat: ParaboxChat,
+        sourceChatUid: String,
+        messageUids: List<String>,
+        asMergedForward: Boolean = false,
+    ): ParaboxResult {
+        return try {
+            unaryStub(timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS).forwardMessages(
+                ForwardMessagesRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setTargetChat(targetChat.toProto())
+                    .setSourceChatUid(sourceChatUid)
+                    .addAllMessageUids(messageUids)
+                    .setAsMergedForward(asMergedForward)
+                    .build()
+            ).toDomain()
+        } catch (e: io.grpc.StatusException) {
+            when (e.status.code) {
+                io.grpc.Status.Code.UNIMPLEMENTED ->
+                    ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "扩展未实现按 ID 转发")
+                io.grpc.Status.Code.DEADLINE_EXCEEDED ->
+                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "转发超时，请检查网络或扩展状态")
+                io.grpc.Status.Code.UNAVAILABLE ->
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展服务连接已断开")
+                else ->
+                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.status.description ?: e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
+            }
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
         }
     }
 
@@ -590,6 +629,32 @@ class ExtensionSessionClient(
         }.getOrNull()
     }
 
+    suspend fun queryForwardBundle(nodeId: String): ParaboxForward? {
+        return runCatching {
+            val resp = unaryStub().queryForwardNode(
+                ForwardNodeRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setNodeId(nodeId)
+                    .build()
+            )
+            if (!resp.found) return@runCatching null
+            val nodes = when {
+                resp.nodesCount > 0 -> resp.nodesList.map { it.toDomain() }
+                resp.hasNode() -> listOf(resp.node.toDomain())
+                else -> emptyList()
+            }
+            if (nodes.isEmpty()) return@runCatching null
+            ParaboxForward(
+                list = nodes,
+                id = nodeId,
+                title = resp.title.takeIf { it.isNotBlank() },
+                summary = resp.summary.takeIf { it.isNotBlank() },
+                preview = resp.previewList.toList(),
+                isLoaded = true,
+            )
+        }.getOrNull()
+    }
+
     suspend fun registerPushToken(fcmToken: String): ParaboxResult {
         return try {
             unaryStub().registerPushToken(
@@ -651,12 +716,18 @@ class ExtensionSessionClient(
         }
     }
 
-    fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> {
-        return unaryStub(timeoutSeconds = STREAM_RESOURCE_TIMEOUT_SECONDS).streamResource(
+    fun streamResource(
+        resourceId: String,
+        offset: Long = 0L,
+        length: Long = 0L,
+        timeoutSeconds: Long = STREAM_RESOURCE_TIMEOUT_SECONDS,
+    ): Flow<ResourceChunk> {
+        return unaryStub(timeoutSeconds = timeoutSeconds).streamResource(
             ResourceStreamRequest.newBuilder()
                 .setSessionId(sessionId)
                 .setResourceId(resourceId)
                 .setOffset(offset)
+                .setLength(length.coerceAtLeast(0L))
                 .build()
         )
     }

@@ -54,6 +54,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +75,7 @@ import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.AudioLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.FileLayout
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ForwardLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ImageLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.LocationLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.LoopingVideoLayout
@@ -119,17 +122,23 @@ fun MessageItem(
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)? = null,
     onAvatarClick: () -> Unit,
     onAvatarLongClick: () -> Unit,
+    readOnly: Boolean = false,
+    forwardOwnerMessageId: Long? = null,
+    forwardOwnerExtensionId: Long? = null,
     onEvent: (e: MessagePageEvent) -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val view = LocalView.current
     val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
-    val isSelected by remember(state.selectedMessageList.size) {
+    val isSelected by remember(state.selectedMessageList.size, readOnly) {
         derivedStateOf {
-            state.selectedMessageList.contains(messageWithSender.message.messageId)
+            !readOnly && state.selectedMessageList.contains(messageWithSender.message.messageId)
         }
     }
+    val effectiveForwardMessageId = forwardOwnerMessageId ?: messageWithSender.message.messageId
+    val effectiveForwardExtensionId = forwardOwnerExtensionId ?: messageWithSender.message.extensionId
     val isSentByMe = messageWithSender.message.sentByMe
     val sendStatus = state.sendingStates[messageWithSender.message.messageId]
     val isVerified = messageWithSender.message.verified || sendStatus is MessagePageState.MessageSendStatus.Sent
@@ -211,7 +220,7 @@ fun MessageItem(
     SwipeableActionsBox(
         modifier = modifier.fillMaxWidth(),
         state = swipeableActionsState,
-        startActions = listOf(SwipeAction(
+        startActions = if (readOnly) emptyList() else listOf(SwipeAction(
             icon = {
                 Surface(
                     modifier = Modifier
@@ -235,7 +244,7 @@ fun MessageItem(
                 onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
             }
         )),
-        endActions = listOf(SwipeAction(
+        endActions = if (readOnly) emptyList() else listOf(SwipeAction(
             icon = {
                 Surface(
                     modifier = Modifier
@@ -297,6 +306,7 @@ fun MessageItem(
                         message = messageWithSender.message,
                         isVerified = isVerified,
                         isMenuVisible = isMenuVisible,
+                        readOnly = readOnly,
                         onEvent = onEvent,
                         onReply = {
                             onEvent(MessagePageEvent.ChooseQuoteReply(messageWithSender))
@@ -433,8 +443,90 @@ fun MessageItem(
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                             isMenuVisible = true
                                         },
+                                        onVideoClick = { video, bounds ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                VideoPlayerActivity.launch(
+                                                    context = context,
+                                                    video = video,
+                                                    sourceView = view,
+                                                    sourceBounds = bounds,
+                                                )
+                                            }
+                                        },
+                                        onVideoLongClick = {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            isMenuVisible = true
+                                        },
+                                        transferTasksByResourceKey = state.transferTasksByResourceKey,
+                                        onFileClick = { file, task ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                when (task?.status) {
+                                                    com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING,
+                                                    com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING ->
+                                                        onEvent(MessagePageEvent.PauseTransfer(task.taskId))
+                                                    com.ojhdtapp.parabox.data.local.entity.TransferStatus.PAUSED ->
+                                                        onEvent(MessagePageEvent.ResumeTransfer(task.taskId))
+                                                    com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED -> {
+                                                        val uri = task.localUri
+                                                        if (!uri.isNullOrBlank()) {
+                                                            onEvent(MessagePageEvent.OpenDownloadedFile(uri, task.mimeType))
+                                                        } else {
+                                                            onEvent(MessagePageEvent.DownloadFile(file, messageWithSender.message.messageId))
+                                                        }
+                                                    }
+                                                    else -> onEvent(MessagePageEvent.DownloadFile(file, messageWithSender.message.messageId))
+                                                }
+                                            }
+                                        },
+                                        onFileLongClick = {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            isMenuVisible = true
+                                        },
+                                        onLocationClick = { loc ->
+                                            if (state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                onEvent(MessagePageEvent.OpenLocationPreviewer(loc))
+                                            }
+                                        },
                                         onQuoteReplyClick = onQuoteReplyClick,
                                         resolveQuoteFallback = resolveQuoteFallback,
+                                        loadingForwardIds = state.loadingForwardIds,
+                                        forwardErrors = state.forwardErrors,
+                                        onLoadForwardClick = { forwardId ->
+                                            if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                onEvent(
+                                                    MessagePageEvent.LoadForwardMessage(
+                                                        messageId = effectiveForwardMessageId,
+                                                        extensionId = effectiveForwardExtensionId,
+                                                        forwardId = forwardId,
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onOpenForwardClick = { forward ->
+                                            if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                            } else {
+                                                onEvent(
+                                                    MessagePageEvent.OpenForwardViewer(
+                                                        messageId = effectiveForwardMessageId,
+                                                        extensionId = effectiveForwardExtensionId,
+                                                        forward = forward,
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        animateAudioPlayButtonUri = state.animateAudioPlayButtonUri,
+                                        onAudioPlayButtonEntranceConsumed = {
+                                            onEvent(MessagePageEvent.ConsumeAudioPlayButtonAnimation)
+                                        },
                                     )
                                 }
                             }
@@ -480,8 +572,20 @@ private fun ParaboxMessageElement.toLayout(
     atCache: Map<String, Resource<Contact>>,
     onImageClick: (elementId: Long) -> Unit,
     onImageLongClick: () -> Unit,
+    onVideoClick: (ParaboxVideo, android.graphics.Rect?) -> Unit,
+    onVideoLongClick: () -> Unit,
+    transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity>,
+    onFileClick: (ParaboxFile, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity?) -> Unit,
+    onFileLongClick: () -> Unit,
+    onLocationClick: (ParaboxLocation) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit,
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)?,
+    loadingForwardIds: Set<String> = emptySet(),
+    forwardErrors: Map<String, String> = emptyMap(),
+    onLoadForwardClick: (forwardId: String) -> Unit = {},
+    onOpenForwardClick: (ParaboxForward) -> Unit = {},
+    animateAudioPlayButtonUri: String? = null,
+    onAudioPlayButtonEntranceConsumed: () -> Unit = {},
 ) {
     when (this) {
         is ParaboxPlainText -> PlainTextLayout(text = buildAnnotatedString {
@@ -550,29 +654,50 @@ private fun ParaboxMessageElement.toLayout(
             )
         }
 
-        is ParaboxAudio -> AudioLayout(
-            elementId = elementId,
-            resourceInfo = resourceInfo,
-            lengthSeconds = length,
-            fileName = fileName,
-            textColor = textColor,
-            isSentByMe = isSentByMe,
-        )
+        is ParaboxAudio -> {
+            val resUri = resourceInfo.getModel()?.toString()
+            val shouldAnimatePlayButton = isSentByMe &&
+                !animateAudioPlayButtonUri.isNullOrBlank() &&
+                resUri == animateAudioPlayButtonUri
+            AudioLayout(
+                elementId = elementId,
+                resourceInfo = resourceInfo,
+                lengthSeconds = length,
+                fileName = fileName,
+                textColor = textColor,
+                isSentByMe = isSentByMe,
+                animatePlayButtonEntrance = shouldAnimatePlayButton,
+                onPlayButtonEntranceConsumed = onAudioPlayButtonEntranceConsumed,
+            )
+        }
         is ParaboxVideo -> VideoLayout(
-            fileName = fileName,
-            length = length,
-            textColor = textColor,
+            video = this,
+            elementId = elementId,
+            onClick = { bounds -> onVideoClick(this, bounds) },
+            onLongClick = onVideoLongClick,
         )
-        is ParaboxFile -> FileLayout(
-            fileName = name,
-            fileSize = size,
-            textColor = textColor,
-        )
+        is ParaboxFile -> {
+            val key = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                resourceInfo,
+                com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                name,
+            )
+            val task = transferTasksByResourceKey[key]
+            FileLayout(
+                file = this,
+                transferTask = task,
+                textColor = textColor,
+                onClick = { onFileClick(this, task) },
+                onLongClick = onFileLongClick,
+            )
+        }
         is ParaboxLocation -> LocationLayout(
             name = name,
+            description = description,
             latitude = latitude,
             longitude = longitude,
             textColor = textColor,
+            onClick = { onLocationClick(this) },
         )
         is ParaboxQuoteReply -> {
             val rawSenderName = sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
@@ -590,7 +715,17 @@ private fun ParaboxMessageElement.toLayout(
                 onClick = quoteId?.let { targetUid -> { onQuoteReplyClick(targetUid) } },
             )
         }
-        is ParaboxForward -> {}
+        is ParaboxForward -> {
+            val forwardId = resolveForwardId()
+            ForwardLayout(
+                forward = this,
+                textColor = textColor,
+                isLoading = forwardId != null && forwardId in loadingForwardIds,
+                errorMessage = forwardId?.let { forwardErrors[it] },
+                onLoadClick = forwardId?.let { id -> { onLoadForwardClick(id) } },
+                onOpenClick = { onOpenForwardClick(this) },
+            )
+        }
         is ParaboxUnsupported -> UnsupportedLayout()
     }
 }

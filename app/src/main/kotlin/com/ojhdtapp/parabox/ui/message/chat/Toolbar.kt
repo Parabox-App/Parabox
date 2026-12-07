@@ -163,6 +163,12 @@ fun Toolbar(
     val filePickerLauncher =
         rememberLauncherForActivityResult(contract = ActivityResultContracts.OpenDocument()) {
             if (it != null) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        it,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
                 val size = context.contentResolver.openFileDescriptor(it, "r")?.use {
                     it.statSize
                 } ?: 0
@@ -508,7 +514,7 @@ fun Toolbar(
                             onClick = {
                                 chooseImageLauncher.launch(
                                     PickVisualMediaRequest(
-                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                        ActivityResultContracts.PickVisualMedia.ImageAndVideo
                                     )
                                 )
                             }

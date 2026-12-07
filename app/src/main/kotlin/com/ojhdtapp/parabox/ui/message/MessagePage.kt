@@ -48,6 +48,7 @@ import com.ojhdtapp.parabox.ui.RootNavigateTarget
 import com.ojhdtapp.parabox.ui.SettingNavigateTarget
 import com.ojhdtapp.parabox.ui.common.*
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
+import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -158,7 +159,12 @@ fun MessagePage(
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(
             WindowInsets.displayCutout.only(WindowInsetsSides.Bottom),
         ),
-        snackbarHost = { SnackbarHost(modifier = Modifier.offset(y = 80.dp), hostState = snackBarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                modifier = Modifier.snackbarBottomBarPadding(),
+                hostState = snackBarHostState,
+            )
+        },
         containerColor = Color.Transparent,
         topBar = {
             if (layoutType == LayoutType.SPLIT) {

@@ -19,12 +19,15 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -50,10 +53,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -77,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -90,6 +97,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
+import com.ojhdtapp.parabox.ui.common.ChatPickerDialog
 import com.ojhdtapp.parabox.ui.common.DismissibleBottomSheet
 import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.LocalSystemUiController
@@ -236,6 +244,7 @@ fun ChatInfoExtraPane(
                 modifier = Modifier.fillMaxSize(),
                 contactPagingDataFlow = viewModel.contactPagingDataFlow,
                 infoAreaState = state.chatDetail.infoAreaState,
+                transferTasksByResourceKey = state.chatDetail.transferTasksByResourceKey,
                 previewerState = previewerState,
                 imageSnapshotList = state.chatDetail.imagePreviewerState.imageSnapshotList,
                 onImageClick = { _, elementId ->
@@ -251,18 +260,35 @@ fun ChatInfoExtraPane(
                 onLazyGridEndReached = {
                     coroutineScope.launch {
                         val oldList = state.chatDetail.imagePreviewerState.imageSnapshotList
-                        oldList.lastOrNull()?.indexInPaging?.let {
-                            if (it < messageLazyPagingItems.itemCount) {
-                                messageLazyPagingItems[it]
+                        val oldMediaList = state.chatDetail.infoAreaState.mediaSnapshotList
+                        val lastIndex = maxOf(
+                            oldList.lastOrNull()?.indexInPaging ?: -1,
+                            oldMediaList.lastOrNull()?.indexInPaging ?: -1,
+                        )
+                        if (lastIndex >= 0) {
+                            if (lastIndex < messageLazyPagingItems.itemCount) {
+                                messageLazyPagingItems[lastIndex]
                             } else if (messageLazyPagingItems.itemCount > 0) {
                                 messageLazyPagingItems[messageLazyPagingItems.itemCount - 1]
-                                Log.d("parabox", "$it/${messageLazyPagingItems.itemCount} index out of bound")
+                                Log.d("parabox", "$lastIndex/${messageLazyPagingItems.itemCount} index out of bound")
                             }
+                        } else if (messageLazyPagingItems.itemCount > 0) {
+                            messageLazyPagingItems[messageLazyPagingItems.itemCount - 1]
                         }
                         delay(200)
                         refreshImageSnapshotList(
                             elementId = null,
                             oldList = oldList,
+                            messageLazyPagingItems = messageLazyPagingItems,
+                            onEvent = onEvent,
+                        )
+                        refreshInfoMediaSnapshotList(
+                            oldList = oldMediaList,
+                            messageLazyPagingItems = messageLazyPagingItems,
+                            onEvent = onEvent,
+                        )
+                        refreshInfoFileSnapshotList(
+                            oldList = state.chatDetail.infoAreaState.fileSnapshotList,
                             messageLazyPagingItems = messageLazyPagingItems,
                             onEvent = onEvent,
                         )
@@ -773,6 +799,13 @@ fun NormalChatPage(
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             Box(modifier = Modifier.weight(1f)) {
+                                val showLiveRecordingBubble = editState.mode == EditAreaMode.AUDIO_RECORDER &&
+                                    editState.audioRecorderState !is AudioRecorderState.Ready
+                                LaunchedEffect(showLiveRecordingBubble) {
+                                    if (showLiveRecordingBubble) {
+                                        lazyListState.animateScrollToItem(0)
+                                    }
+                                }
                                 SelectionContainer(modifier = Modifier.fillMaxSize()) {
                                     LazyColumn(
                                         modifier = Modifier.fillMaxSize().then(imeScrollModifier),
@@ -780,6 +813,16 @@ fun NormalChatPage(
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         reverseLayout = true,
                                     ) {
+                                        if (showLiveRecordingBubble) {
+                                            item(key = "live_recording_audio_bubble") {
+                                                com.ojhdtapp.parabox.ui.message.chat.contents_layout.LiveRecordingAudioBubble(
+                                                    modifier = Modifier.animateItem(),
+                                                    recorderState = editState.audioRecorderState,
+                                                    recordedAudioFile = editState.recordedAudioFile,
+                                                    recordedDurationMs = editState.recordedAudioDurationMs,
+                                                )
+                                            }
+                                        }
                                         items(
                                             count = messageLazyPagingItems.itemCount,
                                             key = messageLazyPagingItems.itemKey { it.id },
@@ -970,11 +1013,73 @@ fun NormalChatPage(
             }
         }
 
+        val forwardState = state.chatDetail.forwardState
+        if (forwardState.showModeDialog) {
+            AlertDialog(
+                onDismissRequest = { onEvent(MessagePageEvent.DismissForwardFlow) },
+                title = { Text(text = "选择转发方式") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ListItem(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onEvent(MessagePageEvent.SelectForwardMode(MessagePageState.ForwardMode.INDIVIDUAL))
+                                },
+                            headlineContent = { Text(text = "逐条转发") },
+                            supportingContent = { Text(text = "将选中的 ${forwardState.pendingMessages.size} 条消息依次发送") },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                        ListItem(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onEvent(MessagePageEvent.SelectForwardMode(MessagePageState.ForwardMode.MERGED))
+                                },
+                            headlineContent = { Text(text = "合并转发") },
+                            supportingContent = { Text(text = "合并为一条聊天记录转发") },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { onEvent(MessagePageEvent.DismissForwardFlow) }) {
+                        Text(text = "取消")
+                    }
+                },
+            )
+        }
+
+        ChatPickerDialog(
+            openDialog = forwardState.showChatPickerDialog,
+            data = forwardState.filteredChats,
+            query = forwardState.chatPickerQuery,
+            onQueryChange = { onEvent(MessagePageEvent.UpdateForwardChatPickerQuery(it)) },
+            loadState = forwardState.chatPickerLoadState,
+            onConfirm = { targetChat ->
+                onEvent(MessagePageEvent.ConfirmForwardToChat(targetChat))
+            },
+            onDismiss = { onEvent(MessagePageEvent.DismissForwardFlow) },
+        )
+
         if (renderPreviewerOverlay) {
+            ForwardViewerOverlay(
+                state = state.chatDetail,
+                layoutType = layoutType,
+                previewerState = previewerState,
+                onEvent = onEvent,
+            )
             MyImagePreviewer(
                 previewerState = previewerState,
                 state = state.chatDetail,
                 layoutType = layoutType,
+                onEvent = onEvent,
+            )
+            LocationPreviewer(
+                state = state.chatDetail,
                 onEvent = onEvent,
             )
         }
@@ -1004,7 +1109,8 @@ fun ChatImagePreviewerEffectHost(
                 "scroll gettingIndex=${previewerState.currentPage}/${state.chatDetail.imagePreviewerState.imageSnapshotList.lastIndex}",
             )
             if (previewerState.currentPage == state.chatDetail.imagePreviewerState.imageSnapshotList.lastIndex &&
-                state.chatDetail.imagePreviewerState.imageSnapshotList.isNotEmpty()
+                state.chatDetail.imagePreviewerState.imageSnapshotList.isNotEmpty() &&
+                !state.chatDetail.forwardViewerState.visible
             ) {
                 val imagePreviewerItem = state.chatDetail.imagePreviewerState.imageSnapshotList.last()
                 if (imagePreviewerItem.indexInPaging < messageLazyPagingItems.itemCount) {
@@ -1089,4 +1195,77 @@ suspend fun refreshImageSnapshotList(
             targetElementIndex,
         ),
     )
+}
+
+fun refreshInfoMediaSnapshotList(
+    oldList: List<MessagePageState.InfoAreaState.InfoMediaItem>,
+    messageLazyPagingItems: LazyPagingItems<ChatPageUiModel>,
+    onEvent: (MessagePageEvent) -> Unit,
+) {
+    val newList = oldList.toMutableList().apply {
+        messageLazyPagingItems.itemSnapshotList.forEachIndexed { index, chatPageUiModel ->
+            if (chatPageUiModel is ChatPageUiModel.MessageWithSender) {
+                val tempList = mutableListOf<MessagePageState.InfoAreaState.InfoMediaItem>()
+                chatPageUiModel.message.contents.forEachIndexed { mIndex, element ->
+                    val mElementId = chatPageUiModel.message.contentsId[mIndex]
+                    if (this.find { it.elementId == mElementId } == null) {
+                        when (element) {
+                            is ParaboxImage -> tempList.add(
+                                0,
+                                MessagePageState.InfoAreaState.InfoMediaItem.Image(
+                                    image = element,
+                                    elementId = mElementId,
+                                    indexInPaging = index,
+                                ),
+                            )
+                            is com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo -> tempList.add(
+                                0,
+                                MessagePageState.InfoAreaState.InfoMediaItem.Video(
+                                    video = element,
+                                    elementId = mElementId,
+                                    indexInPaging = index,
+                                ),
+                            )
+                            else -> Unit
+                        }
+                    }
+                }
+                addAll(tempList)
+            }
+        }
+    }.sortedBy { it.indexInPaging }
+    onEvent(MessagePageEvent.UpdateInfoMediaSnapshotList(newList))
+}
+
+fun refreshInfoFileSnapshotList(
+    oldList: List<MessagePageState.InfoAreaState.InfoFileItem>,
+    messageLazyPagingItems: LazyPagingItems<ChatPageUiModel>,
+    onEvent: (MessagePageEvent) -> Unit,
+) {
+    val newList = oldList.toMutableList().apply {
+        messageLazyPagingItems.itemSnapshotList.forEachIndexed { index, chatPageUiModel ->
+            if (chatPageUiModel is ChatPageUiModel.MessageWithSender) {
+                val tempList = mutableListOf<MessagePageState.InfoAreaState.InfoFileItem>()
+                chatPageUiModel.message.contents.forEachIndexed { mIndex, element ->
+                    if (element is com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile) {
+                        val mElementId = chatPageUiModel.message.contentsId[mIndex]
+                        if (this.find { it.elementId == mElementId } == null) {
+                            tempList.add(
+                                0,
+                                MessagePageState.InfoAreaState.InfoFileItem(
+                                    file = element,
+                                    elementId = mElementId,
+                                    indexInPaging = index,
+                                    timestamp = chatPageUiModel.message.timestamp,
+                                    senderName = chatPageUiModel.sender.name,
+                                ),
+                            )
+                        }
+                    }
+                }
+                addAll(tempList)
+            }
+        }
+    }.sortedBy { it.indexInPaging }
+    onEvent(MessagePageEvent.UpdateInfoFileSnapshotList(newList))
 }

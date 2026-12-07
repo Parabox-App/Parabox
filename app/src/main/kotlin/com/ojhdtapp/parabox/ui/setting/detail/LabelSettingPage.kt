@@ -165,9 +165,23 @@ private fun Content(
     var openCustomTagFilterDialog by remember {
         mutableStateOf(false)
     }
-    val suggestChatLabelList by remember(mainSharedState.datastore.enabledChatFilterList) {
+    val connectionChatFilters = remember(mainSharedState.accountPanel.connections) {
+        mainSharedState.accountPanel.connections.map { conn ->
+            ChatFilter.Connection(
+                connectionId = conn.connectionId,
+                label = conn.alias.ifBlank { conn.extensionName },
+                extensionName = conn.extensionName,
+            )
+        }
+    }
+    val suggestChatLabelList by remember(
+        mainSharedState.datastore.enabledChatFilterList,
+        connectionChatFilters,
+    ) {
         derivedStateOf {
-            ChatFilter.allFilterList.filter { it !in mainSharedState.datastore.enabledChatFilterList }
+            (ChatFilter.allFilterList + connectionChatFilters).filter {
+                it !in mainSharedState.datastore.enabledChatFilterList
+            }
         }
     }
     NewChatFilterDialog(
@@ -305,9 +319,18 @@ private fun Content(
             }
         }
         items(suggestChatLabelList) {
+            val itemTitle = it.label ?: stringResource(id = it.labelResId)
+            val itemSubTitle = if (it is ChatFilter.Connection) {
+                stringResource(
+                    id = it.descriptionResId,
+                    it.extensionName.ifBlank { it.label },
+                )
+            } else {
+                stringResource(id = it.descriptionResId)
+            }
             SettingItem(
-                title = stringResource(id = it.labelResId),
-                subTitle = stringResource(id = it.descriptionResId),
+                title = itemTitle,
+                subTitle = itemSubTitle,
                 selected = false,
                 layoutType = layoutType
             ) {

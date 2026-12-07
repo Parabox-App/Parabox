@@ -1,32 +1,2181 @@
-import androidx.compose.foundation.layout.padding
+package com.ojhdtapp.parabox.ui.file
+
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
+import androidx.compose.animation.graphics.res.animatedVectorResource
+import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DockedSearchBar
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.ojhdtapp.parabox.ui.common.UnderConstructionPage
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.ojhdtapp.parabox.R
+import com.ojhdtapp.parabox.core.util.FileUtil
+import com.ojhdtapp.parabox.core.util.toFormattedTime
+import com.ojhdtapp.parabox.data.local.entity.TransferDestination
+import com.ojhdtapp.parabox.data.local.entity.TransferDirection
+import com.ojhdtapp.parabox.data.local.entity.TransferMediaType
+import com.ojhdtapp.parabox.data.local.entity.TransferStatus
+import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
+import com.ojhdtapp.parabox.domain.cloud.GoogleDriveAccountState
+import com.ojhdtapp.parabox.ui.MainSharedEvent
+import com.ojhdtapp.parabox.ui.MainSharedState
+import com.ojhdtapp.parabox.ui.common.ChatPickerDialog
+import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.common.MyFilterChip
+import com.ojhdtapp.parabox.ui.common.SearchBarAccountAvatarButton
+import com.ojhdtapp.parabox.ui.common.clearFocusOnKeyboardDismiss
+import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
+import com.ojhdtapp.parabox.ui.navigation.rememberAppPaneScaffoldDirective
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
+import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
+import kotlinx.coroutines.flow.collectLatest
+import me.saket.cascade.CascadeDropdownMenu
 
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalAnimationGraphicsApi::class,
+    ExperimentalMaterial3AdaptiveApi::class,
+)
 @Composable
 fun FilePage(
     modifier: Modifier = Modifier,
+    viewModel: FilePageViewModel,
+    mainSharedState: MainSharedState,
+    layoutType: LayoutType,
+    onOpenCloudSettings: () -> Unit = {},
+    onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
+    val rightListState = rememberLazyListState()
+    val paneDirective = rememberAppPaneScaffoldDirective()
+    val isSplitLayout = layoutType == LayoutType.SPLIT
+    val horizontalPadding = if (isSplitLayout) 2.dp else 16.dp
+
+    LaunchedEffect(Unit) {
+        viewModel.uiEffect.collectLatest { effect ->
+            when (effect) {
+                is FilePageUiEvent.ShowSnackBar -> {
+                    snackbarHostState.showSnackbar(effect.message)
+                }
+            }
+        }
+    }
+
+    val googleSignInLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val parsed = com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager.parseSignInIntentResult(result.data)
+        parsed.onSuccess { account ->
+            viewModel.onEvent(FilePageEvent.OnGoogleSignInResult(account))
+        }.onFailure { err ->
+            val msg = if (result.resultCode == Activity.RESULT_CANCELED && result.data == null) {
+                "已取消 Google Drive 登录"
+            } else {
+                com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager.formatSignInError(err)
+            }
+            viewModel.onEvent(FilePageEvent.OnGoogleSignInResult(null, msg))
+        }
+    }
+
+    val launchGoogleSignIn: () -> Unit = {
+        val intent: Intent = viewModel.buildGoogleSignInClient(context).signInIntent
+        googleSignInLauncher.launch(intent)
+    }
+
+    ChatPickerDialog(
+        openDialog = state.openChatPickerDialog,
+        data = state.filteredPickerChats,
+        query = state.chatPickerQuery,
+        onQueryChange = { viewModel.onEvent(FilePageEvent.UpdateChatPickerQuery(it)) },
+        loadState = state.chatPickerLoadState,
+        onConfirm = { chat ->
+            when (state.chatPickerTarget) {
+                ChatPickerTarget.SEARCH -> viewModel.onEvent(FilePageEvent.SelectSearchChat(chat))
+                ChatPickerTarget.RECENT -> viewModel.onEvent(FilePageEvent.SelectRecentChat(chat))
+                ChatPickerTarget.AUTOMATION_RULE -> viewModel.onEvent(FilePageEvent.AddAutomationRuleChat(chat))
+            }
+        },
+        onDismiss = { viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(false)) },
+    )
+
+    state.detailItem?.let { detail ->
+        WorkMediaItemDetailDialog(
+            item = detail,
+            downloadTask = state.tasksByResourceKey[detail.localDownloadResourceKey],
+            driveUploadTask = state.tasksByResourceKey[detail.driveUploadResourceKey],
+            onDismiss = { viewModel.onEvent(FilePageEvent.ShowItemDetail(null)) },
+        )
+    }
+
+    state.detailTask?.let { task ->
+        TransferTaskDetailDialog(
+            task = task,
+            onDismiss = { viewModel.onEvent(FilePageEvent.ShowTaskDetail(null)) },
+        )
+    }
+
+    state.editingAutomationRule?.let { draft ->
+        AutomationRuleEditorSheet(
+            draft = draft,
+            state = state,
+            onUpdateDraft = { viewModel.onEvent(FilePageEvent.UpdateAutomationRuleDraft(it)) },
+            onOpenChatPicker = {
+                viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(true, ChatPickerTarget.AUTOMATION_RULE))
+            },
+            onRemoveChat = { chatId -> viewModel.onEvent(FilePageEvent.RemoveAutomationRuleChat(chatId)) },
+            onSave = { viewModel.onEvent(FilePageEvent.SaveAutomationRule) },
+            onDismiss = { viewModel.onEvent(FilePageEvent.DismissAutomationRuleEditor) },
+        )
+    }
+
+    state.detailAutomationRule?.let { rule ->
+        AutomationRuleDetailDialog(
+            rule = rule,
+            state = state,
+            onToggle = { enabled -> viewModel.onEvent(FilePageEvent.ToggleAutomationRule(rule.ruleId, enabled)) },
+            onEdit = { viewModel.onEvent(FilePageEvent.OpenEditAutomationRule(rule)) },
+            onDelete = { viewModel.onEvent(FilePageEvent.DeleteAutomationRule(rule.ruleId)) },
+            onDismiss = { viewModel.onEvent(FilePageEvent.ShowAutomationRuleDetail(null)) },
+        )
+    }
+
+    if (state.showAutomationLogsSheet) {
+        AutomationLogsSheet(
+            state = state,
+            onSelectFilter = { viewModel.onEvent(FilePageEvent.SelectAutomationLogFilter(it)) },
+            onClearLogs = { viewModel.onEvent(FilePageEvent.ClearAutomationLogs) },
+            onDismiss = { viewModel.onEvent(FilePageEvent.OpenAutomationLogs(false)) },
+        )
+    }
+
+    val shouldHoverSearchBar by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
+    }
+    val searchBarShadowElevation by animateDpAsState(
+        targetValue = if (shouldHoverSearchBar) 3.dp else 0.dp,
+        label = "work_searchbar_shadow",
+    )
+    val searchBarPadding by animateDpAsState(
+        targetValue = if (state.isSearchActive || layoutType == LayoutType.SPLIT) 0.dp else 16.dp,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "work_searchbar_padding",
+    )
+    val menuPainter = rememberAnimatedVectorPainter(
+        animatedImageVector = AnimatedImageVector.animatedVectorResource(
+            id = R.drawable.avd_pathmorph_drawer_hamburger_to_arrow,
+        ),
+        atEnd = state.isSearchActive,
+    )
+
+    val searchBarInputField: @Composable () -> Unit = {
+        SearchBarDefaults.InputField(
+            modifier = Modifier.fillMaxWidth(),
+            query = state.searchQuery,
+            onQueryChange = { viewModel.onEvent(FilePageEvent.UpdateSearchQuery(it)) },
+            onSearch = {},
+            expanded = state.isSearchActive,
+            onExpandedChange = { viewModel.onEvent(FilePageEvent.SetSearchActive(it)) },
+            placeholder = {
+                Text(
+                    text = "搜索视频或文件",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            leadingIcon = {
+                IconButton(
+                    onClick = {
+                        if (state.isSearchActive) {
+                            viewModel.onEvent(FilePageEvent.SetSearchActive(false))
+                        } else {
+                            onMainSharedEvent(MainSharedEvent.OpenDrawer(!mainSharedState.openDrawer.open))
+                        }
+                    }
+                ) {
+                    Image(
+                        painter = menuPainter,
+                        contentDescription = "drawer",
+                        contentScale = ContentScale.FillBounds,
+                    )
+                }
+            },
+            trailingIcon = {
+                if (state.isSearchActive && state.searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { viewModel.onEvent(FilePageEvent.UpdateSearchQuery("")) }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Clear,
+                            contentDescription = "清除",
+                        )
+                    }
+                } else {
+                    AnimatedVisibility(
+                        visible = !state.isSearchActive,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        SearchBarAccountAvatarButton(
+                            mainSharedState = mainSharedState,
+                            avatarSize = 36.dp,
+                            onClick = { onMainSharedEvent(MainSharedEvent.SearchAvatarClicked) },
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    val transferTasks = state.filteredTransferTasks
+    val maxCollapsedTransfers = 4
+    val visibleTransferTasks = if (state.transferBlockExpanded) transferTasks else transferTasks.take(maxCollapsedTransfers)
+    val recentItems = state.filteredRecentItems.take(50)
+    val mediaItemByResourceKey = remember(state.recentItems) {
+        buildMap<String, WorkMediaItem> {
+            state.recentItems.forEach { item ->
+                putIfAbsent(item.localDownloadResourceKey, item)
+                putIfAbsent(item.driveUploadResourceKey, item)
+            }
+        }
+    }
+
     Scaffold(
         modifier = modifier,
+        containerColor = Color.Transparent,
+        snackbarHost = {
+            SnackbarHost(
+                modifier = Modifier.snackbarBottomBarPadding(),
+                hostState = snackbarHostState,
+            )
+        },
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(
-            WindowInsets.displayCutout.only(WindowInsetsSides.Bottom),
+            WindowInsets.displayCutout.only(WindowInsetsSides.Bottom)
         ),
+        topBar = {
+            if (!isSplitLayout) {
+                SearchBar(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = searchBarPadding)
+                        .clearFocusOnKeyboardDismiss(),
+                    inputField = searchBarInputField,
+                    expanded = state.isSearchActive,
+                    onExpandedChange = { viewModel.onEvent(FilePageEvent.SetSearchActive(it)) },
+                    shape = SearchBarDefaults.inputFieldShape,
+                    colors = SearchBarDefaults.colors(dividerColor = Color.Transparent),
+                    tonalElevation = SearchBarDefaults.TonalElevation,
+                    shadowElevation = searchBarShadowElevation,
+                    windowInsets = SearchBarDefaults.windowInsets.union(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Top)
+                    ),
+                ) {
+                    WorkSearchContent(
+                        state = state,
+                        horizontalPadding = horizontalPadding,
+                        onEvent = viewModel::onEvent,
+                    )
+                }
+            }
+        },
     ) { scaffoldPadding ->
-        UnderConstructionPage(
-            modifier = Modifier.padding(
-                scaffoldPadding.withBottomBarClearance(LocalBottomBarClearance.current),
-            ),
+        val contentPadding = scaffoldPadding.withBottomBarClearance(LocalBottomBarClearance.current)
+        if (isSplitLayout) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(paneDirective.horizontalPartitionSpacerSize),
+            ) {
+                // Left pane: Search bar + 最近接收 (matches MessagePage / ContactPage list pane width)
+                Scaffold(
+                    modifier = Modifier
+                        .width(paneDirective.defaultPanePreferredWidth)
+                        .fillMaxHeight(),
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    topBar = {
+                        DockedSearchBar(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(
+                                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                                        .only(WindowInsetsSides.Top)
+                                )
+                                .padding(start = 2.dp, end = 2.dp, top = 8.dp)
+                                .clearFocusOnKeyboardDismiss(),
+                            inputField = searchBarInputField,
+                            expanded = state.isSearchActive,
+                            onExpandedChange = { viewModel.onEvent(FilePageEvent.SetSearchActive(it)) },
+                            shape = SearchBarDefaults.dockedShape,
+                            colors = SearchBarDefaults.colors(dividerColor = Color.Transparent),
+                            tonalElevation = SearchBarDefaults.TonalElevation,
+                            shadowElevation = searchBarShadowElevation,
+                        ) {
+                            WorkSearchContent(
+                                state = state,
+                                horizontalPadding = 16.dp,
+                                onEvent = viewModel::onEvent,
+                            )
+                        }
+                    },
+                ) { leftScaffoldPadding ->
+                    val leftCardColor = MaterialTheme.colorScheme.surfaceContainer
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            top = leftScaffoldPadding.calculateTopPadding(),
+                            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        workRecentSection(
+                            state = state,
+                            recentItems = recentItems,
+                            horizontalPadding = horizontalPadding,
+                            cardColor = leftCardColor,
+                            onEvent = viewModel::onEvent,
+                        )
+                    }
+                }
+
+                // Right half: 云服务 + 传输管理 inside a Material Design You elevated sheet pane
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .windowInsetsPadding(
+                            WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                                .only(WindowInsetsSides.Top)
+                        ),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                ) {
+                    val rightCardColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = rightListState,
+                        contentPadding = PaddingValues(
+                            top = 4.dp,
+                            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        workCloudSection(
+                            state = state,
+                            horizontalPadding = 16.dp,
+                            cardColor = rightCardColor,
+                            onOpenCloudSettings = onOpenCloudSettings,
+                            onEvent = viewModel::onEvent,
+                        )
+                        workTransferSection(
+                            state = state,
+                            transferTasks = transferTasks,
+                            visibleTransferTasks = visibleTransferTasks,
+                            maxCollapsedTransfers = maxCollapsedTransfers,
+                            mediaItemByResourceKey = mediaItemByResourceKey,
+                            horizontalPadding = 16.dp,
+                            cardColor = rightCardColor,
+                            onEvent = viewModel::onEvent,
+                        )
+                        workAutomationSection(
+                            state = state,
+                            horizontalPadding = 16.dp,
+                            cardColor = rightCardColor,
+                            onEvent = viewModel::onEvent,
+                        )
+                    }
+                }
+            }
+        } else {
+            val cardColor = MaterialTheme.colorScheme.surfaceContainer
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                workCloudSection(
+                    state = state,
+                    horizontalPadding = horizontalPadding,
+                    cardColor = cardColor,
+                    onOpenCloudSettings = onOpenCloudSettings,
+                    onEvent = viewModel::onEvent,
+                )
+                workTransferSection(
+                    state = state,
+                    transferTasks = transferTasks,
+                    visibleTransferTasks = visibleTransferTasks,
+                    maxCollapsedTransfers = maxCollapsedTransfers,
+                    mediaItemByResourceKey = mediaItemByResourceKey,
+                    horizontalPadding = horizontalPadding,
+                    cardColor = cardColor,
+                    onEvent = viewModel::onEvent,
+                )
+                workAutomationSection(
+                    state = state,
+                    horizontalPadding = horizontalPadding,
+                    cardColor = cardColor,
+                    onEvent = viewModel::onEvent,
+                )
+                workRecentSection(
+                    state = state,
+                    recentItems = recentItems,
+                    horizontalPadding = horizontalPadding,
+                    cardColor = cardColor,
+                    onEvent = viewModel::onEvent,
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.workCloudSection(
+    state: FilePageState,
+    horizontalPadding: Dp,
+    cardColor: Color,
+    onOpenCloudSettings: () -> Unit,
+    onEvent: (FilePageEvent) -> Unit,
+) {
+    item(key = "section_cloud_header") {
+        WorkSectionHeader(
+            title = "云服务",
+            horizontalPadding = horizontalPadding,
+        )
+    }
+    if (!state.hasAnyCloudService) {
+        item(key = "section_cloud_empty") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding),
+                shape = RoundedCornerShape(24.dp),
+                color = cardColor,
+                onClick = onOpenCloudSettings,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Cloud,
+                            contentDescription = "云服务",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "尚未添加云服务",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "前往云服务设置页连接云服务，解锁文件备份功能",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FilledTonalButton(onClick = onOpenCloudSettings) {
+                        Text("前往设置")
+                    }
+                }
+            }
+        }
+    } else {
+        val connectedClouds = buildList {
+            if (state.googleDrive.isSignedIn) add("gdrive")
+            if (state.oneDrive.isSignedIn) add("onedrive")
+        }
+        connectedClouds.forEachIndexed { idx, provider ->
+            val topRadius = if (idx == 0) 24.dp else 3.dp
+            val bottomRadius = if (idx == connectedClouds.lastIndex) 24.dp else 3.dp
+            val cardShape = RoundedCornerShape(
+                topStart = topRadius,
+                topEnd = topRadius,
+                bottomStart = bottomRadius,
+                bottomEnd = bottomRadius,
+            )
+            if (provider == "gdrive") {
+                item(key = "section_cloud_gdrive") {
+                    WorkCloudStatusCard(
+                        modifier = Modifier.padding(horizontal = horizontalPadding),
+                        shape = cardShape,
+                        containerColor = cardColor,
+                        serviceName = "Google Drive",
+                        accountName = state.googleDrive.displayName,
+                        accountEmail = state.googleDrive.email,
+                        avatarUrl = state.googleDrive.avatarUrl,
+                        totalSpace = state.googleDrive.totalSpace,
+                        usedSpace = state.googleDrive.usedSpace,
+                        remainingSpace = state.googleDrive.remainingSpace,
+                        appUsedSpace = state.googleDrive.appUsedSpace,
+                        isRefreshing = state.googleDrive.isRefreshing,
+                        errorMessage = state.googleDrive.errorMessage,
+                        onRefreshClick = { onEvent(FilePageEvent.RefreshGoogleDrive) },
+                        onCardClick = onOpenCloudSettings,
+                    )
+                }
+            } else {
+                item(key = "section_cloud_onedrive") {
+                    WorkCloudStatusCard(
+                        modifier = Modifier.padding(horizontal = horizontalPadding),
+                        shape = cardShape,
+                        containerColor = cardColor,
+                        serviceName = "Microsoft OneDrive",
+                        accountName = state.oneDrive.displayName,
+                        accountEmail = state.oneDrive.email,
+                        avatarUrl = null,
+                        totalSpace = state.oneDrive.totalSpace,
+                        usedSpace = state.oneDrive.usedSpace,
+                        remainingSpace = state.oneDrive.remainingSpace,
+                        appUsedSpace = state.oneDrive.appUsedSpace,
+                        isRefreshing = state.oneDrive.isRefreshing,
+                        errorMessage = state.oneDrive.errorMessage,
+                        onRefreshClick = { onEvent(FilePageEvent.RefreshOneDrive) },
+                        onCardClick = onOpenCloudSettings,
+                    )
+                }
+            }
+        }
+        item(key = "section_cloud_footer") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                TextButton(onClick = onOpenCloudSettings) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Outlined.Cloud,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "管理云服务")
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.workTransferSection(
+    state: FilePageState,
+    transferTasks: List<TransferTaskEntity>,
+    visibleTransferTasks: List<TransferTaskEntity>,
+    maxCollapsedTransfers: Int,
+    mediaItemByResourceKey: Map<String, WorkMediaItem>,
+    horizontalPadding: Dp,
+    cardColor: Color,
+    onEvent: (FilePageEvent) -> Unit,
+) {
+    item(key = "section_transfer_header") {
+        WorkSectionHeader(
+            title = if (state.activeTransferCount > 0) "传输管理 (${state.activeTransferCount})" else "传输管理",
+            horizontalPadding = horizontalPadding,
+        )
+    }
+    item(key = "section_transfer_chips") {
+        LazyRow(
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 8.dp),
+        ) {
+            items(TransferFilterTab.entries) { tab ->
+                MyFilterChip(
+                    modifier = Modifier.padding(end = 8.dp),
+                    selected = state.transferFilter == tab,
+                    label = { Text(tab.label) },
+                    onClick = { onEvent(FilePageEvent.SelectTransferFilter(tab)) },
+                )
+            }
+        }
+    }
+    if (visibleTransferTasks.isEmpty()) {
+        item(key = "section_transfer_empty") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding),
+                shape = RoundedCornerShape(24.dp),
+                color = cardColor,
+            ) {
+                Text(
+                    text = "暂无传输任务",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                )
+            }
+        }
+    } else {
+        itemsIndexed(
+            items = visibleTransferTasks,
+            key = { _, task -> "transfer_${task.taskId}" },
+        ) { index, task ->
+            val topRadius = if (index == 0) 24.dp else 3.dp
+            val bottomRadius = if (index == visibleTransferTasks.lastIndex && transferTasks.size <= maxCollapsedTransfers) 24.dp else 3.dp
+            val matchedMedia = mediaItemByResourceKey[task.resourceKey]
+            val thumbModel: Any? = remember(task.mediaType, task.localUri, task.resourceInfo, matchedMedia) {
+                if (task.mediaType == TransferMediaType.VIDEO) {
+                    matchedMedia?.thumbnailResourceInfo?.getModel()
+                        ?: task.localUri?.takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it) }
+                        ?: when (val res = task.resourceInfo) {
+                            is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
+                            is ParaboxResourceInfo.ParaboxSyncedInfo ->
+                                (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                            else -> null
+                        }
+                } else null
+            }
+            TransferTaskItem(
+                modifier = Modifier
+                    .padding(horizontal = horizontalPadding)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = topRadius,
+                            topEnd = topRadius,
+                            bottomEnd = bottomRadius,
+                            bottomStart = bottomRadius,
+                        )
+                    )
+                    .animateItem(),
+                task = task,
+                containerColor = cardColor,
+                videoThumbnailModel = thumbModel,
+                onPause = { onEvent(FilePageEvent.PauseTransfer(task.taskId)) },
+                onResume = { onEvent(FilePageEvent.ResumeTransfer(task.taskId)) },
+                onCancel = { onEvent(FilePageEvent.CancelTransfer(task.taskId)) },
+                onDelete = { onEvent(FilePageEvent.DeleteTransfer(task.taskId)) },
+                onOpen = { onEvent(FilePageEvent.OpenCompletedTask(task)) },
+                onShare = { onEvent(FilePageEvent.ShareCompletedTask(task)) },
+                onShowDetail = { onEvent(FilePageEvent.ShowTaskDetail(task)) },
+            )
+        }
+        if (transferTasks.size > maxCollapsedTransfers) {
+            item(key = "section_transfer_expand_toggle") {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding)
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = 3.dp,
+                                topEnd = 3.dp,
+                                bottomStart = 24.dp,
+                                bottomEnd = 24.dp,
+                            )
+                        ),
+                    color = cardColor,
+                    onClick = { onEvent(FilePageEvent.SetTransferBlockExpanded(!state.transferBlockExpanded)) },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (state.transferBlockExpanded) "收起" else "查看全部 (${transferTasks.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (state.transferTasks.any { it.status == TransferStatus.COMPLETED || it.status == TransferStatus.CANCELLED }) {
+        item(key = "section_transfer_footer") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                TextButton(onClick = { onEvent(FilePageEvent.ClearCompletedTransfers) }) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "清空已完成")
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.workRecentSection(
+    state: FilePageState,
+    recentItems: List<WorkMediaItem>,
+    horizontalPadding: Dp,
+    cardColor: Color,
+    onEvent: (FilePageEvent) -> Unit,
+) {
+    item(key = "section_recent_header") {
+        WorkSectionHeader(
+            title = "最近接收",
+            horizontalPadding = horizontalPadding,
+        )
+    }
+    item(key = "section_recent_chips") {
+        LazyRow(
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 8.dp),
+        ) {
+            item(key = "chip_recent_pick_chat") {
+                val selectedChat = state.recentChat
+                MyFilterChip(
+                    modifier = Modifier.padding(end = 8.dp),
+                    selected = selectedChat != null,
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (selectedChat == null) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Forum,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text("选择会话")
+                            } else {
+                                Text(
+                                    text = "会话: ${selectedChat.name}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        if (selectedChat != null) {
+                            onEvent(FilePageEvent.SelectRecentChat(null))
+                        } else {
+                            onEvent(FilePageEvent.OpenChatPickerDialog(true, ChatPickerTarget.RECENT))
+                        }
+                    },
+                )
+            }
+            items(WorkFileCategory.entries) { category ->
+                MyFilterChip(
+                    modifier = Modifier.padding(end = 8.dp),
+                    selected = state.recentCategory == category,
+                    label = { Text(category.label) },
+                    onClick = { onEvent(FilePageEvent.SelectRecentCategory(category)) },
+                )
+            }
+        }
+    }
+
+    if (recentItems.isEmpty()) {
+        item(key = "section_recent_empty") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding),
+                shape = RoundedCornerShape(24.dp),
+                color = cardColor,
+            ) {
+                Text(
+                    text = "暂无最近接收的视频或文件",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                )
+            }
+        }
+    } else {
+        itemsIndexed(
+            items = recentItems,
+            key = { _, item -> item.id },
+        ) { index, item ->
+            val topRadius = if (index == 0) 24.dp else 3.dp
+            val bottomRadius = if (index == recentItems.lastIndex) 24.dp else 3.dp
+            WorkMediaItemRow(
+                modifier = Modifier
+                    .padding(horizontal = horizontalPadding)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = topRadius,
+                            topEnd = topRadius,
+                            bottomEnd = bottomRadius,
+                            bottomStart = bottomRadius,
+                        )
+                    )
+                    .animateItem(),
+                item = item,
+                downloadTask = state.tasksByResourceKey[item.localDownloadResourceKey],
+                driveUploadTask = state.tasksByResourceKey[item.driveUploadResourceKey],
+                isDriveSignedIn = state.googleDrive.isSignedIn,
+                onDownloadClick = { onEvent(FilePageEvent.DownloadItem(item)) },
+                onUploadToDriveClick = { onEvent(FilePageEvent.UploadItemToGoogleDrive(item)) },
+                onOpenCompletedTask = { task -> onEvent(FilePageEvent.OpenCompletedTask(task)) },
+                onShareCompletedTask = { task -> onEvent(FilePageEvent.ShareCompletedTask(task)) },
+                onDeleteTask = { taskId -> onEvent(FilePageEvent.DeleteTransfer(taskId)) },
+                onPauseTask = { taskId -> onEvent(FilePageEvent.PauseTransfer(taskId)) },
+                onResumeTask = { taskId -> onEvent(FilePageEvent.ResumeTransfer(taskId)) },
+                onShowDetail = { onEvent(FilePageEvent.ShowItemDetail(item)) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun WorkSectionHeader(
+    title: String,
+    horizontalPadding: Dp,
+) {
+    Box(
+        modifier = Modifier.padding(
+            start = horizontalPadding,
+            end = horizontalPadding,
+            top = 16.dp,
+            bottom = 8.dp,
+        )
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }
 
+@Composable
+private fun WorkSearchContent(
+    state: FilePageState,
+    horizontalPadding: Dp,
+    onEvent: (FilePageEvent) -> Unit,
+) {
+    val results = state.searchResults
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item(key = "search_category_header") {
+            WorkSectionHeader(title = "类型", horizontalPadding = horizontalPadding)
+        }
+        item(key = "search_category_chips") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = horizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(WorkFileCategory.entries) { cat ->
+                    MyFilterChip(
+                        selected = state.searchCategory == cat,
+                        label = { Text(cat.label) },
+                        onClick = { onEvent(FilePageEvent.SelectSearchCategory(cat)) },
+                    )
+                }
+            }
+        }
+
+        item(key = "search_source_header") {
+            WorkSectionHeader(title = "来源", horizontalPadding = horizontalPadding)
+        }
+        item(key = "search_source_chips") {
+            LazyRow(
+                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Source chat selector chip -> opens ChatPickerDialog when unselected; tapping again clears selection
+                item(key = "chip_pick_chat") {
+                    val selectedChat = state.searchChat
+                    MyFilterChip(
+                        selected = selectedChat != null,
+                        label = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (selectedChat == null) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Forum,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text("选择会话")
+                                } else {
+                                    Text(
+                                        text = "会话: ${selectedChat.name}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            if (selectedChat != null) {
+                                onEvent(FilePageEvent.SelectSearchChat(null))
+                            } else {
+                                onEvent(FilePageEvent.OpenChatPickerDialog(true, ChatPickerTarget.SEARCH))
+                            }
+                        },
+                    )
+                }
+                // Source connection filter chips
+                items(state.availableConnections, key = { "conn_${it.connectionId}" }) { conn ->
+                    MyFilterChip(
+                        selected = state.searchConnectionId == conn.connectionId,
+                        label = { Text(conn.name) },
+                        onClick = { onEvent(FilePageEvent.SelectSearchConnection(conn.connectionId)) },
+                    )
+                }
+            }
+        }
+
+        item(key = "search_divider") {
+            Spacer(
+                modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 4.dp),
+            )
+        }
+
+        if (results.isEmpty()) {
+            item(key = "search_empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 36.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "未找到匹配的视频或文件",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            itemsIndexed(
+                items = results,
+                key = { _, item -> "search_${item.id}" },
+            ) { index, item ->
+                val topRadius = if (index == 0) 24.dp else 3.dp
+                val bottomRadius = if (index == results.lastIndex) 24.dp else 3.dp
+                WorkMediaItemRow(
+                    modifier = Modifier
+                        .padding(horizontal = horizontalPadding)
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = topRadius,
+                                topEnd = topRadius,
+                                bottomEnd = bottomRadius,
+                                bottomStart = bottomRadius,
+                            )
+                        )
+                        .animateItem(),
+                    item = item,
+                    downloadTask = state.tasksByResourceKey[item.localDownloadResourceKey],
+                    driveUploadTask = state.tasksByResourceKey[item.driveUploadResourceKey],
+                    isDriveSignedIn = state.googleDrive.isSignedIn,
+                    onDownloadClick = { onEvent(FilePageEvent.DownloadItem(item)) },
+                    onUploadToDriveClick = { onEvent(FilePageEvent.UploadItemToGoogleDrive(item)) },
+                    onOpenCompletedTask = { task -> onEvent(FilePageEvent.OpenCompletedTask(task)) },
+                    onShareCompletedTask = { task -> onEvent(FilePageEvent.ShareCompletedTask(task)) },
+                    onDeleteTask = { taskId -> onEvent(FilePageEvent.DeleteTransfer(taskId)) },
+                    onPauseTask = { taskId -> onEvent(FilePageEvent.PauseTransfer(taskId)) },
+                    onResumeTask = { taskId -> onEvent(FilePageEvent.ResumeTransfer(taskId)) },
+                    onShowDetail = { onEvent(FilePageEvent.ShowItemDetail(item)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkCloudStatusCard(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    serviceName: String,
+    accountName: String?,
+    accountEmail: String?,
+    avatarUrl: String?,
+    totalSpace: Long,
+    usedSpace: Long,
+    remainingSpace: Long,
+    appUsedSpace: Long,
+    isRefreshing: Boolean,
+    errorMessage: String?,
+    onRefreshClick: () -> Unit,
+    onCardClick: () -> Unit,
+) {
+    val usedFraction = if (totalSpace > 0L) {
+        (usedSpace.toFloat() / totalSpace.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Surface(
+        shape = shape,
+        color = containerColor,
+        onClick = onCardClick,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!avatarUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = avatarUrl,
+                        contentDescription = serviceName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CloudDone,
+                            contentDescription = serviceName,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = serviceName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val identity = listOfNotNull(
+                        accountName?.takeIf { it.isNotBlank() && it != serviceName },
+                        accountEmail?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (identity.isNotBlank()) {
+                        Text(
+                            text = identity,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    IconButton(onClick = onRefreshClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "刷新空间",
+                        )
+                    }
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { usedFraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                strokeCap = StrokeCap.Round,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (totalSpace > 0L) {
+                        "剩余 ${FileUtil.formatFileSize(remainingSpace)} / 共 ${FileUtil.formatFileSize(totalSpace)}"
+                    } else {
+                        "已使用 ${FileUtil.formatFileSize(usedSpace)}"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (appUsedSpace > 0L) {
+                    Text(
+                        text = "Parabox 占用 ${FileUtil.formatFileSize(appUsedSpace)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TransferTaskItem(
+    modifier: Modifier = Modifier,
+    task: TransferTaskEntity,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    videoThumbnailModel: Any? = null,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onShowDetail: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    var menuExpanded by rememberSaveable("transfer_menu_${task.taskId}") { mutableStateOf(false) }
+
+    val isUpload = task.direction == TransferDirection.UPLOAD
+    val isGoogleDrive = task.destination == TransferDestination.GOOGLE_DRIVE ||
+        task.destination == TransferDestination.ONEDRIVE
+    val isActive = TransferStatus.isActive(task.status)
+    val isPaused = task.status == TransferStatus.PAUSED
+    val isCompleted = task.status == TransferStatus.COMPLETED
+    val hasLocalFile = !task.localUri.isNullOrBlank()
+    val rawProgress = if (task.totalBytes > 0L) {
+        (task.transferredBytes.toFloat() / task.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "transfer_ring_progress",
+    )
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = LocalIndication.current,
+                onClick = {
+                    if (isCompleted && hasLocalFile) {
+                        onOpen()
+                    }
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menuExpanded = true
+                },
+            ),
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Circular avatar with ring progress around it (matching WorkMediaItemRow)
+            Box(
+                modifier = Modifier.size(54.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isActive || isPaused) {
+                    CircularProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier.fillMaxSize(),
+                        color = if (isGoogleDrive) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeWidth = 3.dp,
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
+
+                if (task.mediaType == TransferMediaType.VIDEO) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF23272F), Color(0xFF14171C)))
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (videoThumbnailModel != null) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(videoThumbnailModel)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = task.fileName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.52f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isGoogleDrive) MaterialTheme.colorScheme.tertiaryContainer
+                                else MaterialTheme.colorScheme.primaryContainer
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = fileIconForExtension(task.extension),
+                            contentDescription = null,
+                            tint = if (isGoogleDrive) MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = task.fileName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    val directionIcon = when {
+                        isUpload && isGoogleDrive -> Icons.Outlined.CloudUpload
+                        isUpload -> Icons.Outlined.Upload
+                        else -> Icons.Outlined.Download
+                    }
+                    Icon(
+                        imageVector = directionIcon,
+                        contentDescription = null,
+                        tint = if (task.status == TransferStatus.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(14.dp),
+                    )
+                    val subtitle = buildString {
+                        when (task.status) {
+                            TransferStatus.RUNNING, TransferStatus.PENDING -> {
+                                append(FileUtil.formatFileSize(task.transferredBytes))
+                                if (task.totalBytes > 0L) {
+                                    append(" / ${FileUtil.formatFileSize(task.totalBytes)}")
+                                }
+                                if (task.speedBytesPerSec > 0L) {
+                                    append(" · ${FileUtil.formatFileSize(task.speedBytesPerSec)}/s")
+                                }
+                            }
+                            TransferStatus.PAUSED -> {
+                                append("已暂停")
+                                if (task.totalBytes > 0L) {
+                                    val pct = ((task.transferredBytes * 100L) / task.totalBytes).coerceIn(0, 100)
+                                    append(" ($pct%)")
+                                }
+                            }
+                            TransferStatus.COMPLETED -> {
+                                append(if (task.totalBytes > 0L) FileUtil.formatFileSize(task.totalBytes) else "已完成")
+                                if (isGoogleDrive) append(" · Google Drive")
+                            }
+                            TransferStatus.FAILED -> {
+                                append("失败: ${task.errorMessage ?: "未知错误"}")
+                            }
+                            TransferStatus.CANCELLED -> append("已取消")
+                        }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (task.status == TransferStatus.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                when (task.status) {
+                    TransferStatus.RUNNING, TransferStatus.PENDING -> {
+                        if (!isUpload) {
+                            FilledTonalIconButton(onClick = onPause, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Outlined.Pause, contentDescription = "暂停", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        FilledTonalIconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Outlined.Close, contentDescription = "取消", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    TransferStatus.PAUSED, TransferStatus.FAILED, TransferStatus.CANCELLED -> {
+                        FilledTonalIconButton(onClick = onResume, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = if (task.status == TransferStatus.PAUSED) Icons.Outlined.PlayArrow else Icons.Outlined.Refresh,
+                                contentDescription = "继续/重试",
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    TransferStatus.COMPLETED -> Unit
+                }
+
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = "更多操作",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    CascadeDropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        if (isCompleted && hasLocalFile) {
+                            DropdownMenuItem(
+                                text = { Text("分享") },
+                                leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onShare()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("删除") },
+                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("详细信息") },
+                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onShowDetail()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransferTaskDetailDialog(
+    task: TransferTaskEntity,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val isUpload = task.direction == TransferDirection.UPLOAD
+    val isGoogleDrive = task.destination == TransferDestination.GOOGLE_DRIVE
+    val isOneDrive = task.destination == TransferDestination.ONEDRIVE
+    val rows = buildList<Pair<String, String>> {
+        add("文件名" to task.fileName)
+        add("MIME" to task.mimeType)
+        add("大小" to if (task.totalBytes > 0L) FileUtil.formatFileSize(task.totalBytes) else FileUtil.formatFileSize(task.transferredBytes))
+        add(
+            "传输方向" to when {
+                isUpload && isGoogleDrive -> "上传至 Google Drive"
+                isUpload && isOneDrive -> "上传至 Microsoft OneDrive"
+                isUpload -> "发送至会话"
+                else -> "下载到本地"
+            }
+        )
+        add(
+            "状态" to when (task.status) {
+                TransferStatus.RUNNING, TransferStatus.PENDING -> "进行中 (${FileUtil.formatFileSize(task.transferredBytes)})"
+                TransferStatus.PAUSED -> "已暂停 (${FileUtil.formatFileSize(task.transferredBytes)})"
+                TransferStatus.COMPLETED -> "已完成"
+                TransferStatus.FAILED -> "失败：${task.errorMessage ?: "未知错误"}"
+                TransferStatus.CANCELLED -> "已取消"
+                else -> "未知"
+            }
+        )
+        task.connectionName?.takeIf { it.isNotBlank() }?.let { add("来源连接" to it) }
+        task.chatName?.takeIf { it.isNotBlank() }?.let { add("来源会话" to it) }
+        add("创建时间" to task.createdAt.toFormattedTime(context))
+    }
+
+    com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(imageVector = Icons.Outlined.Info, contentDescription = null) },
+        title = { Text("详细信息") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows.forEach { (label, value) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(68.dp),
+                        )
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("关闭")
+            }
+        },
+    )
+}
+
+/**
+ * Material Design You wavy linear progress indicator with smooth progress animation.
+ * Renders a flowing sine wave while [isRunning] is true and smoothly flattens when paused.
+ */
+@Composable
+internal fun MaterialYouWavyProgressIndicator(
+    progress: Float,
+    isRunning: Boolean,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    modifier: Modifier = Modifier,
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "wavy_progress_value",
+    )
+    val waveAmplitudeScale by animateFloatAsState(
+        targetValue = if (isRunning) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "wavy_progress_amplitude",
+    )
+    val infiniteTransition = rememberInfiniteTransition(label = "wavy_progress_phase_transition")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * kotlin.math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wavy_progress_phase",
+    )
+
+    Canvas(
+        modifier = modifier.height(10.dp),
+    ) {
+        val centerY = size.height / 2f
+        val strokePx = 3.5.dp.toPx()
+        val pad = strokePx / 2f
+        val usableWidth = (size.width - pad * 2f).coerceAtLeast(1f)
+        val activeEnd = pad + usableWidth * animatedProgress
+        val gapPx = 5.dp.toPx()
+
+        // Inactive track
+        val inactiveStart = if (animatedProgress > 0.005f) {
+            (activeEnd + gapPx).coerceAtMost(size.width - pad)
+        } else {
+            pad
+        }
+        if (inactiveStart < size.width - pad) {
+            drawLine(
+                color = trackColor,
+                start = Offset(inactiveStart, centerY),
+                end = Offset(size.width - pad, centerY),
+                strokeWidth = strokePx,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        // Active wavy track
+        if (activeEnd > pad + 1f) {
+            val maxAmpPx = 2.4.dp.toPx() * waveAmplitudeScale
+            if (maxAmpPx < 0.25f) {
+                drawLine(
+                    color = activeColor,
+                    start = Offset(pad, centerY),
+                    end = Offset(activeEnd, centerY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round,
+                )
+            } else {
+                val wavelengthPx = 22.dp.toPx()
+                val stepPx = 3.dp.toPx()
+                val path = Path()
+                var x = pad
+                var first = true
+                while (x <= activeEnd) {
+                    val distFromEnd = minOf(x - pad, activeEnd - x)
+                    val taper = (distFromEnd / 10.dp.toPx()).coerceIn(0f, 1f)
+                    val angle = ((x - pad) / wavelengthPx) * (2.0 * kotlin.math.PI).toFloat() - wavePhase
+                    val y = centerY + kotlin.math.sin(angle) * maxAmpPx * taper
+                    if (first) {
+                        path.moveTo(x, y)
+                        first = false
+                    } else {
+                        path.lineTo(x, y)
+                    }
+                    if (x == activeEnd) break
+                    x = (x + stepPx).coerceAtMost(activeEnd)
+                }
+                drawPath(
+                    path = path,
+                    color = activeColor,
+                    style = Stroke(
+                        width = strokePx,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun WorkMediaItemRow(
+    modifier: Modifier = Modifier,
+    item: WorkMediaItem,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    downloadTask: TransferTaskEntity?,
+    driveUploadTask: TransferTaskEntity?,
+    isDriveSignedIn: Boolean,
+    onDownloadClick: () -> Unit,
+    onUploadToDriveClick: () -> Unit,
+    onOpenCompletedTask: (TransferTaskEntity) -> Unit,
+    onShareCompletedTask: (TransferTaskEntity) -> Unit = {},
+    onDeleteTask: (String) -> Unit = {},
+    onPauseTask: (String) -> Unit,
+    onResumeTask: (String) -> Unit,
+    onShowDetail: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    var menuExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
+
+    val dlStatus = downloadTask?.status
+    val driveStatus = driveUploadTask?.status
+    val isDownloadCompleted = dlStatus == TransferStatus.COMPLETED && !downloadTask?.localUri.isNullOrBlank()
+    val activeTask = when {
+        dlStatus == TransferStatus.RUNNING || dlStatus == TransferStatus.PENDING || dlStatus == TransferStatus.PAUSED -> downloadTask
+        driveStatus == TransferStatus.RUNNING || driveStatus == TransferStatus.PENDING -> driveUploadTask
+        else -> null
+    }
+    val rawRingProgress: Float? = activeTask?.let { task ->
+        if (task.totalBytes > 0L) {
+            (task.transferredBytes.toFloat() / task.totalBytes.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+    }
+    val animatedRingProgress by animateFloatAsState(
+        targetValue = rawRingProgress ?: 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "work_item_ring_progress",
+    )
+    val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = LocalIndication.current,
+                onClick = {
+                    when {
+                        isDownloadCompleted -> onOpenCompletedTask(downloadTask!!)
+                        item.isVideo && item.videoElement != null ->
+                            VideoPlayerActivity.launch(context, item.videoElement, view, null)
+                        else -> onDownloadClick()
+                    }
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menuExpanded = true
+                },
+            ),
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Circular 48.dp thumbnail/icon with smoothly animated determinate progress ring wrapping around it
+            Box(
+                modifier = Modifier.size(54.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (rawRingProgress != null) {
+                    CircularProgressIndicator(
+                        progress = { animatedRingProgress },
+                        modifier = Modifier.fillMaxSize(),
+                        color = if (activeTask?.destination == TransferDestination.GOOGLE_DRIVE) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeWidth = 3.dp,
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
+
+                if (item.isVideo) {
+                    val thumbModel: Any? = remember(item.thumbnailResourceInfo, item.resourceInfo) {
+                        item.thumbnailResourceInfo?.getModel() ?: when (val res = item.resourceInfo) {
+                            is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
+                            is ParaboxResourceInfo.ParaboxSyncedInfo ->
+                                (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                            else -> null
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF23272F), Color(0xFF14171C)))
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (thumbModel != null) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(thumbModel)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = item.fileName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.52f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayArrow,
+                                contentDescription = "播放",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = fileIconForExtension(item.extension),
+                            contentDescription = item.category.label,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Middle: filename + prioritized [connection tag] + [type & size] + ellipsized [chat name]
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = item.fileName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // Source extension tag
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                    ) {
+                        Text(
+                            text = item.connectionName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                    // Prioritize type & size so they are never truncated by long group names
+                    val typeAndSize = buildString {
+                        append(item.category.label)
+                        if (item.fileSize > 0L) {
+                            append(" · ")
+                            append(FileUtil.formatFileSize(item.fileSize))
+                        }
+                    }
+                    Text(
+                        text = typeAndSize,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    // Ellipsized source chat name takes remaining space
+                    Text(
+                        text = "· ${item.chatName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = secondaryTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            // Trailing: timestamp + MoreVert menu button (no spinning indicator)
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = item.timestamp.toFormattedTime(context),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryTextColor,
+                    maxLines = 1,
+                )
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = "更多操作",
+                            tint = secondaryTextColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+
+                    CascadeDropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        when (dlStatus) {
+                            TransferStatus.RUNNING, TransferStatus.PENDING -> {
+                                DropdownMenuItem(
+                                    text = { Text("暂停下载") },
+                                    leadingIcon = { Icon(Icons.Outlined.Pause, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        downloadTask?.let { onPauseTask(it.taskId) }
+                                    },
+                                )
+                            }
+                            TransferStatus.PAUSED -> {
+                                DropdownMenuItem(
+                                    text = { Text("继续下载") },
+                                    leadingIcon = { Icon(Icons.Outlined.PlayArrow, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        downloadTask?.let { onResumeTask(it.taskId) }
+                                    },
+                                )
+                            }
+                            TransferStatus.COMPLETED -> {
+                                if (!downloadTask?.localUri.isNullOrBlank()) {
+                                    DropdownMenuItem(
+                                        text = { Text("分享") },
+                                        leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onShareCompletedTask(downloadTask!!)
+                                        },
+                                    )
+                                }
+                                downloadTask?.let { t ->
+                                    DropdownMenuItem(
+                                        text = { Text("删除") },
+                                        leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onDeleteTask(t.taskId)
+                                        },
+                                    )
+                                }
+                            }
+                            else -> {
+                                DropdownMenuItem(
+                                    text = { Text("下载到本地") },
+                                    leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDownloadClick()
+                                    },
+                                )
+                            }
+                        }
+
+                        if (isDriveSignedIn) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (driveStatus == TransferStatus.COMPLETED) "重新上传到 Google Drive"
+                                        else "上传到 Google Drive"
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (driveStatus == TransferStatus.COMPLETED) {
+                                            Icons.Outlined.CheckCircle
+                                        } else {
+                                            Icons.Outlined.CloudUpload
+                                        },
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onUploadToDriveClick()
+                                },
+                            )
+                        }
+
+                        DropdownMenuItem(
+                            text = { Text("详细信息") },
+                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onShowDetail()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkMediaItemDetailDialog(
+    item: WorkMediaItem,
+    downloadTask: TransferTaskEntity?,
+    driveUploadTask: TransferTaskEntity?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val rows = buildList<Pair<String, String>> {
+        add("文件名" to item.fileName)
+        val typeText = buildString {
+            append(item.category.label)
+            if (item.extension.isNotBlank()) append(" (${item.extension.uppercase()})")
+        }
+        add("类型" to typeText)
+        add("MIME" to item.mimeType)
+        add("大小" to if (item.fileSize > 0L) FileUtil.formatFileSize(item.fileSize) else "未知")
+        if (item.isVideo && item.durationMs > 0L) {
+            add("时长" to com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.formatDuration(item.durationMs))
+        }
+        if (item.isVideo && item.width > 0 && item.height > 0) {
+            add("分辨率" to "${item.width} × ${item.height}")
+        }
+        add("来源连接" to item.connectionName)
+        add("来源会话" to item.chatName)
+        add("接收时间" to item.timestamp.toFormattedTime(context))
+        val downloadStatusText = when (downloadTask?.status) {
+            TransferStatus.RUNNING, TransferStatus.PENDING -> "下载中 (${FileUtil.formatFileSize(downloadTask.transferredBytes)})"
+            TransferStatus.PAUSED -> "已暂停 (${FileUtil.formatFileSize(downloadTask.transferredBytes)})"
+            TransferStatus.COMPLETED -> "已下载到本地"
+            TransferStatus.FAILED -> "下载失败：${downloadTask.errorMessage ?: "未知错误"}"
+            else -> "未下载"
+        }
+        add("本地状态" to downloadStatusText)
+        if (driveUploadTask != null) {
+            val driveText = when (driveUploadTask.status) {
+                TransferStatus.RUNNING, TransferStatus.PENDING -> "上传中"
+                TransferStatus.COMPLETED -> "已备份至 Google Drive"
+                TransferStatus.FAILED -> "上传失败：${driveUploadTask.errorMessage ?: "未知错误"}"
+                else -> "未上传"
+            }
+            add("云端状态" to driveText)
+        }
+    }
+
+    com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+            )
+        },
+        title = { Text("详细信息") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows.forEach { (label, value) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(68.dp),
+                        )
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("关闭")
+            }
+        },
+    )
+}
+
+internal fun fileIconForExtension(extension: String): ImageVector {
+    return when (extension.lowercase()) {
+        "mp4", "m4v", "mkv", "webm", "mov", "avi" -> Icons.Outlined.VideoFile
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv" -> Icons.Outlined.Description
+        "zip", "rar", "7z", "tar", "gz", "apk" -> Icons.Outlined.FolderZip
+        "mp3", "wav", "m4a", "flac", "ogg", "opus", "aac" -> Icons.Outlined.AudioFile
+        else -> Icons.AutoMirrored.Outlined.InsertDriveFile
+    }
+}

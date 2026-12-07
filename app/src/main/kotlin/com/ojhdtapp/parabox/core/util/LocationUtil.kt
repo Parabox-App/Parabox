@@ -92,17 +92,17 @@ class LocationUtil @Inject constructor(
 }
 
 private fun Address.getAddress(): String {
-    return buildString {
-        append(getAddressLine(0))
-        append(", ")
-        getAddressLine(1)?.takeIf { !it.contains("null") }?.let {
-            append(it)
-            append(", ")
-        }
-        append(locality)
-        append(", ")
-        append(adminArea)
-        append(", ")
-        append(countryName)
-    }
+    val line0 = getAddressLine(0)?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+    if (line0 != null) return line0
+    return listOfNotNull(
+        featureName,
+        thoroughfare,
+        subLocality,
+        locality,
+        adminArea,
+        countryName,
+    ).map { it.trim() }
+        .filter { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+        .distinct()
+        .joinToString(", ")
 }

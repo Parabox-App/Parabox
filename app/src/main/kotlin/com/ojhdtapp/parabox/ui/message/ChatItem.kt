@@ -56,7 +56,7 @@ fun ChatItem(
     isSelected: Boolean = false,
     isEditing: Boolean = false,
     isExpanded: Boolean = false,
-    enableMarqueeEffectOnChatName: Boolean = true,
+    enableMarqueeEffectOnChatName: Boolean = false,
     username: String = "",
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
@@ -143,7 +143,11 @@ fun ChatItem(
             ) {
                 Text(
                     modifier = if (enableMarqueeEffectOnChatName) {
-                        Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                        Modifier.basicMarquee(
+                            iterations = 2,
+                            repeatDelayMillis = 3000,
+                            initialDelayMillis = 1500,
+                        )
                     } else {
                         Modifier
                     },

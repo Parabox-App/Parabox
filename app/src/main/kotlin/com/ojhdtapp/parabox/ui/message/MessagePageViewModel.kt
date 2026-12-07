@@ -12,10 +12,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.libraries.places.api.model.AutocompleteSessionToken
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.core.util.LocationUtil
+import com.ojhdtapp.parabox.core.util.PlaceCandidate
+import com.ojhdtapp.parabox.core.util.PlacesSearchService
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.buildFileName
 import com.ojhdtapp.parabox.domain.model.Chat
@@ -86,10 +89,27 @@ class MessagePageViewModel @Inject constructor(
     val getContact: GetContact,
     val updateChat: UpdateChat,
     val locationUtil: LocationUtil,
+    val placesSearchService: PlacesSearchService,
     val fileUtil: FileUtil,
     val extensionManager: ExtensionManager,
     val mainRepository: MainRepository,
+    val messageRepository: com.ojhdtapp.parabox.domain.repository.MessageRepository,
+    val transferManager: com.ojhdtapp.parabox.domain.service.transfer.TransferManager,
+    val messageForwardHelper: com.ojhdtapp.parabox.domain.service.forward.MessageForwardHelper,
 ) : BaseViewModel<MessagePageState, MessagePageEvent, MessagePageEffect>() {
+
+    init {
+        viewModelScope.launch {
+            transferManager.observeAllTasks().collect { tasks ->
+                val map = buildMap {
+                    tasks.forEach { t ->
+                        if (!containsKey(t.resourceKey)) put(t.resourceKey, t)
+                    }
+                }
+                sendEvent(MessagePageEvent.UpdateTransferTaskMap(map))
+            }
+        }
+    }
 
     @Volatile
     private var activeFocusedChat: Chat? = null
@@ -721,11 +741,24 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.UpdateAudioRecorderState -> {
+                if (event.state is AudioRecorderState.Ready) {
+                    com.ojhdtapp.parabox.core.util.audio.AudioRecorder.resetState()
+                }
                 state.copy(
                     chatDetail = state.chatDetail.copy(
                         editAreaState = state.chatDetail.editAreaState.copy(
-                            audioRecorderState = event.state
+                            audioRecorderState = event.state,
+                            recordedAudioFile = if (event.state is AudioRecorderState.Ready) null else state.chatDetail.editAreaState.recordedAudioFile,
+                            recordedAudioDurationMs = if (event.state is AudioRecorderState.Ready) 0L else state.chatDetail.editAreaState.recordedAudioDurationMs,
                         )
+                    )
+                )
+            }
+
+            MessagePageEvent.ConsumeAudioPlayButtonAnimation -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        animateAudioPlayButtonUri = null,
                     )
                 )
             }
@@ -763,6 +796,163 @@ class MessagePageViewModel @Inject constructor(
                         )
                     )
                 )
+            }
+
+            is MessagePageEvent.UpdateInfoMediaSnapshotList -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        infoAreaState = state.chatDetail.infoAreaState.copy(
+                            mediaSnapshotList = event.list,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateInfoFileSnapshotList -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        infoAreaState = state.chatDetail.infoAreaState.copy(
+                            fileSnapshotList = event.list,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateTransferTaskMap -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        transferTasksByResourceKey = event.map,
+                    )
+                )
+            }
+
+            is MessagePageEvent.DownloadFile -> {
+                val chat = state.chatDetail.chat
+                val existingKey = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                    event.file.resourceInfo,
+                    com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                    event.file.name,
+                )
+                val existing = state.chatDetail.transferTasksByResourceKey[existingKey]
+                if (existing?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !existing.localUri.isNullOrBlank()) {
+                    if (!FileUtil.openFileWithSystem(context, existing.localUri, existing.mimeType)) {
+                        sendEffect(MessagePageEffect.ShowSnackBar("无法打开文件，请确认文件仍在本地"))
+                    }
+                    return state
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val connName = extensionManager.connectionFlow.value
+                        .firstOrNull { it.connectionId == chat?.extensionId }
+                        ?.let { it.alias.ifBlank { it.name } }
+                    val task = transferManager.enqueueDownload(
+                        resourceInfo = event.file.resourceInfo,
+                        fileName = event.file.name,
+                        fileSize = event.file.size,
+                        mimeType = FileUtil.resolveMimeType(event.file.name),
+                        mediaType = com.ojhdtapp.parabox.data.local.entity.TransferMediaType.FILE,
+                        chatId = chat?.chatId,
+                        chatName = chat?.name,
+                        connectionName = connName,
+                        messageId = event.messageId,
+                    )
+                    if (task.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !task.localUri.isNullOrBlank()) {
+                        withContext(Dispatchers.Main) {
+                            FileUtil.openFileWithSystem(context, task.localUri, task.mimeType)
+                        }
+                    } else {
+                        sendEffect(MessagePageEffect.ShowSnackBar("开始下载：${event.file.name}"))
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.DownloadVideo -> {
+                val chat = state.chatDetail.chat
+                val name = event.video.fileName?.ifBlank { null } ?: "video_${System.currentTimeMillis()}.mp4"
+                val existingKey = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                    event.video.resourceInfo,
+                    com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                    name,
+                )
+                val existing = state.chatDetail.transferTasksByResourceKey[existingKey]
+                if (existing?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !existing.localUri.isNullOrBlank()) {
+                    if (!FileUtil.openFileWithSystem(context, existing.localUri, existing.mimeType)) {
+                        sendEffect(MessagePageEffect.ShowSnackBar("无法打开视频，请确认文件仍在本地"))
+                    }
+                    return state
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    val connName = extensionManager.connectionFlow.value
+                        .firstOrNull { it.connectionId == chat?.extensionId }
+                        ?.let { it.alias.ifBlank { it.name } }
+                    val task = transferManager.enqueueDownload(
+                        resourceInfo = event.video.resourceInfo,
+                        fileName = name,
+                        fileSize = event.video.fileSize,
+                        mimeType = event.video.mimeType ?: FileUtil.resolveMimeType(name, "video/mp4"),
+                        mediaType = com.ojhdtapp.parabox.data.local.entity.TransferMediaType.VIDEO,
+                        chatId = chat?.chatId,
+                        chatName = chat?.name,
+                        connectionName = connName,
+                        messageId = event.messageId,
+                    )
+                    if (task.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !task.localUri.isNullOrBlank()) {
+                        withContext(Dispatchers.Main) {
+                            FileUtil.openFileWithSystem(context, task.localUri, task.mimeType)
+                        }
+                    } else {
+                        sendEffect(MessagePageEffect.ShowSnackBar("开始下载视频：$name"))
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.UploadFileToGoogleDrive -> {
+                val chat = state.chatDetail.chat
+                viewModelScope.launch(Dispatchers.IO) {
+                    val connName = extensionManager.connectionFlow.value
+                        .firstOrNull { it.connectionId == chat?.extensionId }
+                        ?.let { it.alias.ifBlank { it.name } }
+                    val res = transferManager.enqueueGoogleDriveUpload(
+                        resourceInfo = event.file.resourceInfo,
+                        fileName = event.file.name,
+                        fileSize = event.file.size,
+                        mimeType = FileUtil.resolveMimeType(event.file.name),
+                        mediaType = com.ojhdtapp.parabox.data.local.entity.TransferMediaType.FILE,
+                        chatId = chat?.chatId,
+                        chatName = chat?.name,
+                        connectionName = connName,
+                        messageId = event.messageId,
+                    )
+                    sendEffect(
+                        MessagePageEffect.ShowSnackBar(
+                            if (res.isSuccess) "已开始上传到 Google Drive：${event.file.name}"
+                            else res.exceptionOrNull()?.message ?: "请先在「工作」页登录 Google Drive"
+                        )
+                    )
+                }
+                state
+            }
+
+            is MessagePageEvent.PauseTransfer -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    transferManager.pauseTransfer(event.taskId)
+                }
+                state
+            }
+
+            is MessagePageEvent.ResumeTransfer -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    transferManager.resumeTransfer(event.taskId)
+                }
+                state
+            }
+
+            is MessagePageEvent.OpenDownloadedFile -> {
+                if (!FileUtil.openFileWithSystem(context, event.uri, event.mimeType)) {
+                    sendEffect(MessagePageEffect.ShowSnackBar("无法打开文件，请确认文件仍在本地"))
+                }
+                state
             }
 
             is MessagePageEvent.AddMeme -> {
@@ -871,6 +1061,33 @@ class MessagePageViewModel @Inject constructor(
                                 context.getString(R.string.save_to_local_error),
                                 Toast.LENGTH_SHORT,
                             ).show()
+                        }
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.CopyTextToClipboard -> {
+                if (event.text.isNotBlank()) {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Parabox Message", event.text))
+                    if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
+                        Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.CopyImageToClipboard -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val copied = fileUtil.copyImageToClipboard(event.image)
+                    withContext(Dispatchers.Main) {
+                        if (copied) {
+                            if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
+                                Toast.makeText(context, "图片已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            Toast.makeText(context, "复制图片失败", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -1060,6 +1277,10 @@ class MessagePageViewModel @Inject constructor(
                     return state
                 }
                 val durationSec = ((event.durationMs + 500L) / 1000L).coerceAtLeast(1L)
+                val waveform = com.ojhdtapp.parabox.core.util.audio.AudioRecorder.consumeFinalWaveform()
+                if (waveform.isNotEmpty()) {
+                    com.ojhdtapp.parabox.core.util.audio.AudioWaveformCache.put(uri.toString(), waveform)
+                }
                 val audioElement = ParaboxAudio(
                     length = durationSec,
                     fileName = event.audioFile.name,
@@ -1073,8 +1294,10 @@ class MessagePageViewModel @Inject constructor(
                     return state
                 }
                 dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
+                com.ojhdtapp.parabox.core.util.audio.AudioRecorder.resetState()
                 state.copy(
                     chatDetail = state.chatDetail.copy(
+                        animateAudioPlayButtonUri = uri.toString(),
                         editAreaState = state.chatDetail.editAreaState.copy(
                             audioRecorderState = AudioRecorderState.Ready,
                             recordedAudioFile = null,
@@ -1280,8 +1503,10 @@ class MessagePageViewModel @Inject constructor(
                         editAreaState = state.chatDetail.editAreaState.copy(
                             locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
                                 selectedLocation = event.location,
+                                selectedLocationName = "",
                                 selectedLocationAddress = "",
-                                selectedLocationAddressLoadState = LoadState.LOADING
+                                selectedLocationAddressLoadState = LoadState.LOADING,
+                                showSearchDropdown = false,
                             )
                         ),
                     )
@@ -1297,6 +1522,357 @@ class MessagePageViewModel @Inject constructor(
                                 selectedLocationAddressLoadState = event.loadState
                             )
                         ),
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateLocationSearchQuery -> {
+                val query = event.query
+                triggerLocationPlaceSearch(query, state.chatDetail.editAreaState.locationPickerState)
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                searchQuery = query,
+                                isSearching = query.isNotBlank(),
+                                showSearchDropdown = query.isNotBlank(),
+                                searchCandidates = if (query.isBlank()) {
+                                    emptyList()
+                                } else {
+                                    state.chatDetail.editAreaState.locationPickerState.searchCandidates
+                                },
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateLocationSearchCandidates -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                searchCandidates = event.candidates,
+                                isSearching = event.isSearching,
+                                showSearchDropdown = event.showDropdown,
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.SelectPlaceCandidate -> {
+                resolveSelectedPlaceCandidate(event.candidate)
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                selectedLocationName = event.candidate.primaryText,
+                                selectedLocationAddress = event.candidate.secondaryText,
+                                selectedLocationAddressLoadState = LoadState.LOADING,
+                                showSearchDropdown = false,
+                                isSearching = false,
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.ApplyResolvedPlace -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                selectedLocation = event.location,
+                                selectedLocationName = event.name,
+                                selectedLocationAddress = event.address,
+                                selectedLocationAddressLoadState = LoadState.SUCCESS,
+                                showSearchDropdown = false,
+                                cameraMoveNonce = state.chatDetail.editAreaState.locationPickerState.cameraMoveNonce + 1,
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.ClearLocationSearch -> {
+                locationSearchJob?.cancel()
+                locationSearchSessionToken = null
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            locationPickerState = state.chatDetail.editAreaState.locationPickerState.copy(
+                                searchQuery = "",
+                                searchCandidates = emptyList(),
+                                isSearching = false,
+                                showSearchDropdown = false,
+                            )
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.OpenLocationPreviewer -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        locationPreviewerState = MessagePageState.LocationPreviewerState(
+                            visible = true,
+                            location = event.location,
+                            expandMenu = false,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.CloseLocationPreviewer -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        locationPreviewerState = MessagePageState.LocationPreviewerState(
+                            visible = false,
+                            location = null,
+                            expandMenu = false,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.ExpandLocationPreviewerMenu -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        locationPreviewerState = state.chatDetail.locationPreviewerState.copy(
+                            expandMenu = event.expand,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.LoadForwardMessage -> {
+                if (event.forwardId.isBlank() || event.forwardId in state.chatDetail.loadingForwardIds) {
+                    state
+                } else {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val connection = findConnectionSuccess(event.extensionId)
+                        if (connection == null) {
+                            sendEvent(
+                                MessagePageEvent.OnForwardMessageLoadFailed(
+                                    forwardId = event.forwardId,
+                                    errorMessage = "当前扩展未连接，无法加载转发内容",
+                                )
+                            )
+                            return@launch
+                        }
+                        val loaded = runCatching {
+                            connection.queryForwardBundle(event.forwardId)
+                        }.getOrNull()
+                        if (loaded == null) {
+                            sendEvent(
+                                MessagePageEvent.OnForwardMessageLoadFailed(
+                                    forwardId = event.forwardId,
+                                    errorMessage = "未能获取到转发消息内容",
+                                )
+                            )
+                        } else {
+                            if (event.messageId > 0L) {
+                                runCatching {
+                                    messageRepository.updateLoadedForward(
+                                        messageId = event.messageId,
+                                        targetForwardId = event.forwardId,
+                                        loadedForward = loaded,
+                                    )
+                                }
+                            }
+                            sendEvent(
+                                MessagePageEvent.OnForwardMessageLoaded(
+                                    forwardId = event.forwardId,
+                                    loaded = loaded,
+                                )
+                            )
+                        }
+                    }
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            loadingForwardIds = state.chatDetail.loadingForwardIds + event.forwardId,
+                            forwardErrors = state.chatDetail.forwardErrors - event.forwardId,
+                        )
+                    )
+                }
+            }
+
+            is MessagePageEvent.OnForwardMessageLoaded -> {
+                val updatedStack = if (state.chatDetail.forwardViewerState.stack.isNotEmpty()) {
+                    com.ojhdtapp.parabox.domain.util.ForwardTreeUpdater.replaceInStack(
+                        stack = state.chatDetail.forwardViewerState.stack,
+                        targetForwardId = event.forwardId,
+                        loadedForward = event.loaded,
+                    )
+                } else {
+                    state.chatDetail.forwardViewerState.stack
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        loadingForwardIds = state.chatDetail.loadingForwardIds - event.forwardId,
+                        forwardErrors = state.chatDetail.forwardErrors - event.forwardId,
+                        forwardViewerState = state.chatDetail.forwardViewerState.copy(stack = updatedStack),
+                    )
+                )
+            }
+
+            is MessagePageEvent.OnForwardMessageLoadFailed -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        loadingForwardIds = state.chatDetail.loadingForwardIds - event.forwardId,
+                        forwardErrors = state.chatDetail.forwardErrors + (event.forwardId to event.errorMessage),
+                    )
+                )
+            }
+
+            is MessagePageEvent.OpenForwardViewer -> {
+                val current = state.chatDetail.forwardViewerState
+                val nextStack = if (current.visible && current.stack.isNotEmpty()) {
+                    current.stack + event.forward
+                } else {
+                    listOf(event.forward)
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardViewerState = MessagePageState.ForwardViewerState(
+                            visible = true,
+                            rootMessageId = if (current.visible && current.rootMessageId > 0L) current.rootMessageId else event.messageId,
+                            extensionId = if (current.visible && current.extensionId > 0L) current.extensionId else event.extensionId,
+                            stack = nextStack,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.PopForwardViewer -> {
+                val current = state.chatDetail.forwardViewerState
+                if (current.stack.size > 1) {
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            forwardViewerState = current.copy(stack = current.stack.dropLast(1))
+                        )
+                    )
+                } else {
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            forwardViewerState = MessagePageState.ForwardViewerState()
+                        )
+                    )
+                }
+            }
+
+            is MessagePageEvent.CloseForwardViewer -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardViewerState = MessagePageState.ForwardViewerState()
+                    )
+                )
+            }
+
+            is MessagePageEvent.StartForwardMessages -> {
+                if (event.messages.isEmpty()) {
+                    state
+                } else {
+                    val sorted = event.messages.sortedWith(compareBy<Message> { it.timestamp }.thenBy { it.messageId })
+                    val showMode = event.askModeIfMultiple && sorted.size > 1
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val result = runCatching {
+                            getChat.repository.getAllChatsSnapshot()
+                                .filter { it.extensionId != null }
+                        }
+                        result.onSuccess { chats ->
+                            sendEvent(
+                                MessagePageEvent.UpdateForwardChatPickerData(
+                                    chats = chats,
+                                    loadState = LoadState.SUCCESS,
+                                )
+                            )
+                        }.onFailure { e ->
+                            Log.e("parabox", "Failed to load chats for forward picker", e)
+                            sendEvent(
+                                MessagePageEvent.UpdateForwardChatPickerData(
+                                    chats = emptyList(),
+                                    loadState = LoadState.ERROR,
+                                )
+                            )
+                        }
+                    }
+                    state.copy(
+                        chatDetail = state.chatDetail.copy(
+                            forwardState = MessagePageState.ForwardState(
+                                pendingMessages = sorted,
+                                showModeDialog = showMode,
+                                mode = MessagePageState.ForwardMode.INDIVIDUAL,
+                                showChatPickerDialog = !showMode,
+                                chatPickerQuery = "",
+                                chatPickerLoadState = LoadState.LOADING,
+                                allChats = emptyList(),
+                            )
+                        )
+                    )
+                }
+            }
+
+            is MessagePageEvent.SelectForwardMode -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardState = state.chatDetail.forwardState.copy(
+                            mode = event.mode,
+                            showModeDialog = false,
+                            showChatPickerDialog = true,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateForwardChatPickerQuery -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardState = state.chatDetail.forwardState.copy(
+                            chatPickerQuery = event.query,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateForwardChatPickerData -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardState = state.chatDetail.forwardState.copy(
+                            allChats = event.chats,
+                            chatPickerLoadState = event.loadState,
+                        )
+                    )
+                )
+            }
+
+            is MessagePageEvent.DismissForwardFlow -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardState = MessagePageState.ForwardState()
+                    )
+                )
+            }
+
+            is MessagePageEvent.ConfirmForwardToChat -> {
+                val pending = state.chatDetail.forwardState.pendingMessages
+                val mode = state.chatDetail.forwardState.mode
+                val sourceChat = state.chatDetail.chat
+                if (pending.isNotEmpty()) {
+                    viewModelScope.launch {
+                        executeForwardToChat(
+                            pendingMessages = pending,
+                            mode = mode,
+                            sourceChat = sourceChat,
+                            targetChat = event.targetChat,
+                        )
+                    }
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        forwardState = MessagePageState.ForwardState(),
+                        selectedMessageList = emptyList(),
                     )
                 )
             }
@@ -1644,7 +2220,12 @@ class MessagePageViewModel @Inject constructor(
     }
 
     private var locationCollectionJob: Job? = null
+    private var locationSearchJob: Job? = null
+    private var placeResolveJob: Job? = null
+    private var locationSearchSessionToken: AutocompleteSessionToken? = null
+
     private fun beginLocationCollection() {
+        locationCollectionJob?.cancel()
         locationCollectionJob = viewModelScope.launch(Dispatchers.IO) {
             locationUtil.requestLocationUpdates().collectLatest {
                 if (it is Resource.Success) {
@@ -1656,6 +2237,69 @@ class MessagePageViewModel @Inject constructor(
 
     private fun cancelLocationCollection() {
         locationCollectionJob?.cancel()
+        locationSearchJob?.cancel()
+        placeResolveJob?.cancel()
+        locationSearchSessionToken = null
+    }
+
+    private fun triggerLocationPlaceSearch(
+        query: String,
+        pickerState: MessagePageState.LocationPickerState,
+    ) {
+        locationSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            locationSearchSessionToken = null
+            return
+        }
+        val token = locationSearchSessionToken ?: placesSearchService.newSessionToken().also {
+            locationSearchSessionToken = it
+        }
+        val biasCenter = when {
+            pickerState.selectedLocation.latitude != 0.0 || pickerState.selectedLocation.longitude != 0.0 ->
+                pickerState.selectedLocation
+            pickerState.firstLocationGotten -> pickerState.currentLocation
+            else -> null
+        }
+        locationSearchJob = viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(350L)
+            val candidates = runCatching {
+                placesSearchService.searchPlaces(
+                    query = trimmed,
+                    biasCenter = biasCenter,
+                    sessionToken = token,
+                )
+            }.getOrDefault(emptyList())
+            sendEvent(
+                MessagePageEvent.UpdateLocationSearchCandidates(
+                    candidates = candidates,
+                    isSearching = false,
+                    showDropdown = true,
+                )
+            )
+        }
+    }
+
+    private fun resolveSelectedPlaceCandidate(candidate: PlaceCandidate) {
+        placeResolveJob?.cancel()
+        val token = locationSearchSessionToken ?: placesSearchService.newSessionToken()
+        locationSearchSessionToken = null
+        placeResolveJob = viewModelScope.launch(Dispatchers.IO) {
+            val detail = runCatching {
+                placesSearchService.resolveCandidate(candidate, token)
+            }.getOrNull()
+            if (detail != null) {
+                sendEvent(
+                    MessagePageEvent.ApplyResolvedPlace(
+                        location = detail.latLng,
+                        name = detail.name,
+                        address = detail.address,
+                    )
+                )
+            } else {
+                sendEvent(MessagePageEvent.UpdateSelectedLocationAddress("", LoadState.ERROR))
+            }
+        }
     }
 
     private fun queryAddressOfSelectedLocation(location: LatLng) {
@@ -1748,16 +2392,25 @@ class MessagePageViewModel @Inject constructor(
         val editState = uiState.value.chatDetail.editAreaState
         val contents = when (editState.mode) {
             EditAreaMode.LOCATION_PICKER -> {
-                val loc = editState.locationPickerState.selectedLocation
-                if (loc.latitude == 0.0 && loc.longitude == 0.0 && !editState.locationPickerState.firstLocationGotten) {
+                val pickerState = editState.locationPickerState
+                val loc = pickerState.selectedLocation
+                if (loc.latitude == 0.0 && loc.longitude == 0.0 && !pickerState.firstLocationGotten) {
                     return null
+                }
+                val placeName = pickerState.selectedLocationName.trim()
+                val placeAddress = pickerState.selectedLocationAddress.trim()
+                val resolvedName = placeName.ifBlank { placeAddress.ifBlank { null } }
+                val resolvedDescription = if (placeName.isNotBlank() && placeAddress.isNotBlank() && placeAddress != placeName) {
+                    placeAddress
+                } else {
+                    null
                 }
                 listOf(
                     ParaboxLocation(
                         latitude = loc.latitude,
                         longitude = loc.longitude,
-                        name = editState.locationPickerState.selectedLocationAddress.ifBlank { null },
-                        description = null,
+                        name = resolvedName,
+                        description = resolvedDescription,
                     )
                 )
             }
@@ -1765,6 +2418,11 @@ class MessagePageViewModel @Inject constructor(
                 val audioFile = editState.recordedAudioFile ?: return null
                 val uri = fileUtil.getUriForFile(audioFile) ?: return null
                 if (!audioFile.exists() || audioFile.length() <= 0L) return null
+                val waveform = com.ojhdtapp.parabox.core.util.audio.AudioRecorder.consumeFinalWaveform()
+                if (waveform.isNotEmpty()) {
+                    com.ojhdtapp.parabox.core.util.audio.AudioWaveformCache.put(uri.toString(), waveform)
+                }
+                com.ojhdtapp.parabox.core.util.audio.AudioRecorder.resetState()
                 val durationSec = ((editState.recordedAudioDurationMs + 500L) / 1000L).coerceAtLeast(1L)
                 listOf(
                     ParaboxAudio(
@@ -1840,6 +2498,332 @@ class MessagePageViewModel @Inject constructor(
         )
     }
 
+    private fun buildSendMessageForTarget(
+        contents: List<ParaboxMessageElement>,
+        targetChat: Chat,
+    ): SendMessage = SendMessage(
+        contents = contents,
+        chat = ParaboxChat(
+            basicInfo = ParaboxBasicInfo(
+                name = targetChat.name,
+                avatar = targetChat.avatar,
+            ),
+            type = targetChat.type,
+            uid = targetChat.uid,
+        ),
+        timestamp = System.currentTimeMillis(),
+        uuid = UUID.randomUUID().toString(),
+    )
+
+    private suspend fun executeForwardToChat(
+        pendingMessages: List<Message>,
+        mode: MessagePageState.ForwardMode,
+        sourceChat: Chat?,
+        targetChat: Chat,
+    ) {
+        val jumpCallback: () -> Unit = {
+            sendEvent(MessagePageEvent.LoadMessage(targetChat))
+        }
+        val targetExtensionId = targetChat.extensionId
+        if (targetExtensionId == null) {
+            sendEffect(
+                MessagePageEffect.ShowSnackBar(
+                    message = "转发失败：目标会话未关联扩展",
+                    label = "前往会话",
+                    callback = jumpCallback,
+                )
+            )
+            return
+        }
+
+        val targetConnection = extensionManager.connectionFlow.value
+            .firstOrNull { it.connectionId == targetExtensionId } as? Connection.ConnectionSuccess
+        if (targetConnection == null) {
+            sendEffect(
+                MessagePageEffect.ShowSnackBar(
+                    message = "转发失败：目标会话扩展未连接",
+                    label = "前往会话",
+                    callback = jumpCallback,
+                )
+            )
+            return
+        }
+
+        val sorted = pendingMessages.sortedWith(compareBy<Message> { it.timestamp }.thenBy { it.messageId })
+
+        if (mode == MessagePageState.ForwardMode.MERGED) {
+            val sourceExtensionId = sourceChat?.extensionId ?: sorted.firstOrNull()?.extensionId
+            val isCrossExtension = sorted.any { it.extensionId != targetExtensionId }
+            val mergedForward = runCatching {
+                messageForwardHelper.buildMergedForwardForMessages(
+                    messages = sorted,
+                    sourceChatName = sourceChat?.name.orEmpty(),
+                    sourceConnectionId = sourceExtensionId,
+                    isCrossExtension = isCrossExtension,
+                )
+            }.getOrNull()
+
+            if (mergedForward == null) {
+                sendEffect(
+                    MessagePageEffect.ShowSnackBar(
+                        message = "合并转发失败：无法构造转发内容",
+                        label = "前往会话",
+                        callback = jumpCallback,
+                    )
+                )
+                return
+            }
+
+            val sendMsg = buildSendMessageForTarget(listOf(mergedForward), targetChat)
+            val result = sendForwardMessageAndAwaitResult(sendMsg, targetChat)
+            if (result.code == ParaboxResult.SUCCESS) {
+                sendEffect(
+                    MessagePageEffect.ShowSnackBar(
+                        message = "已合并转发到 ${targetChat.name}",
+                        label = "前往会话",
+                        callback = jumpCallback,
+                    )
+                )
+            } else {
+                val reason = result.message.ifBlank { "未知错误 (${result.code})" }
+                sendEffect(
+                    MessagePageEffect.ShowSnackBar(
+                        message = "合并转发失败：$reason",
+                        label = "前往会话",
+                        callback = jumpCallback,
+                    )
+                )
+            }
+            return
+        }
+
+        // Individual forwarding: try native ID forwarding first if all messages are from the same extension & chat.
+        val distinctChatIds = sorted.map { it.chatId }.distinct()
+        val allSameExtension = sorted.all { it.extensionId == targetExtensionId && it.uid.isNotBlank() }
+        if (allSameExtension && distinctChatIds.size == 1) {
+            val singleSourceChatId = distinctChatIds.first()
+            val sourceChatUid = if (sourceChat != null && sourceChat.chatId == singleSourceChatId) {
+                sourceChat.uid
+            } else {
+                withContext(Dispatchers.IO) {
+                    getChat.byIds(listOf(singleSourceChatId)).firstOrNull()?.uid
+                }
+            }
+            if (!sourceChatUid.isNullOrBlank()) {
+                val nativeResult = runCatching {
+                    targetConnection.forwardMessages(
+                        targetChat = ParaboxChat(
+                            basicInfo = ParaboxBasicInfo(
+                                name = targetChat.name,
+                                avatar = targetChat.avatar,
+                            ),
+                            type = targetChat.type,
+                            uid = targetChat.uid,
+                        ),
+                        sourceChatUid = sourceChatUid,
+                        messageUids = sorted.map { it.uid },
+                        asMergedForward = false,
+                    )
+                }.getOrElse { e ->
+                    Log.w("parabox", "Native forwardMessages threw, falling back to re-upload", e)
+                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "native forward failed")
+                }
+                if (nativeResult.code == ParaboxResult.SUCCESS) {
+                    sendEffect(
+                        MessagePageEffect.ShowSnackBar(
+                            message = "已转发到 ${targetChat.name}",
+                            label = "前往会话",
+                            callback = jumpCallback,
+                        )
+                    )
+                    return
+                }
+                Log.d("parabox", "Native forwardMessages returned code=${nativeResult.code}, falling back to re-upload")
+            }
+        }
+
+        // Fallback (same-extension native forward unsupported/failed) or cross-extension: download/stage & re-send.
+        var successCount = 0
+        var lastError = ""
+        for (msg in sorted) {
+            val isCrossExtension = msg.extensionId != targetExtensionId
+            val preparedElements = runCatching {
+                messageForwardHelper.prepareElementsForForward(
+                    elements = msg.contents,
+                    sourceConnectionId = msg.extensionId,
+                    isCrossExtension = isCrossExtension,
+                )
+            }.getOrElse { e ->
+                Log.e("parabox", "prepareElementsForForward failed for msg=${msg.messageId}", e)
+                emptyList()
+            }
+            if (preparedElements.isEmpty()) {
+                lastError = "消息资源准备失败或无可转发内容"
+                continue
+            }
+            val sendMsg = buildSendMessageForTarget(preparedElements, targetChat)
+            val result = sendForwardMessageAndAwaitResult(sendMsg, targetChat)
+            if (result.code == ParaboxResult.SUCCESS) {
+                successCount++
+            } else {
+                lastError = result.message.ifBlank { "未知错误 (${result.code})" }
+            }
+        }
+
+        val snackMessage = when {
+            successCount == sorted.size -> "已转发到 ${targetChat.name}"
+            successCount > 0 -> "部分消息转发失败（成功 $successCount/${sorted.size}）"
+            else -> "转发失败：${lastError.ifBlank { "未知错误" }}"
+        }
+        sendEffect(
+            MessagePageEffect.ShowSnackBar(
+                message = snackMessage,
+                label = "前往会话",
+                callback = jumpCallback,
+            )
+        )
+    }
+
+    private suspend fun sendForwardMessageAndAwaitResult(
+        sendMessage: SendMessage,
+        targetChat: Chat,
+    ): ParaboxResult {
+        val extensionId = targetChat.extensionId
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "目标会话未关联扩展")
+
+        val enrichedContents = withContext(Dispatchers.IO) {
+            sendMessage.contents.map { element ->
+                when (element) {
+                    is ParaboxVideo -> {
+                        val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                        if (localUri != null) {
+                            val (effectiveUri, stagedSize) = if (
+                                localUri.scheme == "content" &&
+                                !localUri.authority.orEmpty().endsWith(".provider")
+                            ) {
+                                val staged = fileUtil.stageUriForPersistentUpload(
+                                    localUri,
+                                    element.fileName ?: "video.mp4",
+                                )
+                                val stagedUri = staged?.let { fileUtil.getUriForFile(it) }
+                                if (staged != null && stagedUri != null) {
+                                    stagedUri to staged.length()
+                                } else {
+                                    localUri to 0L
+                                }
+                            } else {
+                                localUri to 0L
+                            }
+                            val needsProbe = element.length <= 0L || element.width <= 0 || element.height <= 0
+                            val probed = if (needsProbe) {
+                                com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.probeLocalVideo(context, effectiveUri)
+                            } else {
+                                null
+                            }
+                            element.copy(
+                                length = element.length.takeIf { it > 0L } ?: probed?.durationMs ?: 0L,
+                                fileName = element.fileName ?: probed?.fileName ?: "video.mp4",
+                                fileSize = element.fileSize.takeIf { it > 0L }
+                                    ?: stagedSize.takeIf { it > 0L }
+                                    ?: probed?.fileSize
+                                    ?: 0L,
+                                width = element.width.takeIf { it > 0 } ?: probed?.width ?: 0,
+                                height = element.height.takeIf { it > 0 } ?: probed?.height ?: 0,
+                                mimeType = element.mimeType ?: probed?.mimeType ?: "video/mp4",
+                                resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(effectiveUri),
+                            )
+                        } else {
+                            element
+                        }
+                    }
+                    is ParaboxFile -> {
+                        val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                        if (localUri != null && localUri.scheme == "content" && !localUri.authority.orEmpty().endsWith(".provider")) {
+                            val staged = fileUtil.stageUriForPersistentUpload(localUri, element.name)
+                            val stagedUri = staged?.let { fileUtil.getUriForFile(it) }
+                            if (staged != null && stagedUri != null) {
+                                element.copy(
+                                    size = element.size.takeIf { it > 0L } ?: staged.length(),
+                                    resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(stagedUri),
+                                )
+                            } else {
+                                element
+                            }
+                        } else {
+                            element
+                        }
+                    }
+                    else -> element
+                }
+            }
+        }
+        val effectiveSendMessage = if (enrichedContents != sendMessage.contents) {
+            sendMessage.copy(contents = enrichedContents)
+        } else {
+            sendMessage
+        }
+
+        val localMessageId = mainRepository.insertOutgoingMessage(
+            msg = effectiveSendMessage,
+            pkg = targetChat.pkg,
+            extensionId = extensionId,
+            chatId = targetChat.chatId,
+        )
+        if (localMessageId <= 0L) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "本地消息写入异常")
+        }
+
+        sendEvent(
+            MessagePageEvent.UpdateMessageSendStatus(
+                messageId = localMessageId,
+                status = MessagePageState.MessageSendStatus.Sending,
+            )
+        )
+
+        val connection = extensionManager.connectionFlow.value
+            .firstOrNull { it.connectionId == targetChat.extensionId }
+
+        val result: ParaboxResult = when (connection) {
+            is Connection.ConnectionSuccess -> {
+                try {
+                    connection.sendMessage(effectiveSendMessage)
+                } catch (e: Exception) {
+                    Log.e("parabox", "forward sendMessage threw exception", e)
+                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "发送异常")
+                }
+            }
+            is Connection.ConnectionFail -> {
+                val detail = connection.reason.ifBlank { "未知原因" }
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展连接异常：$detail")
+            }
+            is Connection.ConnectionPending -> {
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展正在连接中，请稍后重试")
+            }
+            null -> {
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "未找到对应的扩展连接")
+            }
+        }
+
+        if (result.code == ParaboxResult.SUCCESS) {
+            mainRepository.markMessageSendSuccess(localMessageId, result.messageUuid)
+            sendEvent(
+                MessagePageEvent.UpdateMessageSendStatus(
+                    messageId = localMessageId,
+                    status = MessagePageState.MessageSendStatus.Sent,
+                )
+            )
+        } else {
+            val reason = result.message.ifBlank { "未知错误 (${result.code})" }
+            sendEvent(
+                MessagePageEvent.UpdateMessageSendStatus(
+                    messageId = localMessageId,
+                    status = MessagePageState.MessageSendStatus.Failed(reason),
+                )
+            )
+        }
+        return result
+    }
+
     private fun dispatchSendMessage(
         sendMessage: SendMessage,
         targetChat: Chat,
@@ -1850,12 +2834,84 @@ class MessagePageViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
+            val enrichedContents = withContext(Dispatchers.IO) {
+                sendMessage.contents.map { element ->
+                    when {
+                        element is ParaboxVideo -> {
+                            val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                            if (localUri != null) {
+                                val (effectiveUri, stagedSize) = if (
+                                    localUri.scheme == "content" &&
+                                    !localUri.authority.orEmpty().endsWith(".provider")
+                                ) {
+                                    val staged = fileUtil.stageUriForPersistentUpload(
+                                        localUri,
+                                        element.fileName ?: "video.mp4",
+                                    )
+                                    val stagedUri = staged?.let { fileUtil.getUriForFile(it) }
+                                    if (staged != null && stagedUri != null) {
+                                        stagedUri to staged.length()
+                                    } else {
+                                        localUri to 0L
+                                    }
+                                } else {
+                                    localUri to 0L
+                                }
+                                val needsProbe = element.length <= 0L || element.width <= 0 || element.height <= 0
+                                val probed = if (needsProbe) {
+                                    com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.probeLocalVideo(context, effectiveUri)
+                                } else {
+                                    null
+                                }
+                                element.copy(
+                                    length = element.length.takeIf { it > 0L } ?: probed?.durationMs ?: 0L,
+                                    fileName = element.fileName ?: probed?.fileName ?: "video.mp4",
+                                    fileSize = element.fileSize.takeIf { it > 0L }
+                                        ?: stagedSize.takeIf { it > 0L }
+                                        ?: probed?.fileSize
+                                        ?: 0L,
+                                    width = element.width.takeIf { it > 0 } ?: probed?.width ?: 0,
+                                    height = element.height.takeIf { it > 0 } ?: probed?.height ?: 0,
+                                    mimeType = element.mimeType ?: probed?.mimeType ?: "video/mp4",
+                                    resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(effectiveUri),
+                                )
+                            } else {
+                                element
+                            }
+                        }
+                        element is ParaboxFile -> {
+                            val localUri = (element.resourceInfo as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                            if (localUri != null && localUri.scheme == "content" && !localUri.authority.orEmpty().endsWith(".provider")) {
+                                val staged = fileUtil.stageUriForPersistentUpload(localUri, element.name)
+                                val stagedUri = staged?.let { fileUtil.getUriForFile(it) }
+                                if (staged != null && stagedUri != null) {
+                                    element.copy(
+                                        size = element.size.takeIf { it > 0L } ?: staged.length(),
+                                        resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(stagedUri),
+                                    )
+                                } else {
+                                    element
+                                }
+                            } else {
+                                element
+                            }
+                        }
+                        else -> element
+                    }
+                }
+            }
+            val effectiveSendMessage = if (enrichedContents != sendMessage.contents) {
+                sendMessage.copy(contents = enrichedContents)
+            } else {
+                sendMessage
+            }
+
             val localMessageId = if (existingMessageId != null) {
-                mainRepository.resetMessageForRetry(existingMessageId, sendMessage.timestamp)
+                mainRepository.resetMessageForRetry(existingMessageId, effectiveSendMessage.timestamp)
                 existingMessageId
             } else {
                 mainRepository.insertOutgoingMessage(
-                    msg = sendMessage,
+                    msg = effectiveSendMessage,
                     pkg = targetChat.pkg,
                     extensionId = extensionId,
                     chatId = targetChat.chatId,
@@ -1880,7 +2936,7 @@ class MessagePageViewModel @Inject constructor(
             val result: ParaboxResult = when (connection) {
                 is Connection.ConnectionSuccess -> {
                     try {
-                        connection.sendMessage(sendMessage)
+                        connection.sendMessage(effectiveSendMessage)
                     } catch (e: Exception) {
                         Log.e("parabox", "sendMessage threw exception", e)
                         ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "发送异常")

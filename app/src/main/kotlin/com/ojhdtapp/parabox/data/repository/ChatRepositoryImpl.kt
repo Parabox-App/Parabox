@@ -31,53 +31,45 @@ class ChatRepositoryImpl @Inject constructor(
     private val db: AppDatabase,
 ) : ChatRepository {
     override fun getChatPagingSource(filter: List<ChatFilter>): PagingSource<Int, ChatWithLatestMessageEntity> {
+        val connectionFilters = filter.filterIsInstance<ChatFilter.Connection>()
+        val otherFilters = filter.filterNot { it is ChatFilter.Connection }
+        val args = mutableListOf<Any>()
+        val clauses = mutableListOf<String>()
+
+        if (connectionFilters.isNotEmpty()) {
+            val placeholders = connectionFilters.joinToString(",") { "?" }
+            clauses.add("chat_entity.extensionId IN ($placeholders)")
+            connectionFilters.forEach { args.add(it.connectionId) }
+        }
+
+        otherFilters.forEach { chatFilter ->
+            when (chatFilter) {
+                is ChatFilter.Normal -> clauses.add("NOT chat_entity.isHidden AND NOT chat_entity.isArchived")
+                is ChatFilter.Archived -> clauses.add("chat_entity.isArchived")
+                is ChatFilter.Group -> clauses.add("chat_entity.type = 0")
+                is ChatFilter.Hidden -> clauses.add("chat_entity.isHidden")
+                is ChatFilter.Private -> clauses.add("chat_entity.type = 1")
+                is ChatFilter.Read -> clauses.add("chat_entity.unreadMessageNum = 0")
+                is ChatFilter.Unread -> clauses.add("chat_entity.unreadMessageNum > 0")
+                is ChatFilter.Tag -> {
+                    clauses.add("chat_entity.tags LIKE ?")
+                    args.add("%${chatFilter.label}%")
+                }
+                is ChatFilter.Connection -> Unit
+            }
+        }
+
         val queryStr = buildString {
             append("SELECT chat_entity.* FROM chat_entity ")
             append("INNER JOIN message_entity ON chat_entity.latestMessageId = message_entity.messageId ")
-            if (filter.isNotEmpty()) {
+            if (clauses.isNotEmpty()) {
                 append("WHERE ")
-            }
-            filter.forEachIndexed { index, chatFilter ->
-                if (index > 0) {
-                    append("AND ")
-                }
-                when (chatFilter) {
-                    is ChatFilter.Normal -> {
-                        append("NOT isHidden AND NOT isArchived ")
-                    }
-
-                    is ChatFilter.Archived -> {
-                        append("isArchived ")
-                    }
-
-                    is ChatFilter.Group -> {
-                        append("type = 0 ")
-                    }
-
-                    is ChatFilter.Hidden -> {
-                        append("isHidden ")
-                    }
-
-                    is ChatFilter.Private -> {
-                        append("type = 1 ")
-                    }
-
-                    is ChatFilter.Read -> {
-                        append("unreadMessageNum = 0 ")
-                    }
-
-                    is ChatFilter.Unread -> {
-                        append("unreadMessageNum > 0 ")
-                    }
-
-                    is ChatFilter.Tag -> {
-                        append("tags LIKE '%${chatFilter.label}%' ")
-                    }
-                }
+                append(clauses.joinToString(" AND "))
+                append(" ")
             }
             append("ORDER BY message_entity.timestamp DESC")
         }
-        val query = SimpleSQLiteQuery(queryStr)
+        val query = SimpleSQLiteQuery(queryStr, args.toTypedArray())
         return db.chatDao.getChatPagingSource(query)
     }
 
@@ -318,7 +310,12 @@ class ChatRepositoryImpl @Inject constructor(
                 )
             )
         }
-        if (targetId > 0L) db.chatDao.getChatByIdWithoutObserve(targetId)?.toChat() else null
+        if (targetId > 0L) {
+            MainRepositoryImpl.invalidateCompiledChatsCache()
+            db.chatDao.getChatByIdWithoutObserve(targetId)?.toChat()
+        } else {
+            null
+        }
     }
 
     companion object {

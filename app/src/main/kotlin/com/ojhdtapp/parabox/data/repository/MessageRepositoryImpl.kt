@@ -14,6 +14,7 @@ import com.ojhdtapp.parabox.domain.repository.MessageRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 class MessageRepositoryImpl @Inject constructor(
@@ -207,5 +208,33 @@ class MessageRepositoryImpl @Inject constructor(
     ): Int {
         if (chatIdList.isEmpty()) return 0
         return db.messageDao.countMessagesNewerThan(chatIdList, timestamp, messageId)
+    }
+
+    override fun observeMessagesByContentTypes(
+        contentTypesMask: Int,
+        limit: Int,
+    ): Flow<List<QueryMessage>> {
+        return db.messageDao.observeMessagesByContentTypes(contentTypesMask, limit)
+            .map { list -> list.map { it.toQueryMessage() } }
+    }
+
+    override suspend fun updateLoadedForward(
+        messageId: Long,
+        targetForwardId: String,
+        loadedForward: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward,
+    ): Boolean {
+        val entity = db.messageDao.getMessageById(messageId) ?: return false
+        val (updatedContents, changed) = com.ojhdtapp.parabox.domain.util.ForwardTreeUpdater.replaceForwardById(
+            elements = entity.contents,
+            targetForwardId = targetForwardId,
+            loadedForward = loadedForward,
+        )
+        if (!changed) return false
+        val contentString = updatedContents.joinToString(" ") { it.contentToString() }
+        return db.messageDao.updateMessageContents(
+            messageId = messageId,
+            contents = updatedContents,
+            contentString = contentString,
+        ) > 0
     }
 }

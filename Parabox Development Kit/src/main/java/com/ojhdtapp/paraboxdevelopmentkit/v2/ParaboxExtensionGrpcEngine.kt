@@ -11,6 +11,7 @@ import com.ojhdtapp.parabox.protocol.v2.ExecuteConfigActionRequest
 import com.ojhdtapp.parabox.protocol.v2.ExtensionDescriptor
 import com.ojhdtapp.parabox.protocol.v2.ExtensionManifest
 import com.ojhdtapp.parabox.protocol.v2.ExtensionSessionFrame
+import com.ojhdtapp.parabox.protocol.v2.ForwardMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.ForwardNodeRequest
 import com.ojhdtapp.parabox.protocol.v2.ForwardNodeResponse
 import com.ojhdtapp.parabox.protocol.v2.GetConfigSchemaRequest
@@ -325,6 +326,21 @@ class ParaboxExtensionGrpcEngine(
         }
     }
 
+    override suspend fun forwardMessages(request: ForwardMessagesRequest): ActionResult {
+        val holder = activeSessions[request.sessionId]
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG).toProto()
+        return try {
+            holder.session.onForwardMessages(
+                targetChat = request.targetChat.toDomain(),
+                sourceChatUid = request.sourceChatUid,
+                messageUids = request.messageUidsList.toList(),
+                asMergedForward = request.asMergedForward,
+            ).toProto()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto()
+        }
+    }
+
     override suspend fun recallMessage(request: RecallMessageRequest): ActionResult {
         val holder = activeSessions[request.sessionId]
             ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG).toProto()
@@ -447,6 +463,19 @@ class ParaboxExtensionGrpcEngine(
 
     override suspend fun queryForwardNode(request: ForwardNodeRequest): ForwardNodeResponse {
         val holder = activeSessions[request.sessionId] ?: return ForwardNodeResponse.getDefaultInstance()
+        val bundle = runCatching { holder.session.onQueryForwardBundle(request.nodeId) }.getOrNull()
+        if (bundle != null) {
+            return ForwardNodeResponse.newBuilder()
+                .setFound(true)
+                .addAllNodes(bundle.list.map { it.toProto() })
+                .apply {
+                    if (!bundle.title.isNullOrBlank()) setTitle(bundle.title)
+                    if (!bundle.summary.isNullOrBlank()) setSummary(bundle.summary)
+                    if (bundle.preview.isNotEmpty()) addAllPreview(bundle.preview)
+                    bundle.list.firstOrNull()?.let { setNode(it.toProto()) }
+                }
+                .build()
+        }
         val node = runCatching { holder.session.onQueryForwardNode(request.nodeId) }.getOrNull()
             ?: return ForwardNodeResponse.newBuilder().setFound(false).build()
         return ForwardNodeResponse.newBuilder()
@@ -477,7 +506,7 @@ class ParaboxExtensionGrpcEngine(
 
     override fun streamResource(request: ResourceStreamRequest): Flow<ResourceChunk> {
         val holder = activeSessions[request.sessionId] ?: return emptyFlow()
-        return holder.session.onStreamResource(request.resourceId, request.offset)
+        return holder.session.onStreamResource(request.resourceId, request.offset, request.length)
     }
 
     suspend fun shutdownAllSessions() {

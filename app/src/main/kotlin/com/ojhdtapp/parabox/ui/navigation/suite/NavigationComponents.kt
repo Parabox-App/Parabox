@@ -111,7 +111,7 @@ internal fun ClassicMenuNavigationBar(
 fun MenuNavigationDrawerContent(
     modifier: Modifier = Modifier,
     currentTab: MenuTab,
-    mainSharedState: MainSharedState,
+    unreadCount: Int,
     navigationType: MenuNavigationType,
     onSelectTab: (MenuTab) -> Unit,
     onOpenSettings: () -> Unit,
@@ -179,13 +179,13 @@ fun MenuNavigationDrawerContent(
         },
         label = { Text(text = stringResource(id = R.string.conversation)) },
         badge = {
-            if (mainSharedState.datastore.messageBadgeNum > 0) {
+            if (unreadCount > 0) {
                 Badge(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
                     Text(
-                        text = "${mainSharedState.datastore.messageBadgeNum}",
+                        text = "$unreadCount",
                         modifier = Modifier.padding(4.dp),
                     )
                 }
@@ -253,7 +253,7 @@ fun MenuNavigationDrawerContent(
 fun MenuNavigationRail(
     modifier: Modifier = Modifier,
     currentTab: MenuTab,
-    mainSharedState: MainSharedState,
+    unreadCount: Int,
     onSelectTab: (MenuTab) -> Unit,
     onEvent: (event: MenuPageEvent) -> Unit,
 ) {
@@ -286,12 +286,12 @@ fun MenuNavigationRail(
             onClick = { onSelectTab(MenuTab.Message) },
             icon = {
                 BadgedBox(badge = {
-                    if (mainSharedState.datastore.messageBadgeNum > 0) {
+                    if (unreadCount > 0) {
                         Badge(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                         ) {
-                            Text(text = "${mainSharedState.datastore.messageBadgeNum.takeIf { it < 99 } ?: "99+"}")
+                            Text(text = "${unreadCount.takeIf { it < 99 } ?: "99+"}")
                         }
                     }
                 }) {

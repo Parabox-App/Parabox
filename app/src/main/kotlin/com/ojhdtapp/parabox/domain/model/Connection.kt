@@ -288,6 +288,18 @@ sealed interface Connection {
 
         suspend fun sendMessage(message: SendMessage): ParaboxResult = sessionClient.sendMessage(message)
 
+        suspend fun forwardMessages(
+            targetChat: ParaboxChat,
+            sourceChatUid: String,
+            messageUids: List<String>,
+            asMergedForward: Boolean = false,
+        ): ParaboxResult = sessionClient.forwardMessages(
+            targetChat = targetChat,
+            sourceChatUid = sourceChatUid,
+            messageUids = messageUids,
+            asMergedForward = asMergedForward,
+        )
+
         suspend fun recallMessage(messageUuid: String): ParaboxResult = sessionClient.recallMessage(messageUuid)
 
         suspend fun getContacts(): List<ParaboxContact> = sessionClient.getContacts()
@@ -330,6 +342,8 @@ sealed interface Connection {
 
         suspend fun queryForwardNode(nodeId: String): ParaboxForward.ForwardNode? = sessionClient.queryForwardNode(nodeId)
 
+        suspend fun queryForwardBundle(nodeId: String): ParaboxForward? = sessionClient.queryForwardBundle(nodeId)
+
         suspend fun registerPushToken(fcmToken: String): ParaboxResult = sessionClient.registerPushToken(fcmToken)
 
         suspend fun processPushPayload(payloadJson: String): ParaboxResult = sessionClient.processPushPayload(payloadJson)
@@ -339,8 +353,13 @@ sealed interface Connection {
             groupName: String? = null,
         ): Pair<ParaboxResult, ParaboxChat?> = sessionClient.createChat(memberUids, groupName)
 
-        fun streamResource(resourceId: String, offset: Long = 0L): Flow<ResourceChunk> =
-            sessionClient.streamResource(resourceId, offset)
+        fun streamResource(
+            resourceId: String,
+            offset: Long = 0L,
+            length: Long = 0L,
+            timeoutSeconds: Long = 30L,
+        ): Flow<ResourceChunk> =
+            sessionClient.streamResource(resourceId, offset, length, timeoutSeconds)
 
         fun closeSession() {
             sessionClient.close()

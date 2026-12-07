@@ -586,4 +586,8 @@
     <string name="get_chat_filter_group_des">仅来自群组</string>
     <string name="message_filter_type_all">类型</string>
     <string name="message_filter_extension_all">来源扩展</string>
+    <string name="status_bar_blur_title">状态栏模糊</string>
+    <string name="status_bar_blur_subtitle">在状态栏区域启用和缓的渐进模糊效果</string>
+    <string name="get_chat_filter_connection_des">仅来自 %1$s 连接的会话</string>
+    <string name="chat_filter_by_connection">按连接筛选</string>
 </resources>

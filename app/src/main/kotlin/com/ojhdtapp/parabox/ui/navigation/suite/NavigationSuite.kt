@@ -33,7 +33,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,7 +94,8 @@ fun NavigationSuite(
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val mainSharedState by mainSharedViewModel.uiState.collectAsState()
+    val mainSharedState by mainSharedViewModel.uiState.collectAsStateWithLifecycle()
+    val messageBadgeNum by mainSharedViewModel.messageBadgeNum.collectAsStateWithLifecycle()
 
     val showBottomBar = navigationType == MenuNavigationType.BOTTOM_NAVIGATION &&
         isAtTopLevel &&
@@ -185,7 +186,7 @@ fun NavigationSuite(
                 ) {
                     MenuNavigationDrawerContent(
                         currentTab = currentTab,
-                        mainSharedState = mainSharedState,
+                        unreadCount = messageBadgeNum,
                         navigationType = navigationType,
                         onSelectTab = onSelectTab,
                         onOpenSettings = {
@@ -205,6 +206,7 @@ fun NavigationSuite(
                 bottomBarScrollConnection = bottomBarScrollConnection,
                 drawerState = drawerState,
                 mainSharedState = mainSharedState,
+                unreadCount = messageBadgeNum,
                 onSelectTab = onSelectTab,
                 onEvent = menuEventHandler,
                 content = content,
@@ -228,7 +230,7 @@ fun NavigationSuite(
                 ) {
                     MenuNavigationDrawerContent(
                         currentTab = currentTab,
-                        mainSharedState = mainSharedState,
+                        unreadCount = messageBadgeNum,
                         navigationType = navigationType,
                         onSelectTab = onSelectTab,
                         onOpenSettings = {
@@ -248,6 +250,7 @@ fun NavigationSuite(
                 bottomBarScrollConnection = bottomBarScrollConnection,
                 drawerState = drawerState,
                 mainSharedState = mainSharedState,
+                unreadCount = messageBadgeNum,
                 onSelectTab = onSelectTab,
                 onEvent = menuEventHandler,
                 content = content,
@@ -266,6 +269,7 @@ fun MenuAppContent(
     bottomBarScrollConnection: NestedScrollConnection?,
     drawerState: DrawerState,
     mainSharedState: MainSharedState,
+    unreadCount: Int,
     onSelectTab: (MenuTab) -> Unit,
     onEvent: (event: MenuPageEvent) -> Unit,
     content: @Composable () -> Unit,
@@ -279,7 +283,7 @@ fun MenuAppContent(
         ) {
             MenuNavigationRail(
                 currentTab = currentTab,
-                mainSharedState = mainSharedState,
+                unreadCount = unreadCount,
                 onSelectTab = onSelectTab,
                 onEvent = onEvent,
             )
@@ -319,7 +323,6 @@ fun MenuAppContent(
                 enter = slideInVertically { it },
                 exit = slideOutVertically { it },
             ) {
-                val unreadCount = mainSharedState.datastore.messageBadgeNum
                 if (useFloatingNavigation) {
                     FloatingMenuNavigationBar(
                         currentTab = currentTab,

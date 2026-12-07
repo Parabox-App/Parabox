@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Flag
@@ -33,6 +34,7 @@ fun MessageDropdownMenu(
     message: Message,
     isVerified: Boolean = message.verified,
     isMenuVisible: Boolean,
+    readOnly: Boolean = false,
     onEvent: (event: MessagePageEvent) -> Unit,
     onReply: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -48,7 +50,7 @@ fun MessageDropdownMenu(
         ),
         shape = MaterialTheme.shapes.medium,
     ) {
-        if (message.sentByMe && !isVerified) {
+        if (!readOnly && message.sentByMe && !isVerified) {
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.refresh)) },
                 onClick = {
@@ -62,21 +64,24 @@ fun MessageDropdownMenu(
                     )
                 })
         }
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.reply)) },
-            onClick = {
-                onReply()
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.AutoMirrored.Outlined.Reply,
-                    contentDescription = null
-                )
-            })
+        if (!readOnly) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.reply)) },
+                onClick = {
+                    onReply()
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.Reply,
+                        contentDescription = null
+                    )
+                })
+        }
         androidx.compose.material3.DropdownMenuItem(
             text = { Text(text = stringResource(R.string.forward)) },
             onClick = {
+                onEvent(MessagePageEvent.StartForwardMessages(listOf(message), askModeIfMultiple = false))
                 onDismiss()
             },
             leadingIcon = {
@@ -85,20 +90,25 @@ fun MessageDropdownMenu(
                     contentDescription = null
                 )
             })
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.multiple_select)) },
-            onClick = {
-                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(message))
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.Outlined.Checklist,
-                    contentDescription = null
-                )
-            })
+        if (!readOnly) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.multiple_select)) },
+                onClick = {
+                    onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(message))
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.Checklist,
+                        contentDescription = null
+                    )
+                })
+        }
         val messageImages = message.contents.filterIsInstance<ParaboxImage>()
-        val hasTextContent = message.contents.any { it is ParaboxPlainText || it is ParaboxAnnotatedText }
+        val messageVideos = message.contents.filterIsInstance<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo>()
+        val messageFiles = message.contents.filterIsInstance<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile>()
+        val copyableText = com.ojhdtapp.parabox.core.util.MessageClipboardHelper.extractCopyableText(message.contents)
+        val hasTextContent = copyableText.isNotBlank()
         if (messageImages.isNotEmpty()) {
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.add_meme)) },
@@ -124,22 +134,87 @@ fun MessageDropdownMenu(
                         contentDescription = null
                     )
                 })
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = "复制图片") },
+                onClick = {
+                    onEvent(MessagePageEvent.CopyImageToClipboard(messageImages.first()))
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = null
+                    )
+                })
         }
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.try_to_recall)) },
-            onClick = {
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.AutoMirrored.Outlined.Undo,
-                    contentDescription = null
-                )
-            })
+        if (messageVideos.isNotEmpty()) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = "下载视频") },
+                onClick = {
+                    messageVideos.forEach { vid ->
+                        onEvent(MessagePageEvent.DownloadVideo(vid, message.messageId))
+                    }
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.FileDownload,
+                        contentDescription = null
+                    )
+                })
+        }
+        if (messageFiles.isNotEmpty()) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = "下载文件") },
+                onClick = {
+                    messageFiles.forEach { file ->
+                        onEvent(MessagePageEvent.DownloadFile(file, message.messageId))
+                    }
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.FileDownload,
+                        contentDescription = null
+                    )
+                })
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = "上传到 Google Drive") },
+                onClick = {
+                    messageFiles.forEach { file ->
+                        onEvent(MessagePageEvent.UploadFileToGoogleDrive(file, message.messageId))
+                    }
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.CloudUpload,
+                        contentDescription = null
+                    )
+                })
+        }
+        if (!readOnly) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.try_to_recall)) },
+                onClick = {
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.Undo,
+                        contentDescription = null
+                    )
+                })
+        }
         if (hasTextContent) {
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.copy_to_clipboard)) },
+                text = {
+                    Text(
+                        text = if (messageImages.isNotEmpty()) "复制文字" else stringResource(R.string.copy_to_clipboard)
+                    )
+                },
                 onClick = {
+                    onEvent(MessagePageEvent.CopyTextToClipboard(copyableText))
                     onDismiss()
                 },
                 leadingIcon = {
