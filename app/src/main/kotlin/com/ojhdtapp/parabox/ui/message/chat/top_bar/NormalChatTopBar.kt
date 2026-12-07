@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
@@ -202,25 +203,43 @@ fun NormalChatTopBar(
                                 )
                             }
                         }
-                        IconButton(onClick = { onEvent(MessagePageEvent.ToggleChatSearch(true)) }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = "search",
-                            )
-                        }
-                        IconButton(onClick = { onToggleInfoArea() }) {
-                            if (shouldDisplayAvatar) {
-                                CommonAvatar(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape),
-                                    model = CommonAvatarModel(
-                                        model = chatDetail.chat?.avatar?.getModel(),
-                                        name = chatDetail.chat?.name ?: "",
-                                    ),
+                        if (chatDetail.selectedMessageList.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    onEvent(
+                                        MessagePageEvent.StartForwardMessages(
+                                            messages = chatDetail.selectedMessageList,
+                                            askModeIfMultiple = true,
+                                        )
+                                    )
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.Forward,
+                                    contentDescription = "forward",
                                 )
-                            } else {
-                                Icon(imageVector = Icons.Outlined.MoreVert, contentDescription = "more")
+                            }
+                        } else {
+                            IconButton(onClick = { onEvent(MessagePageEvent.ToggleChatSearch(true)) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = "search",
+                                )
+                            }
+                            IconButton(onClick = { onToggleInfoArea() }) {
+                                if (shouldDisplayAvatar) {
+                                    CommonAvatar(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape),
+                                        model = CommonAvatarModel(
+                                            model = chatDetail.chat?.avatar?.getModel(),
+                                            name = chatDetail.chat?.name ?: "",
+                                        ),
+                                    )
+                                } else {
+                                    Icon(imageVector = Icons.Outlined.MoreVert, contentDescription = "more")
+                                }
                             }
                         }
                     }

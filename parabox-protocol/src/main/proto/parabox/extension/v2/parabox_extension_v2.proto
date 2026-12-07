@@ -28,6 +28,7 @@ service ParaboxExtensionService {
 
   // 4. Unary RPC actions & queries
   rpc SendMessage(SendMessageRequest) returns (ActionResult);
+  rpc ForwardMessages(ForwardMessagesRequest) returns (ActionResult);
   rpc RecallMessage(RecallMessageRequest) returns (ActionResult);
   rpc GetContacts(SessionScopedRequest) returns (ContactListResponse);
   rpc GetChats(SessionScopedRequest) returns (ChatListResponse);
@@ -62,6 +63,7 @@ enum ExtensionCapability {
   CAPABILITY_EXTERNAL_AUTH = 4;
   CAPABILITY_STREAM_RESOURCE = 5;
   CAPABILITY_SEARCH_MESSAGES = 6;
+  CAPABILITY_FORWARD_MESSAGES = 7;
 }
 
 message ExtensionDescriptor {
@@ -588,6 +590,14 @@ message CreateChatRequest {
 message CreateChatResponse {
   ActionResult result = 1;
   ChatProto chat = 2;
+}
+
+message ForwardMessagesRequest {
+  string session_id = 1;
+  ChatProto target_chat = 2;
+  string source_chat_uid = 3;
+  repeated string message_uids = 4;
+  bool as_merged_forward = 5;
 }
 
 // ============================================================================

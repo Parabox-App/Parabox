@@ -288,6 +288,18 @@ sealed interface Connection {
 
         suspend fun sendMessage(message: SendMessage): ParaboxResult = sessionClient.sendMessage(message)
 
+        suspend fun forwardMessages(
+            targetChat: ParaboxChat,
+            sourceChatUid: String,
+            messageUids: List<String>,
+            asMergedForward: Boolean = false,
+        ): ParaboxResult = sessionClient.forwardMessages(
+            targetChat = targetChat,
+            sourceChatUid = sourceChatUid,
+            messageUids = messageUids,
+            asMergedForward = asMergedForward,
+        )
+
         suspend fun recallMessage(messageUuid: String): ParaboxResult = sessionClient.recallMessage(messageUuid)
 
         suspend fun getContacts(): List<ParaboxContact> = sessionClient.getContacts()

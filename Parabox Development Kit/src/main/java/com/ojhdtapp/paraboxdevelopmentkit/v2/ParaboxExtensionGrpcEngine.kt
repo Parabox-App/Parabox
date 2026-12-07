@@ -11,6 +11,7 @@ import com.ojhdtapp.parabox.protocol.v2.ExecuteConfigActionRequest
 import com.ojhdtapp.parabox.protocol.v2.ExtensionDescriptor
 import com.ojhdtapp.parabox.protocol.v2.ExtensionManifest
 import com.ojhdtapp.parabox.protocol.v2.ExtensionSessionFrame
+import com.ojhdtapp.parabox.protocol.v2.ForwardMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.ForwardNodeRequest
 import com.ojhdtapp.parabox.protocol.v2.ForwardNodeResponse
 import com.ojhdtapp.parabox.protocol.v2.GetConfigSchemaRequest
@@ -320,6 +321,21 @@ class ParaboxExtensionGrpcEngine(
             ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG).toProto()
         return try {
             holder.session.onSendMessage(request.message.toDomain()).toProto()
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto()
+        }
+    }
+
+    override suspend fun forwardMessages(request: ForwardMessagesRequest): ActionResult {
+        val holder = activeSessions[request.sessionId]
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG).toProto()
+        return try {
+            holder.session.onForwardMessages(
+                targetChat = request.targetChat.toDomain(),
+                sourceChatUid = request.sourceChatUid,
+                messageUids = request.messageUidsList.toList(),
+                asMergedForward = request.asMergedForward,
+            ).toProto()
         } catch (e: Exception) {
             ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG).toProto()
         }

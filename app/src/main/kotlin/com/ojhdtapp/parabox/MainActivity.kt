@@ -625,6 +625,14 @@ class MainActivity : AppCompatActivity() {
                                         )
                                     }
 
+                                            // In-window merged forward viewer overlay (below media/location previewers)
+                                            com.ojhdtapp.parabox.ui.message.chat.ForwardViewerOverlay(
+                                                state = messageState.chatDetail,
+                                                layoutType = layoutType,
+                                                previewerState = previewerState,
+                                                onEvent = messagePageViewModel::sendEvent,
+                                            )
+
                                             // Fullscreen media previewer with Google-spec predictive back overlay
                                             MyImagePreviewer(
                                                 previewerState = previewerState,

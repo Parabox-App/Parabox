@@ -75,23 +75,32 @@ object ForwardTreeUpdater {
         targetForwardId: String,
         loadedForward: ParaboxForward,
     ): Pair<ParaboxForward, Boolean> {
+        // If this node itself is unloaded and matches targetForwardId, replace it directly.
+        if (!forward.hasLoadedNodes() && forward.resolveForwardId() == targetForwardId) {
+            return normalizeLoadedForward(forward, targetForwardId, loadedForward) to true
+        }
+        // Otherwise recurse into child nodes first so nested unloaded forwards sharing
+        // the same forwardId as their already-loaded parent are still resolved cleanly.
+        if (forward.list.isNotEmpty()) {
+            var changed = false
+            val nextNodes = forward.list.map { node ->
+                val (nextMessages, didChange) = replaceForwardById(node.messages, targetForwardId, loadedForward)
+                if (didChange) {
+                    changed = true
+                    node.copy(messages = nextMessages)
+                } else {
+                    node
+                }
+            }
+            if (changed) {
+                return forward.copy(list = nextNodes) to true
+            }
+        }
+        // Fallback: allow refreshing an already-loaded node when no deeper match existed.
         if (forward.resolveForwardId() == targetForwardId) {
             return normalizeLoadedForward(forward, targetForwardId, loadedForward) to true
         }
-        if (forward.list.isEmpty()) {
-            return forward to false
-        }
-        var changed = false
-        val nextNodes = forward.list.map { node ->
-            val (nextMessages, didChange) = replaceForwardById(node.messages, targetForwardId, loadedForward)
-            if (didChange) {
-                changed = true
-                node.copy(messages = nextMessages)
-            } else {
-                node
-            }
-        }
-        return if (changed) forward.copy(list = nextNodes) to true else forward to false
+        return forward to false
     }
 
     fun replaceInStack(

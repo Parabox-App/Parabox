@@ -122,6 +122,9 @@ fun MessageItem(
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)? = null,
     onAvatarClick: () -> Unit,
     onAvatarLongClick: () -> Unit,
+    readOnly: Boolean = false,
+    forwardOwnerMessageId: Long? = null,
+    forwardOwnerExtensionId: Long? = null,
     onEvent: (e: MessagePageEvent) -> Unit,
 ) {
     val context = LocalContext.current
@@ -129,11 +132,13 @@ fun MessageItem(
     val view = LocalView.current
     val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
-    val isSelected by remember(state.selectedMessageList.size) {
+    val isSelected by remember(state.selectedMessageList.size, readOnly) {
         derivedStateOf {
-            state.selectedMessageList.contains(messageWithSender.message.messageId)
+            !readOnly && state.selectedMessageList.contains(messageWithSender.message.messageId)
         }
     }
+    val effectiveForwardMessageId = forwardOwnerMessageId ?: messageWithSender.message.messageId
+    val effectiveForwardExtensionId = forwardOwnerExtensionId ?: messageWithSender.message.extensionId
     val isSentByMe = messageWithSender.message.sentByMe
     val sendStatus = state.sendingStates[messageWithSender.message.messageId]
     val isVerified = messageWithSender.message.verified || sendStatus is MessagePageState.MessageSendStatus.Sent
@@ -215,7 +220,7 @@ fun MessageItem(
     SwipeableActionsBox(
         modifier = modifier.fillMaxWidth(),
         state = swipeableActionsState,
-        startActions = listOf(SwipeAction(
+        startActions = if (readOnly) emptyList() else listOf(SwipeAction(
             icon = {
                 Surface(
                     modifier = Modifier
@@ -239,7 +244,7 @@ fun MessageItem(
                 onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
             }
         )),
-        endActions = listOf(SwipeAction(
+        endActions = if (readOnly) emptyList() else listOf(SwipeAction(
             icon = {
                 Surface(
                     modifier = Modifier
@@ -301,6 +306,7 @@ fun MessageItem(
                         message = messageWithSender.message,
                         isVerified = isVerified,
                         isMenuVisible = isMenuVisible,
+                        readOnly = readOnly,
                         onEvent = onEvent,
                         onReply = {
                             onEvent(MessagePageEvent.ChooseQuoteReply(messageWithSender))
@@ -492,26 +498,26 @@ fun MessageItem(
                                         loadingForwardIds = state.loadingForwardIds,
                                         forwardErrors = state.forwardErrors,
                                         onLoadForwardClick = { forwardId ->
-                                            if (state.selectedMessageList.isNotEmpty()) {
+                                            if (!readOnly && state.selectedMessageList.isNotEmpty()) {
                                                 onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
                                             } else {
                                                 onEvent(
                                                     MessagePageEvent.LoadForwardMessage(
-                                                        messageId = messageWithSender.message.messageId,
-                                                        extensionId = messageWithSender.message.extensionId,
+                                                        messageId = effectiveForwardMessageId,
+                                                        extensionId = effectiveForwardExtensionId,
                                                         forwardId = forwardId,
                                                     )
                                                 )
                                             }
                                         },
                                         onOpenForwardClick = { forward ->
-                                            if (state.selectedMessageList.isNotEmpty()) {
+                                            if (!readOnly && state.selectedMessageList.isNotEmpty()) {
                                                 onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
                                             } else {
                                                 onEvent(
                                                     MessagePageEvent.OpenForwardViewer(
-                                                        messageId = messageWithSender.message.messageId,
-                                                        extensionId = messageWithSender.message.extensionId,
+                                                        messageId = effectiveForwardMessageId,
+                                                        extensionId = effectiveForwardExtensionId,
                                                         forward = forward,
                                                     )
                                                 )

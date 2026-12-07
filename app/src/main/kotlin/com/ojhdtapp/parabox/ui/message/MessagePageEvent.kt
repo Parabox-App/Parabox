@@ -134,6 +134,18 @@ sealed interface MessagePageEvent : UiEvent {
     ) : MessagePageEvent
     data object PopForwardViewer : MessagePageEvent
     data object CloseForwardViewer : MessagePageEvent
+    data class StartForwardMessages(
+        val messages: List<Message>,
+        val askModeIfMultiple: Boolean = true,
+    ) : MessagePageEvent
+    data class SelectForwardMode(val mode: MessagePageState.ForwardMode) : MessagePageEvent
+    data class UpdateForwardChatPickerQuery(val query: String) : MessagePageEvent
+    data class UpdateForwardChatPickerData(
+        val chats: List<Chat>,
+        val loadState: LoadState,
+    ) : MessagePageEvent
+    data class ConfirmForwardToChat(val targetChat: Chat) : MessagePageEvent
+    data object DismissForwardFlow : MessagePageEvent
     data class QueryLatestMessageSenderOfChatWithCache(val senderId: Long): MessagePageEvent {
         override val lock: Boolean
             get() = true

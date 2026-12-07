@@ -62,6 +62,9 @@ object ParaboxExtensionServiceGrpc {
     val sendMessageMethod: MethodDescriptor<SendMessageRequest, ActionResult> =
         unaryMethod("SendMessage", SendMessageRequest.getDefaultInstance(), ActionResult.getDefaultInstance())
 
+    val forwardMessagesMethod: MethodDescriptor<ForwardMessagesRequest, ActionResult> =
+        unaryMethod("ForwardMessages", ForwardMessagesRequest.getDefaultInstance(), ActionResult.getDefaultInstance())
+
     val recallMessageMethod: MethodDescriptor<RecallMessageRequest, ActionResult> =
         unaryMethod("RecallMessage", RecallMessageRequest.getDefaultInstance(), ActionResult.getDefaultInstance())
 
@@ -115,6 +118,7 @@ object ParaboxExtensionServiceGrpc {
         .addMethod(executeConfigActionMethod)
         .addMethod(openSessionMethod)
         .addMethod(sendMessageMethod)
+        .addMethod(forwardMessagesMethod)
         .addMethod(recallMessageMethod)
         .addMethod(getContactsMethod)
         .addMethod(getChatsMethod)
@@ -191,6 +195,13 @@ object ParaboxExtensionServiceGrpcKt {
             headers: Metadata = Metadata(),
         ): ActionResult = ClientCalls.unaryRpc(
             channel, ParaboxExtensionServiceGrpc.sendMessageMethod, request, callOptions, headers
+        )
+
+        suspend fun forwardMessages(
+            request: ForwardMessagesRequest,
+            headers: Metadata = Metadata(),
+        ): ActionResult = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.forwardMessagesMethod, request, callOptions, headers
         )
 
         suspend fun recallMessage(
@@ -310,6 +321,9 @@ object ParaboxExtensionServiceGrpcKt {
         open suspend fun sendMessage(request: SendMessageRequest): ActionResult =
             throw UnsupportedOperationException("Method SendMessage is unimplemented")
 
+        open suspend fun forwardMessages(request: ForwardMessagesRequest): ActionResult =
+            throw UnsupportedOperationException("Method ForwardMessages is unimplemented")
+
         open suspend fun recallMessage(request: RecallMessageRequest): ActionResult =
             throw UnsupportedOperationException("Method RecallMessage is unimplemented")
 
@@ -398,6 +412,13 @@ object ParaboxExtensionServiceGrpcKt {
                         context = this.context,
                         descriptor = ParaboxExtensionServiceGrpc.sendMessageMethod,
                         implementation = ::sendMessage,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.forwardMessagesMethod,
+                        implementation = ::forwardMessages,
                     )
                 )
                 .addMethod(

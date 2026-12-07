@@ -341,21 +341,24 @@ object ParaboxProtoMapper {
                         .build()
                 )
             }
-            is ParaboxForward -> builder.setForward(
-                ForwardElementProto.newBuilder()
-                    .addAllNodes(list.map { it.toProto() })
-                    .apply {
-                        if (id != null) {
-                            setHasId(true)
-                            setId(id)
+            is ParaboxForward -> {
+                val src = this
+                builder.setForward(
+                    ForwardElementProto.newBuilder()
+                        .addAllNodes(src.list.map { it.toProto() })
+                        .apply {
+                            if (src.id != null) {
+                                setHasId(true)
+                                setId(src.id)
+                            }
+                            if (!src.title.isNullOrBlank()) setTitle(src.title)
+                            if (!src.summary.isNullOrBlank()) setSummary(src.summary)
+                            if (src.preview.isNotEmpty()) addAllPreview(src.preview)
+                            setIsLoaded(src.isLoaded)
                         }
-                        if (!title.isNullOrBlank()) setTitle(title)
-                        if (!summary.isNullOrBlank()) setSummary(summary)
-                        if (preview.isNotEmpty()) addAllPreview(preview)
-                        setIsLoaded(isLoaded)
-                    }
-                    .build()
-            )
+                        .build()
+                )
+            }
             is ParaboxAnnotatedText -> builder.setAnnotatedText(
                 AnnotatedTextElementProto.newBuilder()
                     .addAllItems(list.map { it.toProto() })

@@ -6,6 +6,7 @@ import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionTranspor
 import com.ojhdtapp.parabox.protocol.v2.BasicInfoRequest
 import com.ojhdtapp.parabox.protocol.v2.ChatFocusFrame
 import com.ojhdtapp.parabox.protocol.v2.ExtensionSessionFrame
+import com.ojhdtapp.parabox.protocol.v2.ForwardMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.ForwardNodeRequest
 import com.ojhdtapp.parabox.protocol.v2.HeartbeatFrame
 import com.ojhdtapp.parabox.protocol.v2.HostSessionFrame
@@ -476,6 +477,38 @@ class ExtensionSessionClient(
                 grantResourceUri(targetPackage, resourceInfo.local)
             }
             else -> Unit
+        }
+    }
+
+    suspend fun forwardMessages(
+        targetChat: ParaboxChat,
+        sourceChatUid: String,
+        messageUids: List<String>,
+        asMergedForward: Boolean = false,
+    ): ParaboxResult {
+        return try {
+            unaryStub(timeoutSeconds = SEND_MESSAGE_TIMEOUT_SECONDS).forwardMessages(
+                ForwardMessagesRequest.newBuilder()
+                    .setSessionId(sessionId)
+                    .setTargetChat(targetChat.toProto())
+                    .setSourceChatUid(sourceChatUid)
+                    .addAllMessageUids(messageUids)
+                    .setAsMergedForward(asMergedForward)
+                    .build()
+            ).toDomain()
+        } catch (e: io.grpc.StatusException) {
+            when (e.status.code) {
+                io.grpc.Status.Code.UNIMPLEMENTED ->
+                    ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "扩展未实现按 ID 转发")
+                io.grpc.Status.Code.DEADLINE_EXCEEDED ->
+                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "转发超时，请检查网络或扩展状态")
+                io.grpc.Status.Code.UNAVAILABLE ->
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展服务连接已断开")
+                else ->
+                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.status.description ?: e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
+            }
+        } catch (e: Exception) {
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
         }
     }
 

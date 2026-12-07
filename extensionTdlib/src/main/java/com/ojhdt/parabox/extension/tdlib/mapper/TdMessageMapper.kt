@@ -10,6 +10,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAt
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAtAll
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAudio
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement
@@ -783,6 +784,10 @@ object TdMessageMapper {
                             )
                         )
                     }
+                }
+                is ParaboxForward -> {
+                    val formatted = element.formatAsSummaryText()
+                    if (formatted.isNotBlank()) appendPlainSegment(formatted)
                 }
                 else -> {
                     val fallback = element.contentToString()

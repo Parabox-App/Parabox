@@ -125,4 +125,53 @@ class ForwardTreeUpdaterTest {
         assertTrue(stackNested.hasLoadedNodes())
         assertEquals(listOf("Charlie: 第二层消息内容"), stackNested.preview)
     }
+
+    @Test
+    fun replaceNestedForwardWithSameIdAsLoadedParentUpdatesChildFirst() {
+        val sharedId = "g:same_resid_123"
+        val nestedUnloaded = ParaboxForward(
+            list = emptyList(),
+            id = sharedId,
+            title = "嵌套聊天记录",
+            isLoaded = false,
+        )
+        val topLoaded = ParaboxForward(
+            list = listOf(
+                ParaboxForward.ForwardNode(
+                    sender = ParaboxContact(ParaboxBasicInfo(name = "Alice", avatar = ParaboxResourceInfo.ParaboxEmptyInfo), uid = "1001"),
+                    timestamp = 1700000000000L,
+                    id = "n1",
+                    messages = listOf(nestedUnloaded),
+                )
+            ),
+            id = sharedId,
+            title = "外层聊天记录",
+            isLoaded = true,
+        )
+        val nestedLoaded = ParaboxForward(
+            list = listOf(
+                ParaboxForward.ForwardNode(
+                    sender = ParaboxContact(ParaboxBasicInfo(name = "Bob", avatar = ParaboxResourceInfo.ParaboxEmptyInfo), uid = "1002"),
+                    timestamp = 1700000020000L,
+                    id = "c1",
+                    messages = listOf(ParaboxPlainText("子层真实内容")),
+                )
+            ),
+            id = sharedId,
+            title = "嵌套聊天记录",
+            isLoaded = true,
+        )
+
+        val (updatedTree, changed) = ForwardTreeUpdater.replaceForwardById(
+            elements = listOf(topLoaded),
+            targetForwardId = sharedId,
+            loadedForward = nestedLoaded,
+        )
+        assertTrue(changed)
+        val updatedTop = updatedTree.single() as ParaboxForward
+        assertEquals("外层聊天记录", updatedTop.title)
+        val updatedNested = updatedTop.list.single().messages.single() as ParaboxForward
+        assertTrue(updatedNested.hasLoadedNodes())
+        assertEquals("子层真实内容", (updatedNested.list.single().messages.single() as ParaboxPlainText).text)
+    }
 }

@@ -1250,6 +1250,90 @@ class TdSession(
         }
     }
 
+    override suspend fun onForwardMessages(
+        targetChat: ParaboxChat,
+        sourceChatUid: String,
+        messageUids: List<String>,
+        asMergedForward: Boolean,
+    ): ParaboxResult {
+        val tdClient = client
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG)
+        if (asMergedForward) {
+            return ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "Telegram 不支持原生合并转发卡片")
+        }
+        val targetChatId = targetChat.uid.toLongOrNull()
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "无效的目标 Telegram Chat ID: ${targetChat.uid}")
+        if (messageUids.isEmpty()) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "待转发消息列表为空")
+        }
+
+        val parsedPairs = messageUids.mapNotNull { uid ->
+            TdMessageMapper.parseMessageUuid(uid)
+                ?: uid.toLongOrNull()?.let { msgId ->
+                    sourceChatUid.toLongOrNull()?.let { fromId -> fromId to msgId }
+                }
+        }
+        if (parsedPairs.size != messageUids.size) {
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "无法解析部分 Telegram 消息 ID")
+        }
+        val groupedBySource = parsedPairs.groupBy({ it.first }, { it.second })
+
+        return try {
+            var lastConfirmedId: Long? = null
+            for ((fromChatId, msgIds) in groupedBySource) {
+                val result = tdClient.send<TdApi.Messages>(
+                    TdApi.ForwardMessages(
+                        targetChatId,
+                        0L,
+                        fromChatId,
+                        msgIds.toLongArray(),
+                        null,
+                        false,
+                        false,
+                    )
+                )
+                val forwarded = result.messages?.filterNotNull().orEmpty()
+                if (forwarded.isEmpty()) {
+                    return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "Telegram 转发未返回消息")
+                }
+                for (msg in forwarded) {
+                    recordLocallySent(targetChatId, msg.id)
+                    when (val sendingState = msg.sendingState) {
+                        null -> lastConfirmedId = msg.id
+                        is TdApi.MessageSendingStateFailed -> {
+                            val errCode = sendingState.error?.code ?: -1
+                            val errMsg = sendingState.error?.message.orEmpty()
+                            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, formatTdError(errCode, errMsg))
+                        }
+                        is TdApi.MessageSendingStatePending -> {
+                            val ack = awaitSendAck(targetChatId, msg.id)
+                            when (ack) {
+                                is SendAck.Succeeded -> {
+                                    recordLocallySent(targetChatId, ack.finalMessageId)
+                                    lastConfirmedId = ack.finalMessageId
+                                }
+                                is SendAck.Failed -> {
+                                    return ParaboxResult(
+                                        ParaboxResult.ERROR_UNKNOWN,
+                                        formatTdError(ack.code, ack.message),
+                                    )
+                                }
+                                null -> {
+                                    return ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "Telegram 转发超时")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val finalUuid = lastConfirmedId?.let { TdMessageMapper.formatMessageUuid(targetChatId, it) }.orEmpty()
+            ParaboxResult(ParaboxResult.SUCCESS, finalUuid.ifEmpty { ParaboxResult.SUCCESS_MSG })
+        } catch (e: Exception) {
+            Log.e(TAG, "[$accountId] onForwardMessages failed", e)
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
+        }
+    }
+
     override suspend fun onRecallMessage(messageUuid: String): ParaboxResult {
         val tdClient = client
             ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG)

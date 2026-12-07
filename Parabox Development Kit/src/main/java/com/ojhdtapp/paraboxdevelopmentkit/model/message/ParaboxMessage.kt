@@ -198,6 +198,41 @@ data class ParaboxForward(
         return if (label != null) "[合并转发] $label" else "[合并转发]"
     }
 
+    fun formatAsSummaryText(): String = buildString {
+        val header = title?.takeIf { it.isNotBlank() } ?: "聊天记录"
+        append("[合并转发] ").append(header)
+        if (list.isNotEmpty()) {
+            list.forEach { node ->
+                val senderName = node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
+                    ?: node.sender?.uid?.takeIf { it.isNotBlank() }
+                val body = node.messages.joinToString(" ") { elem ->
+                    when (elem) {
+                        is ParaboxPlainText -> elem.text
+                        is ParaboxAnnotatedText -> elem.contentToString()
+                        is ParaboxAt -> "@${elem.target.basicInfo.name ?: elem.target.uid}"
+                        is ParaboxAtAll -> "@全体成员"
+                        else -> elem.contentToString()
+                    }
+                }.trim()
+                if (body.isNotBlank() || senderName != null) {
+                    append('\n')
+                    if (senderName != null) {
+                        append(senderName).append(": ")
+                    }
+                    append(body.ifBlank { "[消息]" })
+                }
+            }
+        } else if (preview.isNotEmpty()) {
+            preview.forEach { line ->
+                if (line.isNotBlank()) {
+                    append('\n').append(line)
+                }
+            }
+        } else if (!summary.isNullOrBlank()) {
+            append('\n').append(summary)
+        }
+    }
+
     override fun getType(): Int {
         return ParaboxMessageElement.Companion.TYPE.FORWARD.ordinal
     }

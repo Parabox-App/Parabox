@@ -34,6 +34,7 @@ fun MessageDropdownMenu(
     message: Message,
     isVerified: Boolean = message.verified,
     isMenuVisible: Boolean,
+    readOnly: Boolean = false,
     onEvent: (event: MessagePageEvent) -> Unit,
     onReply: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -49,7 +50,7 @@ fun MessageDropdownMenu(
         ),
         shape = MaterialTheme.shapes.medium,
     ) {
-        if (message.sentByMe && !isVerified) {
+        if (!readOnly && message.sentByMe && !isVerified) {
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(text = stringResource(R.string.refresh)) },
                 onClick = {
@@ -63,21 +64,24 @@ fun MessageDropdownMenu(
                     )
                 })
         }
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.reply)) },
-            onClick = {
-                onReply()
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.AutoMirrored.Outlined.Reply,
-                    contentDescription = null
-                )
-            })
+        if (!readOnly) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.reply)) },
+                onClick = {
+                    onReply()
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.Reply,
+                        contentDescription = null
+                    )
+                })
+        }
         androidx.compose.material3.DropdownMenuItem(
             text = { Text(text = stringResource(R.string.forward)) },
             onClick = {
+                onEvent(MessagePageEvent.StartForwardMessages(listOf(message), askModeIfMultiple = false))
                 onDismiss()
             },
             leadingIcon = {
@@ -86,18 +90,20 @@ fun MessageDropdownMenu(
                     contentDescription = null
                 )
             })
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.multiple_select)) },
-            onClick = {
-                onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(message))
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.Outlined.Checklist,
-                    contentDescription = null
-                )
-            })
+        if (!readOnly) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.multiple_select)) },
+                onClick = {
+                    onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(message))
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.Checklist,
+                        contentDescription = null
+                    )
+                })
+        }
         val messageImages = message.contents.filterIsInstance<ParaboxImage>()
         val messageVideos = message.contents.filterIsInstance<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo>()
         val messageFiles = message.contents.filterIsInstance<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile>()
@@ -187,17 +193,19 @@ fun MessageDropdownMenu(
                     )
                 })
         }
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.try_to_recall)) },
-            onClick = {
-                onDismiss()
-            },
-            leadingIcon = {
-                Icon(
-                    Icons.AutoMirrored.Outlined.Undo,
-                    contentDescription = null
-                )
-            })
+        if (!readOnly) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.try_to_recall)) },
+                onClick = {
+                    onDismiss()
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.Undo,
+                        contentDescription = null
+                    )
+                })
+        }
         if (hasTextContent) {
             androidx.compose.material3.DropdownMenuItem(
                 text = {

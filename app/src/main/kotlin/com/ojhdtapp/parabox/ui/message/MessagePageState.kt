@@ -58,6 +58,7 @@ data class MessagePageState(
         val transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyMap(),
         val historySyncState: com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus = com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus.IDLE,
         val animateAudioPlayButtonUri: String? = null,
+        val forwardState: ForwardState = ForwardState(),
     )
 
     data class EditAreaState @OptIn(ExperimentalFoundationApi::class) constructor(
@@ -163,6 +164,35 @@ data class MessagePageState(
         val extensionId: Long = -1L,
         val stack: List<com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward> = emptyList(),
     )
+
+    enum class ForwardMode {
+        INDIVIDUAL,
+        MERGED,
+    }
+
+    data class ForwardState(
+        val pendingMessages: List<Message> = emptyList(),
+        val showModeDialog: Boolean = false,
+        val mode: ForwardMode = ForwardMode.INDIVIDUAL,
+        val showChatPickerDialog: Boolean = false,
+        val chatPickerQuery: String = "",
+        val chatPickerLoadState: LoadState = LoadState.LOADING,
+        val allChats: List<Chat> = emptyList(),
+        val isForwarding: Boolean = false,
+    ) {
+        val filteredChats: List<Chat>
+            get() {
+                val q = chatPickerQuery.trim()
+                return if (q.isEmpty()) {
+                    allChats
+                } else {
+                    allChats.filter {
+                        it.name.contains(q, ignoreCase = true) ||
+                            it.uid.contains(q, ignoreCase = true)
+                    }
+                }
+            }
+    }
 
     data class LocationPickerState(
         val currentLocation: LatLng = LatLng(0.0, 0.0),
