@@ -728,6 +728,33 @@ class MainSharedViewModel @Inject constructor(
                 return state
             }
 
+            is MainSharedEvent.LoadContactDetailDialogByPlatformInfo -> {
+                viewModelScope.launch {
+                    var resolved = false
+                    getContact.byPlatformInfo(event.pkg, event.uid).collect { res ->
+                        if (resolved) return@collect
+                        when (res) {
+                            is Resource.Success -> {
+                                val contactId = res.data?.contactId
+                                if (contactId != null) {
+                                    resolved = true
+                                    sendEvent(MainSharedEvent.LoadContactDetailDialog(contactId))
+                                } else {
+                                    resolved = true
+                                    event.onNotFound()
+                                }
+                            }
+                            is Resource.Error -> {
+                                resolved = true
+                                event.onNotFound()
+                            }
+                            is Resource.Loading -> Unit
+                        }
+                    }
+                }
+                return state
+            }
+
             is MainSharedEvent.ShowContactDetailDialog -> {
                 loadRelativeChatList(event.contactWithExtensionInfo.contact.contactId)
                 return state.copy(
@@ -1287,8 +1314,10 @@ class MainSharedViewModel @Inject constructor(
                     displayAvatarOnTopAppBar = it[DataStoreKeys.SETTINGS_DISPLAY_AVATAR_ON_TOP_APPBAR] ?: true,
                     displayTimeOnEachMsg = it[DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG] ?: false,
                     enableInnerBrowser = it[DataStoreKeys.SETTINGS_ENABLE_INNER_BROWSER] ?: true,
+                    enableEntityExtraction = it[DataStoreKeys.SETTINGS_ML_KIT_ENTITY_EXTRACTION] ?: true,
                     sendViaEnter = it[DataStoreKeys.SETTINGS_SEND_VIA_ENTER] ?: false,
                     enableHistoryGapHeal = it[DataStoreKeys.SETTINGS_ENABLE_HISTORY_GAP_HEAL] ?: true,
+                    enableImageStack = it[DataStoreKeys.SETTINGS_ENABLE_IMAGE_STACK] ?: true,
                     enableDynamicColor = it[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true,
                     useFloatingNavigation = it[DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION] ?: true,
                     enableStatusBarBlur = it[DataStoreKeys.SETTINGS_ENABLE_STATUS_BAR_BLUR] ?: true,

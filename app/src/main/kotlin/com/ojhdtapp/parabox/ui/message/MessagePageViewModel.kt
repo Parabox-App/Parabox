@@ -96,6 +96,7 @@ class MessagePageViewModel @Inject constructor(
     val messageRepository: com.ojhdtapp.parabox.domain.repository.MessageRepository,
     val transferManager: com.ojhdtapp.parabox.domain.service.transfer.TransferManager,
     val messageForwardHelper: com.ojhdtapp.parabox.domain.service.forward.MessageForwardHelper,
+    val entityExtractionEngine: com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine,
 ) : BaseViewModel<MessagePageState, MessagePageEvent, MessagePageEffect>() {
 
     init {
@@ -107,6 +108,19 @@ class MessagePageViewModel @Inject constructor(
                     }
                 }
                 sendEvent(MessagePageEvent.UpdateTransferTaskMap(map))
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            getContact.repository.getContactWithLimit(500).collect { res ->
+                if (res is Resource.Success) {
+                    val candidates = res.data.orEmpty().map { contact ->
+                        com.ojhdtapp.parabox.domain.service.entity_extraction.ContactNameCandidate(
+                            contactId = contact.contactId,
+                            name = contact.name,
+                        )
+                    }
+                    entityExtractionEngine.updateKnownContacts(candidates)
+                }
             }
         }
     }
@@ -669,6 +683,29 @@ class MessagePageViewModel @Inject constructor(
                 )
             }
 
+            is MessagePageEvent.InsertAtMention -> {
+                val mentionName = event.contact.name.trim().ifBlank { event.contact.uid }
+                val mentionToken = "@$mentionName "
+                state.chatDetail.editAreaState.input.edit {
+                    insert(this.selection.end, mentionToken)
+                }
+                val updatedMentions = state.chatDetail.editAreaState.pendingAtMentions
+                    .filterNot { it.uid == event.contact.uid } + event.contact
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            pendingAtMentions = updatedMentions,
+                            mode = EditAreaMode.NORMAL,
+                            iconShrink = when {
+                                state.chatDetail.editAreaState.input.text.length > 6 -> true
+                                state.chatDetail.editAreaState.input.text.isEmpty() -> false
+                                else -> state.chatDetail.editAreaState.iconShrink
+                            }
+                        )
+                    )
+                )
+            }
+
             is MessagePageEvent.UpdateEditAreaInput -> {
                 state.chatDetail.editAreaState.input.edit {
                     delete(0, length)
@@ -709,9 +746,16 @@ class MessagePageViewModel @Inject constructor(
                             chatDetail = state.chatDetail.copy(
                                 editAreaState = state.chatDetail.editAreaState.copy(
                                     mode = event.mode,
+                                    audioRecorderState = AudioRecorderState.Ready,
+                                    recordedAudioFile = null,
+                                    recordedAudioDurationMs = 0L,
                                 )
                             )
-                        )
+                        ).also {
+                            if (state.chatDetail.editAreaState.mode == EditAreaMode.AUDIO_RECORDER) {
+                                com.ojhdtapp.parabox.core.util.audio.AudioRecorder.resetState()
+                            }
+                        }
                     }
 
                     EditAreaMode.AUDIO_RECORDER -> {
@@ -720,18 +764,26 @@ class MessagePageViewModel @Inject constructor(
                             chatDetail = state.chatDetail.copy(
                                 editAreaState = state.chatDetail.editAreaState.copy(
                                     mode = event.mode,
-                                    audioRecorderState = AudioRecorderState.Ready
+                                    audioRecorderState = AudioRecorderState.Ready,
+                                    recordedAudioFile = null,
+                                    recordedAudioDurationMs = 0L,
                                 )
                             )
                         )
                     }
 
                     EditAreaMode.LOCATION_PICKER -> {
+                        if (state.chatDetail.editAreaState.mode == EditAreaMode.AUDIO_RECORDER) {
+                            com.ojhdtapp.parabox.core.util.audio.AudioRecorder.resetState()
+                        }
                         beginLocationCollection()
                         state.copy(
                             chatDetail = state.chatDetail.copy(
                                 editAreaState = state.chatDetail.editAreaState.copy(
                                     mode = event.mode,
+                                    audioRecorderState = AudioRecorderState.Ready,
+                                    recordedAudioFile = null,
+                                    recordedAudioDurationMs = 0L,
                                     locationPickerState = MessagePageState.LocationPickerState()
                                 )
                             )
@@ -1247,6 +1299,7 @@ class MessagePageViewModel @Inject constructor(
                             expanded = if (isLocationMode) false else state.chatDetail.editAreaState.expanded,
                             chosenImageList = emptyList(),
                             chosenAtId = null,
+                            pendingAtMentions = emptyList(),
                             chosenQuoteReply = null,
                             audioRecorderState = AudioRecorderState.Ready,
                             recordedAudioFile = null,
@@ -2451,7 +2504,12 @@ class MessagePageViewModel @Inject constructor(
                     )
                 }
                 if (editState.input.text.isNotEmpty()) {
-                    add(ParaboxPlainText(editState.input.text.toString()))
+                    addAll(
+                        com.ojhdtapp.parabox.ui.message.chat.MentionTextParser.parse(
+                            text = editState.input.text.toString(),
+                            pendingMentions = editState.pendingAtMentions,
+                        )
+                    )
                 }
                 editState.chosenImageList.forEach { uri ->
                     val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()

@@ -254,11 +254,8 @@ dependencies {
     implementation("com.google.android.play:app-update:2.1.0")
     implementation("com.google.android.play:app-update-ktx:2.1.0")
 
-    // ML-Kit
-    implementation("com.google.mlkit:entity-extraction:16.0.0-beta5")
-    implementation("com.google.mlkit:smart-reply:17.0.4")
-    implementation("com.google.mlkit:translate:17.0.3")
-    implementation("com.google.mlkit:language-id:17.0.6")
+    // Phone number parsing & validation (CN & international)
+    implementation("com.googlecode.libphonenumber:libphonenumber:8.13.52")
 
     // Firebase
     implementation(platform("com.google.firebase:firebase-bom:33.4.0"))

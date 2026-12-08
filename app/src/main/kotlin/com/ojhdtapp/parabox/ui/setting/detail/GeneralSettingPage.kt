@@ -240,6 +240,43 @@ private fun Content(
             }
         }
         item {
+            SettingItem(
+                title = "图片堆叠展示",
+                subTitle = "短时间内连续或单条收到多张图片（超过 3 张）时，自动堆叠展示并支持滑动切图",
+                selected = false,
+                layoutType = layoutType,
+                trailingIcon = {
+                    Switch(
+                        thumbContent = {
+                            if (mainSharedState.datastore.enableImageStack) {
+                                Icon(
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "check"
+                                )
+                            }
+                        },
+                        checked = mainSharedState.datastore.enableImageStack,
+                        onCheckedChange = {
+                            onMainSharedEvent(
+                                MainSharedEvent.UpdateSettingSwitch(
+                                    DataStoreKeys.SETTINGS_ENABLE_IMAGE_STACK,
+                                    it
+                                )
+                            )
+                        }
+                    )
+                }
+            ) {
+                onMainSharedEvent(
+                    MainSharedEvent.UpdateSettingSwitch(
+                        DataStoreKeys.SETTINGS_ENABLE_IMAGE_STACK,
+                        !mainSharedState.datastore.enableImageStack
+                    )
+                )
+            }
+        }
+        item {
             SettingHeader(text = "全局")
         }
         item {

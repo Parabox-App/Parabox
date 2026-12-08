@@ -67,6 +67,7 @@ data class MessagePageState(
         val memeList: List<Uri> = emptyList(),
         val chosenImageList: List<Uri> = emptyList(),
         val chosenAtId: Long? = null,
+        val pendingAtMentions: List<Contact> = emptyList(),
         val chosenQuoteReply: ChatPageUiModel.MessageWithSender? = null,
         val showVoicePermissionDeniedDialog: Boolean = false,
         val showLocationPermissionDeniedDialog: Boolean = false,

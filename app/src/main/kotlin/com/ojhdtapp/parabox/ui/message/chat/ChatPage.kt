@@ -83,6 +83,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -572,8 +574,63 @@ fun NormalChatPage(
     }
 
     val itemSnapshot = messageLazyPagingItems.itemSnapshotList
-    val imageStackSlots = remember(itemSnapshot) {
-        MessageImageStackGrouper.computeCrossMessageStacks(itemSnapshot)
+    val enableImageStack = mainSharedState.datastore.enableImageStack
+    val imageStackSlots = remember(itemSnapshot, enableImageStack) {
+        if (enableImageStack) {
+            MessageImageStackGrouper.computeCrossMessageStacks(itemSnapshot)
+        } else {
+            emptyMap()
+        }
+    }
+    val hapticFeedback = LocalHapticFeedback.current
+
+    fun handleAtClick(pkg: String, at: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAt) {
+        val cachedContact = (state.chatDetail.atCache["$pkg${at.target.uid}"] as? com.ojhdtapp.parabox.core.util.Resource.Success)?.data
+        if (cachedContact != null) {
+            onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(cachedContact.contactId))
+        } else {
+            onMainSharedEvent(
+                MainSharedEvent.LoadContactDetailDialogByPlatformInfo(
+                    pkg = pkg,
+                    uid = at.target.uid,
+                    onNotFound = {
+                        snackBarJob?.cancel()
+                        snackBarJob = coroutineScope.launch {
+                            snackBarHostState.showSnackbar(
+                                message = "未找到该联系人信息",
+                                withDismissAction = true,
+                            )
+                        }
+                    },
+                )
+            )
+        }
+    }
+
+    fun handleAvatarLongClick(contact: com.ojhdtapp.parabox.domain.model.Contact) {
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        onEvent(MessagePageEvent.InsertAtMention(contact))
+        runCatching { editorRequester.requestFocus() }
+    }
+    var activeEntitySheet by remember {
+        mutableStateOf<Pair<com.ojhdtapp.parabox.domain.service.entity_extraction.ExtractedEntity, String>?>(null)
+    }
+
+    activeEntitySheet?.let { (entity, msgText) ->
+        EntityActionBottomSheet(
+            entity = entity,
+            messageContextText = msgText,
+            onDismiss = { activeEntitySheet = null },
+            onCopyText = { text -> onEvent(MessagePageEvent.CopyTextToClipboard(text)) },
+            onOpenContact = { contactId ->
+                onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(contactId))
+            },
+            onSearchInApp = { query ->
+                onEvent(MessagePageEvent.ToggleChatSearch(true))
+                onEvent(MessagePageEvent.UpdateChatSearchQuery(query))
+                onEvent(MessagePageEvent.SubmitChatSearch)
+            },
+        )
     }
 
     fun jumpToMessageByUid(targetUid: String) {
@@ -887,7 +944,9 @@ fun NormalChatPage(
                                                                 onAvatarClick = {
                                                                     onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(item.sender.contactId))
                                                                 },
-                                                                onAvatarLongClick = {},
+                                                                onAvatarLongClick = {
+                                                                    handleAvatarLongClick(item.sender)
+                                                                },
                                                                 onEvent = onEvent,
                                                             )
                                                         }
@@ -908,6 +967,7 @@ fun NormalChatPage(
                                                                     (item.message.uid == highlightedMessageUid ||
                                                                         item.message.messageId.toString() == highlightedMessageUid),
                                                                 shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
+                                                                enableImageStack = enableImageStack,
                                                                 onImageClick = { elementId ->
                                                                     coroutineScope.launch {
                                                                         refreshImageSnapshotList(
@@ -925,7 +985,15 @@ fun NormalChatPage(
                                                                 onAvatarClick = {
                                                                     onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(item.sender.contactId))
                                                                 },
-                                                                onAvatarLongClick = {},
+                                                                onAvatarLongClick = {
+                                                                    handleAvatarLongClick(item.sender)
+                                                                },
+                                                                enableEntityExtraction = mainSharedState.datastore.enableEntityExtraction,
+                                                                entityExtractionEngine = viewModel.entityExtractionEngine,
+                                                                onEntityClick = { entity, msgText ->
+                                                                    activeEntitySheet = entity to msgText
+                                                                },
+                                                                onAtClick = ::handleAtClick,
                                                                 onEvent = onEvent,
                                                             )
                                                         }

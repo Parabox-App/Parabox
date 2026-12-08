@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,10 +57,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine
+import com.ojhdtapp.parabox.domain.service.entity_extraction.ExtractedEntity
 import androidx.compose.ui.unit.dp
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.toFormattedTime
@@ -118,6 +124,7 @@ fun MessageItem(
     isLast: Boolean = true,
     isHighlighted: Boolean = false,
     shouldDisplayTime: Boolean = false,
+    enableImageStack: Boolean = true,
     onImageClick: (elementId: Long) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit = {},
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)? = null,
@@ -126,6 +133,10 @@ fun MessageItem(
     readOnly: Boolean = false,
     forwardOwnerMessageId: Long? = null,
     forwardOwnerExtensionId: Long? = null,
+    enableEntityExtraction: Boolean = false,
+    entityExtractionEngine: EntityExtractionEngine? = null,
+    onEntityClick: (entity: ExtractedEntity, messageText: String) -> Unit = { _, _ -> },
+    onAtClick: (pkg: String, at: ParaboxAt) -> Unit = { _, _ -> },
     onEvent: (e: MessagePageEvent) -> Unit,
 ) {
     val context = LocalContext.current
@@ -143,7 +154,8 @@ fun MessageItem(
     val singleMessageStaticImages = remember(messageWithSender.message) {
         MessageImageStackGrouper.extractSingleMessageStaticImages(messageWithSender.message)
     }
-    val hasSingleMessageImageStack = singleMessageStaticImages.size >= MessageImageStackGrouper.DEFAULT_MIN_IMAGE_COUNT
+    val hasSingleMessageImageStack = enableImageStack &&
+        singleMessageStaticImages.size >= MessageImageStackGrouper.DEFAULT_MIN_IMAGE_COUNT
     var singleStackExpanded by rememberSaveable("single_stack_expanded_${messageWithSender.message.messageId}") {
         mutableStateOf(false)
     }
@@ -449,6 +461,13 @@ fun MessageItem(
                                                 isSentByMe = isSentByMe,
                                                 elementId = messageWithSender.message.contentsId[index],
                                                 pkg = messageWithSender.message.pkg,
+                                                messageTimestamp = messageWithSender.message.timestamp,
+                                                messageFullText = messageWithSender.message.contentString,
+                                                enableEntityExtraction = enableEntityExtraction && state.selectedMessageList.isEmpty(),
+                                                entityExtractionEngine = entityExtractionEngine,
+                                                onEntityClick = onEntityClick,
+                                                enableAtClick = state.selectedMessageList.isEmpty(),
+                                                onAtClick = onAtClick,
                                                 atCache = state.atCache,
                                                 previewerState = previewerState,
                                                 onImageClick = { id ->
@@ -579,6 +598,13 @@ fun MessageItem(
                                         isSentByMe = isSentByMe,
                                         elementId = messageWithSender.message.contentsId[index],
                                         pkg = messageWithSender.message.pkg,
+                                        messageTimestamp = messageWithSender.message.timestamp,
+                                        messageFullText = messageWithSender.message.contentString,
+                                        enableEntityExtraction = enableEntityExtraction && state.selectedMessageList.isEmpty(),
+                                        entityExtractionEngine = entityExtractionEngine,
+                                        onEntityClick = onEntityClick,
+                                        enableAtClick = state.selectedMessageList.isEmpty(),
+                                        onAtClick = onAtClick,
                                         atCache = state.atCache,
                                         previewerState = previewerState,
                                         onImageClick = { id ->
@@ -718,6 +744,13 @@ private fun ParaboxMessageElement.toLayout(
     isSentByMe: Boolean,
     elementId: Long,
     pkg: String,
+    messageTimestamp: Long = System.currentTimeMillis(),
+    messageFullText: String = "",
+    enableEntityExtraction: Boolean = false,
+    entityExtractionEngine: EntityExtractionEngine? = null,
+    onEntityClick: (entity: ExtractedEntity, messageText: String) -> Unit = { _, _ -> },
+    enableAtClick: Boolean = true,
+    onAtClick: (pkg: String, at: ParaboxAt) -> Unit = { _, _ -> },
     previewerState: ImagePreviewerState,
     atCache: Map<String, Resource<Contact>>,
     onImageClick: (elementId: Long) -> Unit,
@@ -738,14 +771,82 @@ private fun ParaboxMessageElement.toLayout(
     onAudioPlayButtonEntranceConsumed: () -> Unit = {},
 ) {
     when (this) {
-        is ParaboxPlainText -> PlainTextLayout(text = buildAnnotatedString {
-            withStyle(SpanStyle(color = textColor)) {
-                append(text)
+        is ParaboxPlainText -> {
+            val primary = MaterialTheme.colorScheme.primary
+            val entities by produceState(
+                initialValue = emptyList<ExtractedEntity>(),
+                key1 = text,
+                key2 = messageTimestamp,
+                key3 = enableEntityExtraction,
+            ) {
+                value = if (enableEntityExtraction && entityExtractionEngine != null && text.isNotBlank()) {
+                    entityExtractionEngine.extract(
+                        text = text,
+                        referenceTimeMillis = messageTimestamp,
+                    )
+                } else {
+                    emptyList()
+                }
             }
-        })
+            val annotated = remember(text, textColor, primary, entities, messageFullText) {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = textColor)) {
+                        append(text)
+                    }
+                    val contextText = messageFullText.ifBlank { text }
+                    entities.forEach { entity ->
+                        if (entity.startIndex >= 0 && entity.endIndex <= text.length && entity.startIndex < entity.endIndex) {
+                            addLink(
+                                clickable = LinkAnnotation.Clickable(
+                                    tag = "entity_${entity.type.name}_${entity.startIndex}",
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = primary,
+                                            textDecoration = TextDecoration.Underline,
+                                        ),
+                                    ),
+                                    linkInteractionListener = {
+                                        onEntityClick(entity, contextText)
+                                    },
+                                ),
+                                start = entity.startIndex,
+                                end = entity.endIndex,
+                            )
+                        }
+                    }
+                }
+            }
+            PlainTextLayout(text = annotated)
+        }
 
         // Annotated
-        is ParaboxAt, ParaboxAtAll -> PlainTextLayout(text = buildAnnotatedString {
+        is ParaboxAt -> {
+            val primary = MaterialTheme.colorScheme.primary
+            val displayName = target.basicInfo.name?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                ?: atCache["${pkg}${target.uid}"].takeIf { it is Resource.Success }?.data?.name?.let { "@$it" }
+                ?: contentToString()
+            val annotated = remember(displayName, primary, enableAtClick, pkg, this) {
+                buildAnnotatedString {
+                    if (enableAtClick) {
+                        addLink(
+                            clickable = LinkAnnotation.Clickable(
+                                tag = "at_${target.uid}",
+                                styles = TextLinkStyles(style = SpanStyle(color = primary)),
+                                linkInteractionListener = { onAtClick(pkg, this@toLayout) },
+                            ),
+                            start = 0,
+                            end = displayName.length,
+                        )
+                    }
+                    withStyle(SpanStyle(color = primary)) {
+                        append(displayName)
+                    }
+                }
+            }
+            PlainTextLayout(text = annotated)
+        }
+
+        is ParaboxAtAll -> PlainTextLayout(text = buildAnnotatedString {
             withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
                 append(contentToString())
             }
@@ -753,34 +854,99 @@ private fun ParaboxMessageElement.toLayout(
 
         is ParaboxAnnotatedText -> {
             val primary = MaterialTheme.colorScheme.primary
-            val text =
-                buildAnnotatedString {
-                    forEachIndexed { index, paraboxText ->
-                        when (paraboxText) {
-                            is ParaboxAt -> {
-                                val targetName = paraboxText.target.basicInfo.name?.let { "@$it" }
-                                    ?: atCache["${pkg}${paraboxText.target.uid}"].takeIf { it is Resource.Success }?.data?.name?.let { "@$it" }
-                                    ?: paraboxText.contentToString()
-                                withStyle(SpanStyle(color = primary)) {
-                                    append(targetName)
-                                }
-                            }
+            val (assembledText, atSpans) = remember(this, pkg, atCache) {
+                val sb = StringBuilder()
+                val spans = mutableListOf<Pair<IntRange, ParaboxAt?>>()
+                forEach { paraboxText ->
+                    val start = sb.length
+                    when (paraboxText) {
+                        is ParaboxAt -> {
+                            val targetName = paraboxText.target.basicInfo.name?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                ?: atCache["${pkg}${paraboxText.target.uid}"].takeIf { it is Resource.Success }?.data?.name?.let { "@$it" }
+                                ?: paraboxText.contentToString()
+                            sb.append(targetName)
+                            if (sb.length > start) spans += (start until sb.length) to paraboxText
+                        }
 
-                            is ParaboxAtAll -> {
-                                withStyle(SpanStyle(color = primary)) {
-                                    append(paraboxText.contentToString())
-                                }
-                            }
+                        is ParaboxAtAll -> {
+                            sb.append(paraboxText.contentToString())
+                            if (sb.length > start) spans += (start until sb.length) to null
+                        }
 
-                            else -> {
-                                withStyle(SpanStyle(color = textColor)) {
-                                    append(paraboxText.contentToString())
-                                }
-                            }
+                        else -> {
+                            sb.append(paraboxText.contentToString())
                         }
                     }
                 }
-            PlainTextLayout(text = text)
+                sb.toString() to spans
+            }
+            val atRanges = remember(atSpans) { atSpans.map { it.first } }
+            val entities by produceState(
+                initialValue = emptyList<ExtractedEntity>(),
+                key1 = assembledText,
+                key2 = messageTimestamp,
+                key3 = enableEntityExtraction,
+            ) {
+                value = if (enableEntityExtraction && entityExtractionEngine != null && assembledText.isNotBlank()) {
+                    entityExtractionEngine.extract(
+                        text = assembledText,
+                        referenceTimeMillis = messageTimestamp,
+                        excludedRanges = atRanges,
+                    )
+                } else {
+                    emptyList()
+                }
+            }
+            val annotated = remember(assembledText, atSpans, textColor, primary, entities, messageFullText, enableAtClick, pkg) {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = textColor)) {
+                        append(assembledText)
+                    }
+                    atSpans.forEach { (range, paraboxAt) ->
+                        val start = range.first
+                        val end = range.last + 1
+                        if (enableAtClick && paraboxAt != null) {
+                            addLink(
+                                clickable = LinkAnnotation.Clickable(
+                                    tag = "at_${paraboxAt.target.uid}_$start",
+                                    styles = TextLinkStyles(style = SpanStyle(color = primary)),
+                                    linkInteractionListener = { onAtClick(pkg, paraboxAt) },
+                                ),
+                                start = start,
+                                end = end,
+                            )
+                        } else {
+                            addStyle(
+                                style = SpanStyle(color = primary),
+                                start = start,
+                                end = end,
+                            )
+                        }
+                    }
+                    val contextText = messageFullText.ifBlank { assembledText }
+                    entities.forEach { entity ->
+                        if (entity.startIndex >= 0 && entity.endIndex <= assembledText.length && entity.startIndex < entity.endIndex) {
+                            addLink(
+                                clickable = LinkAnnotation.Clickable(
+                                    tag = "entity_${entity.type.name}_${entity.startIndex}",
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = primary,
+                                            textDecoration = TextDecoration.Underline,
+                                        ),
+                                    ),
+                                    linkInteractionListener = {
+                                        onEntityClick(entity, contextText)
+                                    },
+                                ),
+                                start = entity.startIndex,
+                                end = entity.endIndex,
+                            )
+                        }
+                    }
+                }
+            }
+            PlainTextLayout(text = annotated)
         }
 
 

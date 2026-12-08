@@ -309,7 +309,7 @@ fun EditArea(
                 .padding(vertical = verticalPadding), verticalAlignment = Alignment.Bottom
         ) {
             val isRecording by remember(state) {
-                derivedStateOf { state.mode == EditAreaMode.AUDIO_RECORDER && state.audioRecorderState is AudioRecorderState.Recording || state.audioRecorderState is AudioRecorderState.Confirmed }
+                derivedStateOf { state.mode == EditAreaMode.AUDIO_RECORDER && (state.audioRecorderState is AudioRecorderState.Recording || state.audioRecorderState is AudioRecorderState.Confirmed) }
             }
             Crossfade(
                 targetState = state.mode,
@@ -388,7 +388,7 @@ fun EditArea(
             }
             Spacer(modifier = Modifier.width(8.dp))
             AnimatedVisibility(
-                visible = state.audioRecorderState is AudioRecorderState.Done,
+                visible = state.mode == EditAreaMode.AUDIO_RECORDER && state.audioRecorderState is AudioRecorderState.Done,
                 enter = expandHorizontally(),
                 exit = shrinkHorizontally(),
             ) {

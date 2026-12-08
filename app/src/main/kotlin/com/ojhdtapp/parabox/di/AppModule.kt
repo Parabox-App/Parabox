@@ -248,4 +248,9 @@ object AppModule {
     fun provideGetLocationUseCase(
         locationUtil: LocationUtil
     ): GetLocation = GetLocation(locationUtil)
+
+    @Provides
+    @Singleton
+    fun provideEntityExtractionEngine(): com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine =
+        com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine()
 }
