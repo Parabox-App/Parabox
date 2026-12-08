@@ -115,6 +115,9 @@ sealed interface MessagePageEvent : UiEvent {
     data object ClearLocationSearch: MessagePageEvent
     data class OpenLocationPreviewer(val location: ParaboxLocation): MessagePageEvent
     data object CloseLocationPreviewer: MessagePageEvent
+    data class OpenImageEditor(val uri: Uri): MessagePageEvent
+    data object CloseImageEditor: MessagePageEvent
+    data class ReplaceChosenImageUri(val oldUri: Uri, val newUri: Uri): MessagePageEvent
     data class ExpandLocationPreviewerMenu(val expand: Boolean): MessagePageEvent
     data class LoadForwardMessage(
         val messageId: Long,

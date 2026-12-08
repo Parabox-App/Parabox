@@ -1081,6 +1081,8 @@ fun NormalChatPage(
                                 modifier = Modifier.background(composerBackground),
                                 compact = compact,
                                 editorRequester = editorRequester,
+                                previewerState = previewerState,
+                                reversePreviewLayout = !state.chatDetail.infoAreaState.expanded,
                                 onEditorFocusChanged = { editorFocused = it },
                                 state = editState,
                                 onQuoteReplyClick = { quoteUid ->
@@ -1249,7 +1251,8 @@ fun ChatImagePreviewerEffectHost(
             )
             if (previewerState.currentPage == state.chatDetail.imagePreviewerState.imageSnapshotList.lastIndex &&
                 state.chatDetail.imagePreviewerState.imageSnapshotList.isNotEmpty() &&
-                !state.chatDetail.forwardViewerState.visible
+                !state.chatDetail.forwardViewerState.visible &&
+                state.chatDetail.imagePreviewerState.imageSnapshotList.last().indexInPaging >= 0
             ) {
                 val imagePreviewerItem = state.chatDetail.imagePreviewerState.imageSnapshotList.last()
                 if (imagePreviewerItem.indexInPaging < messageLazyPagingItems.itemCount) {

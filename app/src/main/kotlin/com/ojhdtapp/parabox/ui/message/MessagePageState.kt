@@ -46,6 +46,7 @@ data class MessagePageState(
         val selectedMessageList: List<Message> = emptyList(),
         val openDeleteMessageConfirmDialog: Boolean = false,
         val imagePreviewerState: ImagePreviewerState = ImagePreviewerState(),
+        val imageEditorState: ImageEditorOverlayState = ImageEditorOverlayState(),
         val locationPreviewerState: LocationPreviewerState = LocationPreviewerState(),
         val forwardViewerState: ForwardViewerState = ForwardViewerState(),
         val loadingForwardIds: Set<String> = emptySet(),
@@ -82,6 +83,11 @@ data class MessagePageState(
         val selectedSubChat: Chat? = null,
         val showSubChatRoleDialog: Boolean = false,
         val subChatExtensionNames: Map<Long, String> = emptyMap(),
+    )
+
+    data class ImageEditorOverlayState(
+        val visible: Boolean = false,
+        val targetUri: Uri? = null,
     )
 
     data class InfoAreaState(

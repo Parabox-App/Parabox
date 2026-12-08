@@ -1194,6 +1194,45 @@ class MessagePageViewModel @Inject constructor(
                 )
             }
 
+            is MessagePageEvent.OpenImageEditor -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        imageEditorState = MessagePageState.ImageEditorOverlayState(
+                            visible = true,
+                            targetUri = event.uri,
+                        ),
+                    )
+                )
+            }
+
+            is MessagePageEvent.CloseImageEditor -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        imageEditorState = MessagePageState.ImageEditorOverlayState(
+                            visible = false,
+                            targetUri = null,
+                        ),
+                    )
+                )
+            }
+
+            is MessagePageEvent.ReplaceChosenImageUri -> {
+                val updatedList = state.chatDetail.editAreaState.chosenImageList.map { uri ->
+                    if (uri == event.oldUri) event.newUri else uri
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            chosenImageList = updatedList,
+                        ),
+                        imageEditorState = MessagePageState.ImageEditorOverlayState(
+                            visible = false,
+                            targetUri = null,
+                        ),
+                    )
+                )
+            }
+
             is MessagePageEvent.ChooseQuoteReply -> {
                 state.copy(
                     chatDetail = state.chatDetail.copy(

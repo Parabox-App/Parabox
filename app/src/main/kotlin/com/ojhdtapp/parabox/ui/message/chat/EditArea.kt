@@ -136,6 +136,11 @@ import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ImageSendingLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.QuoteReplySendingLayout
+import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
+import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.rememberPreviewerState
 import com.origeek.imageViewer.viewer.detectTransformGestures
 import kotlinx.coroutines.flow.collectLatest
@@ -163,6 +168,8 @@ fun EditArea(
     state: MessagePageState.EditAreaState,
     compact: Boolean,
     editorRequester: FocusRequester,
+    previewerState: ImagePreviewerState? = null,
+    reversePreviewLayout: Boolean = true,
     onEditorFocusChanged: (Boolean) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit = {},
     onEvent: (e: MessagePageEvent) -> Unit
@@ -671,12 +678,60 @@ fun EditArea(
                                             ) {
                                                 itemsIndexed(
                                                     items = state.chosenImageList,
-                                                    key = { index, item -> item }) { index, item ->
+                                                    key = { _, item -> item }) { index, item ->
+                                                    val elementId = pendingImageElementId(item)
+                                                    val isVideo = remember(item) {
+                                                        runCatching { context.contentResolver.getType(item) }
+                                                            .getOrNull()?.startsWith("video/") == true
+                                                    }
                                                     ImageSendingLayout(
                                                         modifier = Modifier.animateItem(),
                                                         model = item,
                                                         previewIndex = index,
-                                                        onClick = { },
+                                                        elementId = elementId,
+                                                        previewerState = previewerState,
+                                                        onClick = {
+                                                            if (isVideo) {
+                                                                VideoPlayerActivity.launch(
+                                                                    context = context,
+                                                                    video = ParaboxVideo(
+                                                                        fileName = "video.mp4",
+                                                                        resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(item),
+                                                                    ),
+                                                                )
+                                                            } else {
+                                                                val imageUris = state.chosenImageList.filter { candidate ->
+                                                                    runCatching { context.contentResolver.getType(candidate) }
+                                                                        .getOrNull()?.startsWith("video/") != true
+                                                                }
+                                                                val orderedUris = if (reversePreviewLayout) {
+                                                                    imageUris.asReversed()
+                                                                } else {
+                                                                    imageUris
+                                                                }
+                                                                val snapshots = orderedUris.map { uri ->
+                                                                    MessagePageState.ImagePreviewerState.ImagePreviewerItem(
+                                                                        image = ParaboxImage(
+                                                                            resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(uri),
+                                                                        ),
+                                                                        elementId = pendingImageElementId(uri),
+                                                                        indexInPaging = -1,
+                                                                    )
+                                                                }
+                                                                val targetIndex = snapshots.indexOfFirst { it.elementId == elementId }
+                                                                if (targetIndex >= 0) {
+                                                                    onEvent(
+                                                                        MessagePageEvent.UpdateImagePreviewerSnapshotList(
+                                                                            list = snapshots,
+                                                                            targetElementIndex = targetIndex,
+                                                                        )
+                                                                    )
+                                                                }
+                                                            }
+                                                        },
+                                                        onEdit = {
+                                                            onEvent(MessagePageEvent.OpenImageEditor(item))
+                                                        },
                                                         onCancel = {
                                                             onEvent(MessagePageEvent.ChooseImageUri(item))
                                                         }
@@ -870,4 +925,9 @@ fun EditArea(
             }
         }
     }
+}
+
+private fun pendingImageElementId(uri: android.net.Uri): Long {
+    // Dedicated negative ID space so pending-image TransformImageView keys never collide with DB elementIds
+    return -((uri.toString().hashCode().toLong() and 0x7FFFFFFFL) + 10_000_000L)
 }

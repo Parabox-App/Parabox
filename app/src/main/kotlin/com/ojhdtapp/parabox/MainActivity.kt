@@ -641,6 +641,20 @@ class MainActivity : AppCompatActivity() {
                                                 onEvent = messagePageViewModel::sendEvent,
                                             )
 
+                                            // Fullscreen Material Design 3 Expressive lightweight image editor
+                                            com.ojhdtapp.parabox.ui.message.chat.image_editor.ImageEditorOverlay(
+                                                visible = messageState.chatDetail.imageEditorState.visible,
+                                                targetUri = messageState.chatDetail.imageEditorState.targetUri,
+                                                onDismiss = {
+                                                    messagePageViewModel.sendEvent(MessagePageEvent.CloseImageEditor)
+                                                },
+                                                onApply = { oldUri, newUri ->
+                                                    messagePageViewModel.sendEvent(
+                                                        MessagePageEvent.ReplaceChosenImageUri(oldUri, newUri)
+                                                    )
+                                                },
+                                            )
+
                                             // Fullscreen location previewer with predictive back overlay
                                             LocationPreviewer(
                                                 state = messageState.chatDetail,

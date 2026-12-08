@@ -19,8 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Reply
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +63,10 @@ fun ImageSendingLayout(
     modifier: Modifier = Modifier,
     model: Any?,
     previewIndex: Int,
+    elementId: Long = 0L,
+    previewerState: ImagePreviewerState? = null,
     onClick: () -> Unit,
+    onEdit: () -> Unit = {},
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -86,20 +91,37 @@ fun ImageSendingLayout(
                 fallback = painterResource(id = R.drawable.image_lost),
                 contentScale = ContentScale.Crop
             )
-            Image(
-                painter = painter,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            coroutineScope.launch {
-                                onClick()
+            if (!isVideo && previewerState != null && elementId != 0L) {
+                TransformImageView(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(elementId, onClick) {
+                            detectTapGestures {
+                                coroutineScope.launch {
+                                    onClick()
+                                }
                             }
-                        }
-                    },
-                contentDescription = if (isVideo) "video" else "image",
-                contentScale = ContentScale.Crop
-            )
+                        },
+                    key = elementId,
+                    painter = painter,
+                    previewerState = previewerState,
+                )
+            } else {
+                Image(
+                    painter = painter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(model, onClick) {
+                            detectTapGestures {
+                                coroutineScope.launch {
+                                    onClick()
+                                }
+                            }
+                        },
+                    contentDescription = if (isVideo) "video" else "image",
+                    contentScale = ContentScale.Crop
+                )
+            }
             if (isVideo) {
                 Box(
                     modifier = Modifier
@@ -117,10 +139,25 @@ fun ImageSendingLayout(
                     )
                 }
             }
+            if (!isVideo) {
+                FilledTonalIconButton(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .padding(3.dp)
+                        .align(Alignment.BottomStart),
+                    onClick = onEdit,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(14.dp),
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "edit",
+                    )
+                }
+            }
             FilledIconButton(
                 modifier = Modifier
-                    .size(32.dp)
-                    .padding(4.dp)
+                    .size(30.dp)
+                    .padding(3.dp)
                     .align(Alignment.TopEnd),
                 onClick = onCancel,
             ) {
