@@ -585,7 +585,12 @@ fun NormalChatPage(
     val hapticFeedback = LocalHapticFeedback.current
 
     fun handleAtClick(pkg: String, at: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAt) {
-        val cachedContact = (state.chatDetail.atCache["$pkg${at.target.uid}"] as? com.ojhdtapp.parabox.core.util.Resource.Success)?.data
+        val hasValidUid = at.target.uid.isNotBlank() && at.target.uid != "0"
+        val cachedContact = if (hasValidUid) {
+            (state.chatDetail.atCache["$pkg${at.target.uid}"] as? com.ojhdtapp.parabox.core.util.Resource.Success)?.data
+        } else {
+            null
+        }
         if (cachedContact != null) {
             onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(cachedContact.contactId))
         } else {
@@ -593,6 +598,8 @@ fun NormalChatPage(
                 MainSharedEvent.LoadContactDetailDialogByPlatformInfo(
                     pkg = pkg,
                     uid = at.target.uid,
+                    fallbackName = at.target.basicInfo.name?.removePrefix("@")?.trim()?.takeIf { it.isNotBlank() },
+                    chatId = state.chatDetail.chat?.chatId,
                     onNotFound = {
                         snackBarJob?.cancel()
                         snackBarJob = coroutineScope.launch {
@@ -1270,6 +1277,9 @@ fun ChatImagePreviewerEffectHost(
             when (it) {
                 is MessagePageEffect.ImagePreviewerOpenTransform -> {
                     if (it.index > -1) {
+                        if (!previewerState.canOpen && previewerState.visible && previewerState.visibleTarget == false) {
+                            previewerState.closeTransform()
+                        }
                         if (previewerState.canOpen) {
                             previewerState.openTransform(it.index)
                             if (layoutType == LayoutType.NORMAL) {

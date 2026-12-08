@@ -431,7 +431,9 @@ fun MessageItem(
                         Column(horizontalAlignment = Alignment.Start) {
                             LaunchedEffect(Unit) {
                                 messageWithSender.message.contents.filterIsInstance<ParaboxAt>().forEach {
-                                    if (!state.atCache.containsKey("${messageWithSender.sender.pkg}${it.target.uid}")) {
+                                    if (it.target.uid.isNotBlank() && it.target.uid != "0" &&
+                                        !state.atCache.containsKey("${messageWithSender.sender.pkg}${it.target.uid}")
+                                    ) {
                                         onEvent(
                                             MessagePageEvent.QueryAtTargetWithCache(
                                                 messageWithSender.sender.pkg,

@@ -23,6 +23,15 @@ interface ContactDao {
             "WHERE pkg = :pkg AND uid = :uid LIMIT 1")
     fun getContactByPlatformInfo(pkg: String, uid: String) : ContactEntity?
 
+    @Query("SELECT c.* FROM contact_entity c " +
+            "INNER JOIN contact_chat_cross_ref r ON c.contactId = r.contactId " +
+            "WHERE r.chatId = :chatId AND c.pkg = :pkg AND c.name = :name LIMIT 1")
+    fun getContactByChatAndName(chatId: Long, pkg: String, name: String): ContactEntity?
+
+    @Query("SELECT * FROM contact_entity " +
+            "WHERE pkg = :pkg AND name = :name LIMIT 1")
+    fun getContactByPkgAndName(pkg: String, name: String): ContactEntity?
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertContact(contact: ContactEntity): Long
 

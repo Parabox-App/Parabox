@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults.topAppBarColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import com.origeek.imageViewer.previewer.ImagePreviewer
 import com.origeek.imageViewer.previewer.ImagePreviewerState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.saket.cascade.CascadeDropdownMenu
 
@@ -76,6 +78,21 @@ fun MyImagePreviewer(
     val systemUiController = LocalSystemUiController.current
     val backProgress = remember { Animatable(0f) }
     var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+
+    // Work around imageViewer.aar's viewerContainerShrinkDown() bug: when a vertical drag
+    // dismisses a page that has no mounted TransformImageView, viewerContainerShrinkDown()
+    // hides AnimatedVisibility (cancelling ViewerContainerState's composition scope) before
+    // calling viewerContainerState.reset(), throwing CancellationException and skipping
+    // stateCloseEnd() so previewerState stays stuck with canOpen == false.
+    LaunchedEffect(previewerState.visible, previewerState.animating, previewerState.visibleTarget) {
+        if (previewerState.visible && previewerState.animating && previewerState.visibleTarget == false) {
+            delay(650)
+            if (previewerState.visible && previewerState.animating && previewerState.visibleTarget == false) {
+                previewerState.closeTransform()
+                systemUiController.reset()
+            }
+        }
+    }
 
     PredictiveBackHandler(enabled = previewerState.canClose) { backEvents ->
         try {

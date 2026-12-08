@@ -37,7 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,6 +122,19 @@ fun ImageStackLayout(
     var topIndex by rememberSaveable(stackKey) { mutableIntStateOf(0) }
     var isExpanded by rememberSaveable(stackKey) { mutableStateOf(false) }
     val safeTopIndex = ((topIndex % images.size) + images.size) % images.size
+
+    // Keep the collapsed stack's front card (which hosts TransformImageView) synced with
+    // the currently viewed page in MyImagePreviewer so swipe-down / back dismiss always
+    // finds a live TransformItemState and animates back to the matching card.
+    LaunchedEffect(previewerState.visible, previewerState.currentPage, images) {
+        if (!isExpanded && previewerState.visible) {
+            val currentKey = previewerState.getKey?.invoke(previewerState.currentPage)
+            val matchedIndex = images.indexOfFirst { it.elementId == currentKey }
+            if (matchedIndex >= 0 && matchedIndex != safeTopIndex) {
+                topIndex = matchedIndex
+            }
+        }
+    }
 
     AnimatedContent(
         targetState = isExpanded,
@@ -249,42 +264,52 @@ private fun CollapsedPhotoDeck(
                 border = BorderStroke(3.dp, borderColor),
             ) {
                 if (depth == 0) {
-                    val painter = rememberAsyncImagePainter(
-                        model = ImageRequest.Builder(context)
-                            .data(entry.image.resourceInfo.getModel())
-                            .size(Size.ORIGINAL)
-                            .crossfade(true)
-                            .build(),
-                        error = painterResource(id = R.drawable.image_lost),
-                        fallback = painterResource(id = R.drawable.image_lost),
-                        contentScale = ContentScale.Crop,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(entry.elementId, images.size, topIndex) {
-                                detectHorizontalDragGestures(
-                                    onDragEnd = {
-                                        if (isAnimatingFlyOut) return@detectHorizontalDragGestures
-                                        val offset = dragOffsetX.value
-                                        coroutineScope.launch {
-                                            if (abs(offset) >= swipeThresholdPx) {
-                                                isAnimatingFlyOut = true
-                                                val swipeSign = if (offset < 0f) -1f else 1f
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                dragOffsetX.animateTo(
-                                                    targetValue = swipeSign * flyOutDistancePx,
-                                                    animationSpec = tween(durationMillis = 140),
-                                                )
-                                                val nextIndex = if (swipeSign < 0f) {
-                                                    (topIndex + 1) % images.size
+                    key(entry.elementId) {
+                        val painter = rememberAsyncImagePainter(
+                            model = ImageRequest.Builder(context)
+                                .data(entry.image.resourceInfo.getModel())
+                                .size(Size.ORIGINAL)
+                                .crossfade(true)
+                                .build(),
+                            error = painterResource(id = R.drawable.image_lost),
+                            fallback = painterResource(id = R.drawable.image_lost),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(entry.elementId, images.size, topIndex) {
+                                    detectHorizontalDragGestures(
+                                        onDragEnd = {
+                                            if (isAnimatingFlyOut) return@detectHorizontalDragGestures
+                                            val offset = dragOffsetX.value
+                                            coroutineScope.launch {
+                                                if (abs(offset) >= swipeThresholdPx) {
+                                                    isAnimatingFlyOut = true
+                                                    val swipeSign = if (offset < 0f) -1f else 1f
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    dragOffsetX.animateTo(
+                                                        targetValue = swipeSign * flyOutDistancePx,
+                                                        animationSpec = tween(durationMillis = 140),
+                                                    )
+                                                    val nextIndex = (topIndex + 1) % images.size
+                                                    onCycleTopIndex(nextIndex)
+                                                    dragOffsetX.snapTo(0f)
+                                                    isAnimatingFlyOut = false
                                                 } else {
-                                                    (topIndex - 1 + images.size) % images.size
+                                                    dragOffsetX.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow,
+                                                        ),
+                                                    )
                                                 }
-                                                onCycleTopIndex(nextIndex)
-                                                dragOffsetX.snapTo(0f)
-                                                isAnimatingFlyOut = false
-                                            } else {
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            if (isAnimatingFlyOut) return@detectHorizontalDragGestures
+                                            coroutineScope.launch {
                                                 dragOffsetX.animateTo(
                                                     targetValue = 0f,
                                                     animationSpec = spring(
@@ -293,71 +318,59 @@ private fun CollapsedPhotoDeck(
                                                     ),
                                                 )
                                             }
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        if (isAnimatingFlyOut) return@detectHorizontalDragGestures
-                                        coroutineScope.launch {
-                                            dragOffsetX.animateTo(
-                                                targetValue = 0f,
-                                                animationSpec = spring(
-                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                    stiffness = Spring.StiffnessMediumLow,
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        if (isAnimatingFlyOut) return@detectHorizontalDragGestures
-                                        change.consume()
-                                        coroutineScope.launch {
-                                            dragOffsetX.snapTo(dragOffsetX.value + dragAmount)
-                                        }
-                                    },
-                                )
-                            }
-                            .pointerInput(entry.elementId, onImageClick, onLongClick) {
-                                detectTapGestures(
-                                    onTap = { onImageClick(entry.elementId) },
-                                    onLongPress = { onLongClick(entry) },
-                                )
-                            },
-                    ) {
-                        TransformImageView(
-                            modifier = Modifier.fillMaxSize(),
-                            key = entry.elementId,
-                            painter = painter,
-                            previewerState = previewerState,
-                        )
-
-                        // M3 counter & expand-to-grid pill badge
-                        Surface(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(10.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onExpandClick),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                            tonalElevation = 2.dp,
+                                        },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            if (isAnimatingFlyOut) return@detectHorizontalDragGestures
+                                            change.consume()
+                                            coroutineScope.launch {
+                                                dragOffsetX.snapTo(dragOffsetX.value + dragAmount)
+                                            }
+                                        },
+                                    )
+                                }
+                                .pointerInput(entry.elementId, onImageClick, onLongClick) {
+                                    detectTapGestures(
+                                        onTap = { onImageClick(entry.elementId) },
+                                        onLongPress = { onLongClick(entry) },
+                                    )
+                                },
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            TransformImageView(
+                                modifier = Modifier.fillMaxSize(),
+                                key = entry.elementId,
+                                painter = painter,
+                                previewerState = previewerState,
+                            )
+
+                            // M3 counter & expand-to-grid pill badge
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onExpandClick),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                                tonalElevation = 2.dp,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.GridView,
-                                    contentDescription = "展开网格",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = "${topIndex + 1} / ${images.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.GridView,
+                                        contentDescription = "展开网格",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "${topIndex + 1} / ${images.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
                         }
                     }

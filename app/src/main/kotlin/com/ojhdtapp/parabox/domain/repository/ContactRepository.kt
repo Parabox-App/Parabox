@@ -13,7 +13,12 @@ interface ContactRepository {
     fun getContactWithLimit(limit: Int): Flow<Resource<List<Contact>>>
     fun getContactById(contactId: Long): Flow<Resource<Contact>>
     fun getContactWithExtensionInfoById(contactId: Long): Flow<Resource<ContactWithExtensionInfo>>
-    fun getContactByPlatformInfo(pkg: String, uid: String): Flow<Resource<Contact>>
+    fun getContactByPlatformInfo(
+        pkg: String,
+        uid: String,
+        fallbackName: String? = null,
+        chatId: Long? = null,
+    ): Flow<Resource<Contact>>
     fun getContactPagingSource() : PagingSource<Int, ContactEntity>
     fun getContactWithExtensionInfoPagingSource(friendOnly: Boolean) : PagingSource<Int, ContactWithExtensionInfoEntity>
     fun getContactInChatWithExtensionInfoPagingSource(chatIds: List<Long>) : PagingSource<Int, ContactWithExtensionInfoEntity>

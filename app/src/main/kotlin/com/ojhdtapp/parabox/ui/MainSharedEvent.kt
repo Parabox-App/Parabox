@@ -86,6 +86,8 @@ sealed interface MainSharedEvent : UiEvent {
     data class LoadContactDetailDialogByPlatformInfo(
         val pkg: String,
         val uid: String,
+        val fallbackName: String? = null,
+        val chatId: Long? = null,
         val onNotFound: () -> Unit = {},
     ) : MainSharedEvent
     data class ShowContactDetailDialog(val contactWithExtensionInfo: ContactWithExtensionInfo) : MainSharedEvent

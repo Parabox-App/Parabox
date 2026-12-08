@@ -731,7 +731,12 @@ class MainSharedViewModel @Inject constructor(
             is MainSharedEvent.LoadContactDetailDialogByPlatformInfo -> {
                 viewModelScope.launch {
                     var resolved = false
-                    getContact.byPlatformInfo(event.pkg, event.uid).collect { res ->
+                    getContact.byPlatformInfo(
+                        pkg = event.pkg,
+                        uid = event.uid,
+                        fallbackName = event.fallbackName,
+                        chatId = event.chatId,
+                    ).collect { res ->
                         if (resolved) return@collect
                         when (res) {
                             is Resource.Success -> {
