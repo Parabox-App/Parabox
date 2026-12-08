@@ -545,13 +545,24 @@ fun NormalChatPage(
     var highlightedMessageUid by remember { mutableStateOf<String?>(null) }
     var highlightJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
+    fun matchesQuoteUid(messageUid: String, quoteUid: String): Boolean {
+        if (messageUid == quoteUid) return true
+        // QQ and similar protocols may encode quote target as "<chatUid>:<seq>:0" while the
+        // stored message uid includes a non-zero random suffix "<chatUid>:<seq>:<random>".
+        if (quoteUid.endsWith(":0")) {
+            val prefix = quoteUid.removeSuffix("0")
+            if (prefix.length > 2 && messageUid.startsWith(prefix)) return true
+        }
+        return messageUid.startsWith("$quoteUid:")
+    }
+
     val resolveQuoteFallback: (String) -> Pair<String?, String>? = remember(messageLazyPagingItems) {
         { quoteUid ->
             val snapshot = messageLazyPagingItems.itemSnapshotList
             var found: Pair<String?, String>? = null
             for (i in 0 until snapshot.size) {
                 val entry = snapshot[i] as? ChatPageUiModel.MessageWithSender ?: continue
-                if (entry.message.uid == quoteUid) {
+                if (matchesQuoteUid(entry.message.uid, quoteUid)) {
                     found = entry.sender.name to entry.message.contentString
                     break
                 }
@@ -560,24 +571,34 @@ fun NormalChatPage(
         }
     }
 
+    val itemSnapshot = messageLazyPagingItems.itemSnapshotList
+    val imageStackSlots = remember(itemSnapshot) {
+        MessageImageStackGrouper.computeCrossMessageStacks(itemSnapshot)
+    }
+
     fun jumpToMessageByUid(targetUid: String) {
         coroutineScope.launch {
             val snapshot = messageLazyPagingItems.itemSnapshotList
             var targetIndex = -1
+            var matchedMessageUid = targetUid
             for (i in 0 until snapshot.size) {
                 val entry = snapshot[i] as? ChatPageUiModel.MessageWithSender ?: continue
-                if (entry.message.uid == targetUid) {
-                    targetIndex = i
+                if (matchesQuoteUid(entry.message.uid, targetUid)) {
+                    targetIndex = when (val slot = imageStackSlots[i]) {
+                        is ImageStackSlot.Member -> slot.headIndexInPaging
+                        else -> i
+                    }
+                    matchedMessageUid = entry.message.uid
                     break
                 }
             }
             if (targetIndex >= 0) {
                 lazyListState.animateScrollToItem(targetIndex)
                 highlightJob?.cancel()
-                highlightedMessageUid = targetUid
+                highlightedMessageUid = matchedMessageUid
                 highlightJob = launch {
                     delay(1500)
-                    if (highlightedMessageUid == targetUid) {
+                    if (highlightedMessageUid == matchedMessageUid) {
                         highlightedMessageUid = null
                     }
                 }
@@ -830,42 +851,85 @@ fun NormalChatPage(
                                             val item = messageLazyPagingItems[it]
                                             when (item) {
                                                 is ChatPageUiModel.MessageWithSender -> {
-                                                    val before = messageLazyPagingItems.peek(it + 1)
-                                                    val after = if (it > 0) messageLazyPagingItems.peek(it - 1) else null
-                                                    MessageItem(
-                                                        state = state.chatDetail,
-                                                        messageWithSender = item,
-                                                        previewerState = previewerState,
-                                                        isFirst = !((before as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
-                                                            item.sender,
-                                                        ) ?: false),
-                                                        isLast = !((after as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
-                                                            item.sender,
-                                                        ) ?: false),
-                                                        isHighlighted = highlightedMessageUid != null &&
-                                                            (item.message.uid == highlightedMessageUid ||
-                                                                item.message.messageId.toString() == highlightedMessageUid),
-                                                        shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
-                                                        onImageClick = { elementId ->
-                                                            coroutineScope.launch {
-                                                                refreshImageSnapshotList(
-                                                                    elementId = elementId,
-                                                                    oldList = state.chatDetail.imagePreviewerState.imageSnapshotList,
-                                                                    messageLazyPagingItems = messageLazyPagingItems,
-                                                                    onEvent = onEvent,
-                                                                )
+                                                    when (val stackSlot = imageStackSlots[it]) {
+                                                        is ImageStackSlot.Member -> Unit
+                                                        is ImageStackSlot.Head -> {
+                                                            val before = messageLazyPagingItems.peek(stackSlot.oldestIndexInPaging + 1)
+                                                            val after = if (stackSlot.newestIndexInPaging > 0) {
+                                                                messageLazyPagingItems.peek(stackSlot.newestIndexInPaging - 1)
+                                                            } else null
+                                                            val stackHighlighted = highlightedMessageUid != null && stackSlot.messages.any { entry ->
+                                                                entry.message.uid == highlightedMessageUid ||
+                                                                    entry.message.messageId.toString() == highlightedMessageUid
                                                             }
-                                                        },
-                                                        onQuoteReplyClick = { quoteUid ->
-                                                            jumpToMessageByUid(quoteUid)
-                                                        },
-                                                        resolveQuoteFallback = resolveQuoteFallback,
-                                                        onAvatarClick = {
-                                                            onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(item.sender.contactId))
-                                                        },
-                                                        onAvatarLongClick = {},
-                                                        onEvent = onEvent,
-                                                    )
+                                                            MessageImageStackItem(
+                                                                state = state.chatDetail,
+                                                                head = stackSlot,
+                                                                previewerState = previewerState,
+                                                                isFirst = !((before as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
+                                                                    item.sender,
+                                                                ) ?: false),
+                                                                isLast = !((after as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
+                                                                    item.sender,
+                                                                ) ?: false),
+                                                                isHighlighted = stackHighlighted,
+                                                                shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
+                                                                onImageClick = { elementId ->
+                                                                    coroutineScope.launch {
+                                                                        refreshImageSnapshotList(
+                                                                            elementId = elementId,
+                                                                            oldList = state.chatDetail.imagePreviewerState.imageSnapshotList,
+                                                                            messageLazyPagingItems = messageLazyPagingItems,
+                                                                            onEvent = onEvent,
+                                                                        )
+                                                                    }
+                                                                },
+                                                                onAvatarClick = {
+                                                                    onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(item.sender.contactId))
+                                                                },
+                                                                onAvatarLongClick = {},
+                                                                onEvent = onEvent,
+                                                            )
+                                                        }
+                                                        null -> {
+                                                            val before = messageLazyPagingItems.peek(it + 1)
+                                                            val after = if (it > 0) messageLazyPagingItems.peek(it - 1) else null
+                                                            MessageItem(
+                                                                state = state.chatDetail,
+                                                                messageWithSender = item,
+                                                                previewerState = previewerState,
+                                                                isFirst = !((before as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
+                                                                    item.sender,
+                                                                ) ?: false),
+                                                                isLast = !((after as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
+                                                                    item.sender,
+                                                                ) ?: false),
+                                                                isHighlighted = highlightedMessageUid != null &&
+                                                                    (item.message.uid == highlightedMessageUid ||
+                                                                        item.message.messageId.toString() == highlightedMessageUid),
+                                                                shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
+                                                                onImageClick = { elementId ->
+                                                                    coroutineScope.launch {
+                                                                        refreshImageSnapshotList(
+                                                                            elementId = elementId,
+                                                                            oldList = state.chatDetail.imagePreviewerState.imageSnapshotList,
+                                                                            messageLazyPagingItems = messageLazyPagingItems,
+                                                                            onEvent = onEvent,
+                                                                        )
+                                                                    }
+                                                                },
+                                                                onQuoteReplyClick = { quoteUid ->
+                                                                    jumpToMessageByUid(quoteUid)
+                                                                },
+                                                                resolveQuoteFallback = resolveQuoteFallback,
+                                                                onAvatarClick = {
+                                                                    onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(item.sender.contactId))
+                                                                },
+                                                                onAvatarLongClick = {},
+                                                                onEvent = onEvent,
+                                                            )
+                                                        }
+                                                    }
                                                 }
 
                                                 is ChatPageUiModel.Divider -> {

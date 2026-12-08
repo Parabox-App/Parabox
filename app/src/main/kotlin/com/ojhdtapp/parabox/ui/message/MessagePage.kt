@@ -432,19 +432,22 @@ fun MessagePage(
                     Box(
                         modifier = Modifier
                             .padding(horizontal = horizontalPadding)
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = topRadius,
-                                    topEnd = topRadius,
-                                    bottomEnd = bottomRadius,
-                                    bottomStart = bottomRadius
-                                )
-                            )
                             .animateItem()
                     ) {
                         val item = chatLazyPagingData[index]
                         if (item == null) {
-                            EmptyChatItem()
+                            Box(
+                                modifier = Modifier.clip(
+                                    RoundedCornerShape(
+                                        topStart = topRadius,
+                                        topEnd = topRadius,
+                                        bottomEnd = bottomRadius,
+                                        bottomStart = bottomRadius
+                                    )
+                                )
+                            ) {
+                                EmptyChatItem()
+                            }
                         } else {
                             var isMenuVisible by rememberSaveable { mutableStateOf(false) }
                             ChatDropdownMenu(
@@ -452,29 +455,46 @@ fun MessagePage(
                                 isMenuVisible = isMenuVisible,
                                 onEvent = viewModel::sendEvent,
                                 onDismiss = { isMenuVisible = false })
+                            val archiveActionDescription = stringResource(
+                                if (item.chat.isArchived) {
+                                    R.string.dropdown_menu_unarchive
+                                } else {
+                                    R.string.dropdown_menu_archive
+                                }
+                            )
                             SwipeToDismissBox(
                                 enabled = mainSharedState.datastore.enableSwipeToDismiss,
-                                onVibrate = { hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress) },
-                                startToEndIcon = if (item.chat.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
-                                endToStartIcon = Icons.Outlined.Done,
-                                onDismissedToEnd = {
-                                    viewModel.sendEvent(
-                                        MessagePageEvent.UpdateChatArchive(
-                                            item.chat.chatId,
-                                            !item.chat.isArchived,
-                                            item.chat.isArchived
+                                restingTopCornerRadius = topRadius,
+                                restingBottomCornerRadius = bottomRadius,
+                                startToEndAction = SwipeDismissAction(
+                                    icon = if (item.chat.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                                    contentDescription = archiveActionDescription,
+                                    colors = SwipeToDismissDefaults.archiveActionColors(),
+                                    onDismiss = {
+                                        viewModel.sendEvent(
+                                            MessagePageEvent.UpdateChatArchive(
+                                                item.chat.chatId,
+                                                !item.chat.isArchived,
+                                                item.chat.isArchived
+                                            )
                                         )
-                                    )
-                                },
-                                onDismissedToStart = {
-                                    viewModel.sendEvent(
-                                        MessagePageEvent.UpdateChatHide(
-                                            item.chat.chatId,
-                                            true,
-                                            item.chat.isHidden
+                                    }
+                                ),
+                                endToStartAction = SwipeDismissAction(
+                                    icon = Icons.Outlined.Done,
+                                    contentDescription = "标记已完成",
+                                    colors = SwipeToDismissDefaults.primaryActionColors(),
+                                    onDismiss = {
+                                        viewModel.sendEvent(
+                                            MessagePageEvent.UpdateChatHide(
+                                                item.chat.chatId,
+                                                true,
+                                                item.chat.isHidden
+                                            )
                                         )
-                                    )
-                                }) {
+                                    }
+                                )
+                            ) {
                                 LaunchedEffect(key1 = item.message, block = {
                                     if (item.message?.senderId?.let {
                                             !state.chatLatestMessageSenderCache.containsKey(it)
