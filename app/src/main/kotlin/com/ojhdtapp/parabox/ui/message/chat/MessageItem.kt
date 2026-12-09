@@ -957,11 +957,19 @@ private fun ParaboxMessageElement.toLayout(
                 model = resourceInfo.getModel(),
                 widthPx = width,
                 heightPx = height,
+                elementId = elementId,
+                previewerState = previewerState,
+                onClick = onImageClick,
+                onLongClick = onImageLongClick,
             )
             AnimatedMediaKind.LOOPING_VIDEO -> LoopingVideoLayout(
                 model = resourceInfo.getModel(),
                 widthPx = width,
                 heightPx = height,
+                elementId = elementId,
+                previewerState = previewerState,
+                onClick = onImageClick,
+                onLongClick = onImageLongClick,
             )
             AnimatedMediaKind.IMAGE -> ImageLayout(
                 model = resourceInfo.getModel(),

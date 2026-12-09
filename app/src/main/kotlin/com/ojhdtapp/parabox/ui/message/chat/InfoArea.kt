@@ -84,6 +84,9 @@ import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import coil.request.ImageRequest
 import com.ojhdtapp.parabox.R
+import com.ojhdtapp.parabox.core.util.AnimatedMediaKind
+import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.TgsStickerLayout
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.ContactWithExtensionInfo
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -470,31 +473,99 @@ fun InfoGalleryArea(
         itemsIndexed(items = mediaSnapshotList, key = { _, item -> item.elementId }) { index, item ->
             when (item) {
                 is MessagePageState.InfoAreaState.InfoMediaItem.Image -> {
-                    val painter = coil.compose.rememberAsyncImagePainter(
-                        model = ImageRequest.Builder(context)
-                            .data(item.image.resourceInfo.getModel())
-                            .size(coil.size.Size.ORIGINAL)
-                            .crossfade(true)
-                            .memoryCacheKey("${item.elementId}")
-                            .build(),
-                        error = painterResource(id = R.drawable.image_lost),
-                        fallback = painterResource(id = R.drawable.image_lost),
-                        contentScale = ContentScale.Fit,
-                    )
-                    TransformImageView(
-                        modifier = modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1F)
-                            .pointerInput(item.elementId) {
-                                detectTapGestures {
-                                    onImageClick(index, item.elementId)
+                    val mediaKind = ExtensionMediaLoader.detectAnimatedMediaKind(item.image.fileName)
+                    when (mediaKind) {
+                        AnimatedMediaKind.TGS_LOTTIE -> {
+                            TgsStickerLayout(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .animateItem(),
+                                model = item.image.resourceInfo.getModel(),
+                                widthPx = item.image.width,
+                                heightPx = item.image.height,
+                                elementId = item.elementId,
+                                previewerState = previewerState,
+                                transformKey = "info_area_${item.elementId}",
+                                onClick = { onImageClick(index, item.elementId) },
+                            )
+                        }
+
+                        AnimatedMediaKind.LOOPING_VIDEO -> {
+                            val painter = coil.compose.rememberAsyncImagePainter(
+                                model = ImageRequest.Builder(context)
+                                    .data(item.image.resourceInfo.getModel())
+                                    .size(coil.size.Size.ORIGINAL)
+                                    .crossfade(true)
+                                    .memoryCacheKey("${item.elementId}")
+                                    .build(),
+                                error = painterResource(id = R.drawable.image_lost),
+                                fallback = painterResource(id = R.drawable.image_lost),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .animateItem(),
+                            ) {
+                                TransformImageView(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .pointerInput(item.elementId) {
+                                            detectTapGestures {
+                                                onImageClick(index, item.elementId)
+                                            }
+                                        },
+                                    key = "info_area_${item.elementId}",
+                                    painter = painter,
+                                    previewerState = previewerState,
+                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(6.dp),
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.6f),
+                                ) {
+                                    Text(
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                        text = "GIF",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                    )
                                 }
                             }
-                            .animateItem(),
-                        key = "info_area_${item.elementId}",
-                        painter = painter,
-                        previewerState = previewerState,
-                    )
+                        }
+
+                        AnimatedMediaKind.IMAGE -> {
+                            val painter = coil.compose.rememberAsyncImagePainter(
+                                model = ImageRequest.Builder(context)
+                                    .data(item.image.resourceInfo.getModel())
+                                    .size(coil.size.Size.ORIGINAL)
+                                    .crossfade(true)
+                                    .memoryCacheKey("${item.elementId}")
+                                    .build(),
+                                error = painterResource(id = R.drawable.image_lost),
+                                fallback = painterResource(id = R.drawable.image_lost),
+                                contentScale = ContentScale.Fit,
+                            )
+                            TransformImageView(
+                                modifier = modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1F)
+                                    .pointerInput(item.elementId) {
+                                        detectTapGestures {
+                                            onImageClick(index, item.elementId)
+                                        }
+                                    }
+                                    .animateItem(),
+                                key = "info_area_${item.elementId}",
+                                painter = painter,
+                                previewerState = previewerState,
+                            )
+                        }
+                    }
                 }
 
                 is MessagePageState.InfoAreaState.InfoMediaItem.Video -> {

@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +89,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import androidx.compose.ui.viewinterop.AndroidView
@@ -125,6 +127,8 @@ import com.ojhdtapp.parabox.domain.cloud.LocalCloudService
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.TransformImageView
+import com.origeek.imageViewer.previewer.rememberTransformItemState
+import com.origeek.imageViewer.viewer.ComposeModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -230,6 +234,11 @@ fun TgsStickerLayout(
     model: Any?,
     widthPx: Int = 0,
     heightPx: Int = 0,
+    elementId: Long = 0L,
+    previewerState: ImagePreviewerState? = null,
+    transformKey: Any = elementId,
+    onClick: ((elementId: Long) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val (boxWidth, boxHeight) = remember(widthPx, heightPx) {
@@ -255,38 +264,183 @@ fun TgsStickerLayout(
         }
     }
 
-    Box(
-        modifier = modifier.size(boxWidth, boxHeight),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            lottieJson != null -> {
-                val composition by rememberLottieComposition(
-                    spec = LottieCompositionSpec.JsonString(lottieJson!!),
-                    cacheKey = model?.toString(),
-                )
-                LottieAnimation(
-                    composition = composition,
-                    iterations = LottieConstants.IterateForever,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            loadFailed -> {
-                Image(
-                    painter = painterResource(id = R.drawable.image_lost),
-                    contentDescription = "sticker_error",
-                    modifier = Modifier.size(64.dp),
-                )
-            }
-            else -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
-                )
+    val composition by rememberLottieComposition(
+        spec = LottieCompositionSpec.JsonString(lottieJson ?: ""),
+        cacheKey = if (lottieJson != null) model?.toString() else null,
+    )
+
+    val content: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                lottieJson != null -> {
+                    LottieAnimation(
+                        composition = composition,
+                        iterations = LottieConstants.IterateForever,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                loadFailed -> {
+                    Image(
+                        painter = painterResource(id = R.drawable.image_lost),
+                        contentDescription = "sticker_error",
+                        modifier = Modifier.size(64.dp),
+                    )
+                }
+                else -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
             }
         }
     }
+
+    val interactiveModifier = modifier
+        .size(boxWidth, boxHeight)
+        .then(
+            if (onClick != null || onLongClick != null) {
+                Modifier.pointerInput(elementId, onClick, onLongClick) {
+                    detectTapGestures(
+                        onTap = { onClick?.invoke(elementId) },
+                        onLongPress = { onLongClick?.invoke() },
+                    )
+                }
+            } else {
+                Modifier
+            }
+        )
+
+    if (previewerState != null && elementId != 0L) {
+        val itemState = rememberTransformItemState()
+        val resolvedW = composition?.bounds?.width()?.takeIf { it > 0 } ?: widthPx.takeIf { it > 0 } ?: 512
+        val resolvedH = composition?.bounds?.height()?.takeIf { it > 0 } ?: heightPx.takeIf { it > 0 } ?: 512
+        LaunchedEffect(resolvedW, resolvedH) {
+            itemState.intrinsicSize = androidx.compose.ui.geometry.Size(resolvedW.toFloat(), resolvedH.toFloat())
+        }
+        TransformImageView(
+            modifier = interactiveModifier,
+            key = transformKey,
+            itemState = itemState,
+            previewerState = previewerState,
+        ) {
+            content()
+        }
+    } else {
+        Box(
+            modifier = interactiveModifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun LoopingVideoTextureView(
+    file: java.io.File,
+    active: Boolean,
+    onVideoSizeChanged: (Int, Int) -> Unit,
+    onError: () -> Unit,
+) {
+    val playerRef = remember(file.absolutePath) { arrayOfNulls<MediaPlayer>(1) }
+    val surfaceRef = remember(file.absolutePath) { arrayOfNulls<Surface>(1) }
+    val preparedRef = remember(file.absolutePath) { booleanArrayOf(false) }
+    val activeState = rememberUpdatedState(active)
+
+    LaunchedEffect(active) {
+        val mp = playerRef[0] ?: return@LaunchedEffect
+        if (!preparedRef[0]) return@LaunchedEffect
+        runCatching {
+            if (active && !mp.isPlaying) {
+                mp.start()
+            } else if (!active && mp.isPlaying) {
+                mp.pause()
+            }
+        }
+    }
+
+    DisposableEffect(file.absolutePath) {
+        onDispose {
+            preparedRef[0] = false
+            runCatching { playerRef[0]?.stop() }
+            runCatching { playerRef[0]?.release() }
+            playerRef[0] = null
+            runCatching { surfaceRef[0]?.release() }
+            surfaceRef[0] = null
+        }
+    }
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx ->
+            TextureView(ctx).apply {
+                isOpaque = false
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(
+                        surfaceTexture: SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) {
+                        runCatching {
+                            preparedRef[0] = false
+                            playerRef[0]?.release()
+                            surfaceRef[0]?.release()
+                            val surface = Surface(surfaceTexture)
+                            surfaceRef[0] = surface
+                            val mp = MediaPlayer().apply {
+                                setDataSource(file.absolutePath)
+                                setSurface(surface)
+                                setVolume(0f, 0f)
+                                isLooping = true
+                                setOnVideoSizeChangedListener { _, vw, vh ->
+                                    if (vw > 0 && vh > 0) {
+                                        onVideoSizeChanged(vw, vh)
+                                    }
+                                }
+                                setOnPreparedListener { player ->
+                                    preparedRef[0] = true
+                                    if (activeState.value) {
+                                        player.start()
+                                    }
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    onError()
+                                    true
+                                }
+                                prepareAsync()
+                            }
+                            playerRef[0] = mp
+                        }.onFailure {
+                            onError()
+                        }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(
+                        surface: SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) = Unit
+
+                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                        preparedRef[0] = false
+                        runCatching { playerRef[0]?.stop() }
+                        runCatching { playerRef[0]?.release() }
+                        playerRef[0] = null
+                        runCatching { surfaceRef[0]?.release() }
+                        surfaceRef[0] = null
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -295,6 +449,11 @@ fun LoopingVideoLayout(
     model: Any?,
     widthPx: Int = 0,
     heightPx: Int = 0,
+    elementId: Long = 0L,
+    previewerState: ImagePreviewerState? = null,
+    transformKey: Any = elementId,
+    onClick: ((elementId: Long) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var resolvedWidthPx by remember(model, widthPx) { mutableStateOf(widthPx) }
@@ -329,108 +488,244 @@ fun LoopingVideoLayout(
         }
     }
 
+    val posterPainter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(context)
+            .data(cachedHandle?.file ?: model)
+            .crossfade(false)
+            .build(),
+        contentScale = ContentScale.Crop,
+    )
+
+    val isPreviewerCovering = previewerState?.let { it.visible || it.animating } == true
+
+    val content: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val file = cachedHandle?.file
+            when {
+                file != null -> {
+                    Image(
+                        painter = posterPainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (!isPreviewerCovering) {
+                        LoopingVideoTextureView(
+                            file = file,
+                            active = true,
+                            onVideoSizeChanged = { vw, vh ->
+                                resolvedWidthPx = vw
+                                resolvedHeightPx = vh
+                            },
+                            onError = { loadFailed = true },
+                        )
+                    }
+                }
+                loadFailed -> {
+                    Image(
+                        painter = painterResource(id = R.drawable.image_lost),
+                        contentDescription = "animation_error",
+                        modifier = Modifier.size(64.dp),
+                    )
+                }
+                else -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    val interactiveModifier = modifier
+        .size(boxWidth, boxHeight)
+        .then(
+            if (onClick != null || onLongClick != null) {
+                Modifier.pointerInput(elementId, onClick, onLongClick) {
+                    detectTapGestures(
+                        onTap = { onClick?.invoke(elementId) },
+                        onLongPress = { onLongClick?.invoke() },
+                    )
+                }
+            } else {
+                Modifier
+            }
+        )
+
+    if (previewerState != null && elementId != 0L) {
+        val itemState = rememberTransformItemState()
+        val intrinsicW = resolvedWidthPx.takeIf { it > 0 } ?: 512
+        val intrinsicH = resolvedHeightPx.takeIf { it > 0 } ?: 512
+        LaunchedEffect(intrinsicW, intrinsicH) {
+            itemState.intrinsicSize = androidx.compose.ui.geometry.Size(intrinsicW.toFloat(), intrinsicH.toFloat())
+        }
+        TransformImageView(
+            modifier = interactiveModifier,
+            key = transformKey,
+            itemState = itemState,
+            previewerState = previewerState,
+        ) {
+            content()
+        }
+    } else {
+        Box(
+            modifier = interactiveModifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun ComposeModel.PreviewerLoopingVideoContent(
+    model: Any?,
+    widthPx: Int,
+    heightPx: Int,
+    active: Boolean,
+) {
+    val context = LocalContext.current
+    var resolvedWidthPx by remember(model, widthPx) { mutableStateOf(widthPx.takeIf { it > 0 } ?: 512) }
+    var resolvedHeightPx by remember(model, heightPx) { mutableStateOf(heightPx.takeIf { it > 0 } ?: 512) }
+
+    LaunchedEffect(resolvedWidthPx, resolvedHeightPx) {
+        updateIntrinsicSize(IntSize(resolvedWidthPx, resolvedHeightPx))
+    }
+
+    var cachedHandle by remember(model) { mutableStateOf<CachedMediaHandle?>(null) }
+    var loadFailed by remember(model) { mutableStateOf(false) }
+
+    LaunchedEffect(model) {
+        loadFailed = false
+        val handle = ExtensionMediaLoader.openCachedMedia(context, model)
+        if (handle != null) {
+            cachedHandle = handle
+        } else {
+            loadFailed = true
+        }
+    }
+
+    DisposableEffect(cachedHandle) {
+        val handle = cachedHandle
+        onDispose {
+            handle?.close()
+        }
+    }
+
+    val posterPainter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(context)
+            .data(cachedHandle?.file ?: model)
+            .crossfade(false)
+            .build(),
+        contentScale = ContentScale.Fit,
+    )
+
     Box(
-        modifier = modifier
-            .size(boxWidth, boxHeight)
-            .clip(RoundedCornerShape(16.dp)),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         val file = cachedHandle?.file
         when {
             file != null -> {
-                val playerRef = remember(file.absolutePath) { arrayOfNulls<MediaPlayer>(1) }
-                val surfaceRef = remember(file.absolutePath) { arrayOfNulls<Surface>(1) }
-
-                DisposableEffect(file.absolutePath) {
-                    onDispose {
-                        runCatching {
-                            playerRef[0]?.stop()
-                        }
-                        runCatching {
-                            playerRef[0]?.release()
-                        }
-                        playerRef[0] = null
-                        runCatching {
-                            surfaceRef[0]?.release()
-                        }
-                        surfaceRef[0] = null
-                    }
-                }
-
-                AndroidView(
+                Image(
+                    painter = posterPainter,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        TextureView(ctx).apply {
-                            isOpaque = false
-                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                                override fun onSurfaceTextureAvailable(
-                                    surfaceTexture: SurfaceTexture,
-                                    width: Int,
-                                    height: Int,
-                                ) {
-                                    runCatching {
-                                        playerRef[0]?.release()
-                                        surfaceRef[0]?.release()
-                                        val surface = Surface(surfaceTexture)
-                                        surfaceRef[0] = surface
-                                        val mp = MediaPlayer().apply {
-                                            setDataSource(file.absolutePath)
-                                            setSurface(surface)
-                                            setVolume(0f, 0f)
-                                            isLooping = true
-                                            setOnVideoSizeChangedListener { _, vw, vh ->
-                                                if (vw > 0 && vh > 0) {
-                                                    resolvedWidthPx = vw
-                                                    resolvedHeightPx = vh
-                                                }
-                                            }
-                                            setOnPreparedListener { player ->
-                                                player.start()
-                                            }
-                                            setOnErrorListener { _, _, _ ->
-                                                loadFailed = true
-                                                true
-                                            }
-                                            prepareAsync()
-                                        }
-                                        playerRef[0] = mp
-                                    }.onFailure {
-                                        loadFailed = true
-                                    }
-                                }
-
-                                override fun onSurfaceTextureSizeChanged(
-                                    surface: SurfaceTexture,
-                                    width: Int,
-                                    height: Int,
-                                ) = Unit
-
-                                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                                    runCatching { playerRef[0]?.stop() }
-                                    runCatching { playerRef[0]?.release() }
-                                    playerRef[0] = null
-                                    runCatching { surfaceRef[0]?.release() }
-                                    surfaceRef[0] = null
-                                    return true
-                                }
-
-                                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-                            }
-                        }
-                    },
                 )
+                if (active) {
+                    LoopingVideoTextureView(
+                        file = file,
+                        active = true,
+                        onVideoSizeChanged = { vw, vh ->
+                            resolvedWidthPx = vw
+                            resolvedHeightPx = vh
+                        },
+                        onError = { loadFailed = true },
+                    )
+                }
             }
             loadFailed -> {
                 Image(
                     painter = painterResource(id = R.drawable.image_lost),
                     contentDescription = "animation_error",
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(96.dp),
                 )
             }
             else -> {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(32.dp),
+                    strokeWidth = 2.5.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ComposeModel.PreviewerTgsStickerContent(
+    model: Any?,
+    widthPx: Int,
+    heightPx: Int,
+    active: Boolean,
+) {
+    val context = LocalContext.current
+    var lottieJson by remember(model) { mutableStateOf<String?>(null) }
+    var loadFailed by remember(model) { mutableStateOf(false) }
+
+    LaunchedEffect(model) {
+        loadFailed = false
+        lottieJson = null
+        val json = ExtensionMediaLoader.loadTgsJson(context, model)
+        if (json != null) {
+            lottieJson = json
+        } else {
+            loadFailed = true
+        }
+    }
+
+    val composition by rememberLottieComposition(
+        spec = LottieCompositionSpec.JsonString(lottieJson ?: ""),
+        cacheKey = if (lottieJson != null) model?.toString() else null,
+    )
+
+    val resolvedW = composition?.bounds?.width()?.takeIf { it > 0 } ?: widthPx.takeIf { it > 0 } ?: 512
+    val resolvedH = composition?.bounds?.height()?.takeIf { it > 0 } ?: heightPx.takeIf { it > 0 } ?: 512
+    LaunchedEffect(resolvedW, resolvedH) {
+        updateIntrinsicSize(IntSize(resolvedW, resolvedH))
+    }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            lottieJson != null -> {
+                LottieAnimation(
+                    composition = composition,
+                    isPlaying = active,
+                    iterations = LottieConstants.IterateForever,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            loadFailed -> {
+                Image(
+                    painter = painterResource(id = R.drawable.image_lost),
+                    contentDescription = "sticker_error",
+                    modifier = Modifier.size(96.dp),
+                )
+            }
+            else -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(32.dp),
+                    strokeWidth = 2.5.dp,
                 )
             }
         }
