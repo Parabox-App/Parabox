@@ -185,7 +185,7 @@ fun MessagePage(
                             expanded = mainSharedState.search.isActive,
                             onExpandedChange = { mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(it)) },
                             enabled = true,
-                            placeholder = { Text(text = "搜索 Parabox") },
+                            placeholder = { Text(text = stringResource(R.string.msg_search_parabox)) },
                             leadingIcon = {
                                 IconButton(
                                     onClick = {
@@ -259,7 +259,7 @@ fun MessagePage(
                             expanded = mainSharedState.search.isActive,
                             onExpandedChange = { mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(it)) },
                             enabled = true,
-                            placeholder = { Text(text = "搜索 Parabox") },
+                            placeholder = { Text(text = stringResource(R.string.msg_search_parabox)) },
                             leadingIcon = {
                                 IconButton(
                                     onClick = {
@@ -340,7 +340,7 @@ fun MessagePage(
                                     )
                             ) {
                                 Text(
-                                    text = "置顶",
+                                    text = stringResource(R.string.dropdown_menu_pin),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -482,7 +482,7 @@ fun MessagePage(
                                 ),
                                 endToStartAction = SwipeDismissAction(
                                     icon = Icons.Outlined.Done,
-                                    contentDescription = "标记已完成",
+                                    contentDescription = stringResource(R.string.msg_mark_as_done),
                                     colors = SwipeToDismissDefaults.primaryActionColors(),
                                     onDismiss = {
                                         viewModel.sendEvent(

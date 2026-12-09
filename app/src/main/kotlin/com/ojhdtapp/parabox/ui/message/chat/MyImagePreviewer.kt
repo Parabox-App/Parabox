@@ -301,7 +301,7 @@ fun MyImagePreviewer(
                                         if (currentMediaKind == AnimatedMediaKind.IMAGE) {
                                             DropdownMenuItem(
                                                 text = {
-                                                    Text("复制图片")
+                                                    Text(stringResource(R.string.msg_copy_image))
                                                 },
                                                 onClick = {
                                                     onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))

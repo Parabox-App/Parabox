@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat.contents_layout
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -360,7 +362,7 @@ private fun CollapsedPhotoDeck(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.GridView,
-                                        contentDescription = "展开网格",
+                                        contentDescription = stringResource(R.string.msg_expand_grid),
                                         tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(14.dp),
                                     )
@@ -426,7 +428,7 @@ private fun ExpandedPhotoGrid(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "共 ${images.size} 张图片",
+                    text = stringResource(R.string.msg_total_images_count, images.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -441,7 +443,7 @@ private fun ExpandedPhotoGrid(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.Layers,
-                            contentDescription = "收起堆叠",
+                            contentDescription = stringResource(R.string.msg_collapse_stack),
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(16.dp),
                         )

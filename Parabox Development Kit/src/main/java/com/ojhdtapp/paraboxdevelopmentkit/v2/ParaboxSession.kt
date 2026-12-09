@@ -102,7 +102,7 @@ abstract class ParaboxSession(
         memberUids: List<String>,
         groupName: String?,
     ): Pair<ParaboxResult, ParaboxChat?> =
-        ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "当前扩展不支持新建私聊或群组") to null
+        ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "") to null
 
     open suspend fun onQueryForwardNode(nodeId: String): ParaboxForward.ForwardNode? = null
 
@@ -113,7 +113,7 @@ abstract class ParaboxSession(
         sourceChatUid: String,
         messageUids: List<String>,
         asMergedForward: Boolean = false,
-    ): ParaboxResult = ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "当前扩展不支持按消息 ID 原生转发")
+    ): ParaboxResult = ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "")
 
     open fun onStreamResource(resourceId: String, offset: Long): Flow<ResourceChunk> = emptyFlow()
 

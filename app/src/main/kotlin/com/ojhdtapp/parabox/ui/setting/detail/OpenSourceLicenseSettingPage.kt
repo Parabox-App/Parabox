@@ -25,8 +25,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.BrowserUtil
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
@@ -73,7 +75,7 @@ fun OpenSourceLicenseSettingPage(
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = state.labelDetailState.selected?.label ?: "开放源代码许可",
+                        text = state.labelDetailState.selected?.label ?: stringResource(R.string.open_source_license),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -96,7 +98,7 @@ fun OpenSourceLicenseSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = state.labelDetailState.selected?.label ?: "开放源代码许可",
+                            text = state.labelDetailState.selected?.label ?: stringResource(R.string.open_source_license),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

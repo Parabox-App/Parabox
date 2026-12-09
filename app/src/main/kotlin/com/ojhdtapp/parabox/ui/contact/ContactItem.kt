@@ -22,9 +22,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.ContactWithExtensionInfo
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
@@ -148,7 +150,7 @@ fun ContactListItemRow(
                 ) {
                     Text(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        text = "好友",
+                        text = stringResource(R.string.msg_friend_badge),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                     )

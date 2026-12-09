@@ -96,7 +96,7 @@ fun EditChatTagsDialog(
                 )
             },
             title = {
-                Text(text = "快速添加标签")
+                Text(text = stringResource(R.string.dropdown_menu_new_tag))
             },
             text = {
                 Column(
@@ -126,7 +126,7 @@ fun EditChatTagsDialog(
                             openCustomTagDialog = true
                         }
                     }
-                    Text(text = "该会话已附加的标签，可手动增改。")
+                    Text(text = stringResource(R.string.msg_chat_tags_desc))
                 }
             },
             properties = DialogProperties(
@@ -183,7 +183,7 @@ fun NewChatTagDialog(
                 )
             },
             title = {
-                Text(text = "新增标签")
+                Text(text = stringResource(R.string.msg_add_new_tag))
             },
             text = {
                 Column(
@@ -194,7 +194,7 @@ fun NewChatTagDialog(
                         modifier = Modifier.clearFocusOnKeyboardDismiss(),
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text("自定义标签") },
+                        label = { Text(stringResource(R.string.msg_custom_tag_label)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(
@@ -209,7 +209,7 @@ fun NewChatTagDialog(
                             }
                         )
                     )
-                    Text(text = "为该会话添加自定义标签，可用于筛选")
+                    Text(text = stringResource(R.string.msg_add_tag_desc))
                 }
             },
             properties = DialogProperties(

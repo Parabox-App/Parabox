@@ -168,19 +168,21 @@ fun ChatItem(
                         backgroundColor = MaterialTheme.colorScheme.secondaryContainer
                     ),
                     text = buildAnnotatedString {
-                        chatWithLatestMessage.message?.also { message ->
-                            message.contentString
-                        }
-                        withStyle(style = SpanStyle(color = primaryColor)) {
-                            if (chatWithLatestMessage.message?.sentByMe == true) {
-                                append(username)
-                            } else {
-                                append(contact.data?.name)
+                        val message = chatWithLatestMessage.message ?: return@buildAnnotatedString
+                        val senderName = if (message.sentByMe) username else contact.data?.name
+                        if (!senderName.isNullOrBlank()) {
+                            withStyle(style = SpanStyle(color = primaryColor)) {
+                                append(senderName)
+                                append(": ")
                             }
-                            append(": ")
                         }
                         withStyle(style = SpanStyle(color = textColor)) {
-                            append(chatWithLatestMessage.message?.contentString)
+                            val summary = if (message.contents.size > 1) {
+                                message.contents.joinToString(" ") { it.contentToString() }
+                            } else {
+                                message.contentString
+                            }
+                            append(summary)
                         }
                     },
                     style = MaterialTheme.typography.bodyMedium,

@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,13 +64,13 @@ fun EntityActionBottomSheet(
     val coroutineScope = rememberCoroutineScope()
 
     val (headerIcon, typeLabel, subtitle) = when (val meta = entity.metadata) {
-        is EntityMetadata.Url -> Triple(Icons.Outlined.Link, "网页链接", meta.normalizedUrl)
-        is EntityMetadata.Phone -> Triple(Icons.Outlined.Call, "电话号码", meta.displayFormatted)
-        is EntityMetadata.Email -> Triple(Icons.Outlined.Email, "电子邮箱", meta.address)
-        is EntityMetadata.DateTime -> Triple(Icons.Outlined.Event, "日期与时间", meta.formattedSummary)
+        is EntityMetadata.Url -> Triple(Icons.Outlined.Link, stringResource(R.string.msg_entity_url), meta.normalizedUrl)
+        is EntityMetadata.Phone -> Triple(Icons.Outlined.Call, stringResource(R.string.msg_entity_phone), meta.displayFormatted)
+        is EntityMetadata.Email -> Triple(Icons.Outlined.Email, stringResource(R.string.msg_entity_email), meta.address)
+        is EntityMetadata.DateTime -> Triple(Icons.Outlined.Event, stringResource(R.string.msg_entity_datetime), meta.formattedSummary)
         is EntityMetadata.Person -> Triple(
             Icons.Outlined.Person,
-            if (meta.matchedContactId != null) "本地联系人" else "人名",
+            stringResource(if (meta.matchedContactId != null) R.string.msg_entity_local_contact else R.string.msg_entity_person),
             meta.name,
         )
     }
@@ -133,7 +136,7 @@ fun EntityActionBottomSheet(
                 is EntityMetadata.Url -> {
                     EntityActionRow(
                         icon = Icons.Outlined.OpenInBrowser,
-                        title = "打开网页",
+                        title = stringResource(R.string.msg_entity_open_web),
                         onClick = {
                             onDismiss()
                             coroutineScope.launch {
@@ -143,7 +146,7 @@ fun EntityActionBottomSheet(
                     )
                     EntityActionRow(
                         icon = Icons.Outlined.ContentCopy,
-                        title = "复制链接",
+                        title = stringResource(R.string.msg_entity_copy_link),
                         onClick = {
                             onCopyText(meta.normalizedUrl)
                             onDismiss()
@@ -151,7 +154,7 @@ fun EntityActionBottomSheet(
                     )
                     EntityActionRow(
                         icon = Icons.Outlined.Share,
-                        title = "分享链接",
+                        title = stringResource(R.string.msg_entity_share_link),
                         onClick = {
                             onDismiss()
                             EntityActionHelper.shareText(context, meta.normalizedUrl)
@@ -162,7 +165,7 @@ fun EntityActionBottomSheet(
                 is EntityMetadata.Phone -> {
                     EntityActionRow(
                         icon = Icons.Outlined.Call,
-                        title = "拨打电话",
+                        title = stringResource(R.string.msg_entity_call_phone),
                         onClick = {
                             onDismiss()
                             EntityActionHelper.dialPhone(context, meta.dialNumber)
@@ -170,7 +173,7 @@ fun EntityActionBottomSheet(
                     )
                     EntityActionRow(
                         icon = Icons.Outlined.Sms,
-                        title = "发送短信",
+                        title = stringResource(R.string.msg_entity_send_sms),
                         onClick = {
                             onDismiss()
                             EntityActionHelper.sendSms(context, meta.dialNumber)
@@ -178,7 +181,7 @@ fun EntityActionBottomSheet(
                     )
                     EntityActionRow(
                         icon = Icons.Outlined.PersonAdd,
-                        title = "存入系统通讯录",
+                        title = stringResource(R.string.msg_entity_save_contact),
                         onClick = {
                             onDismiss()
                             EntityActionHelper.insertContactPhone(context, meta.dialNumber)
@@ -186,7 +189,7 @@ fun EntityActionBottomSheet(
                     )
                     EntityActionRow(
                         icon = Icons.Outlined.ContentCopy,
-                        title = "复制号码",
+                        title = stringResource(R.string.msg_entity_copy_number),
                         onClick = {
                             onCopyText(meta.dialNumber)
                             onDismiss()
@@ -197,7 +200,7 @@ fun EntityActionBottomSheet(
                 is EntityMetadata.Email -> {
                     EntityActionRow(
                         icon = Icons.Outlined.Email,
-                        title = "发送邮件",
+                        title = stringResource(R.string.msg_entity_send_email),
                         onClick = {
                             onDismiss()
                             EntityActionHelper.sendEmail(context, meta.address)
@@ -205,7 +208,7 @@ fun EntityActionBottomSheet(
                     )
                     EntityActionRow(
                         icon = Icons.Outlined.ContentCopy,
-                        title = "复制邮箱",
+                        title = stringResource(R.string.msg_entity_copy_email),
                         onClick = {
                             onCopyText(meta.address)
                             onDismiss()
@@ -216,7 +219,7 @@ fun EntityActionBottomSheet(
                 is EntityMetadata.DateTime -> {
                     EntityActionRow(
                         icon = Icons.Outlined.Event,
-                        title = "添加到系统日历",
+                        title = stringResource(R.string.msg_entity_add_calendar),
                         subtitle = meta.formattedSummary,
                         onClick = {
                             onDismiss()
@@ -225,7 +228,7 @@ fun EntityActionBottomSheet(
                     )
                     EntityActionRow(
                         icon = Icons.Outlined.ContentCopy,
-                        title = "复制标准时间",
+                        title = stringResource(R.string.msg_entity_copy_standard_time),
                         subtitle = meta.formattedSummary,
                         onClick = {
                             onCopyText(meta.formattedSummary)
@@ -235,7 +238,7 @@ fun EntityActionBottomSheet(
                     if (entity.rawText != meta.formattedSummary) {
                         EntityActionRow(
                             icon = Icons.Outlined.ContentCopy,
-                            title = "复制原文",
+                            title = stringResource(R.string.msg_entity_copy_original),
                             subtitle = entity.rawText,
                             onClick = {
                                 onCopyText(entity.rawText)
@@ -249,7 +252,7 @@ fun EntityActionBottomSheet(
                     if (meta.matchedContactId != null && onOpenContact != null) {
                         EntityActionRow(
                             icon = Icons.Outlined.Person,
-                            title = "查看联系人详情",
+                            title = stringResource(R.string.msg_entity_view_contact),
                             onClick = {
                                 onDismiss()
                                 onOpenContact(meta.matchedContactId)
@@ -259,7 +262,7 @@ fun EntityActionBottomSheet(
                     if (onSearchInApp != null) {
                         EntityActionRow(
                             icon = Icons.Outlined.Search,
-                            title = "在消息中搜索「${meta.name}」",
+                            title = stringResource(R.string.msg_entity_search_in_messages, meta.name),
                             onClick = {
                                 onDismiss()
                                 onSearchInApp(meta.name)
@@ -268,7 +271,7 @@ fun EntityActionBottomSheet(
                     }
                     EntityActionRow(
                         icon = Icons.Outlined.PersonAdd,
-                        title = "存入系统通讯录",
+                        title = stringResource(R.string.msg_entity_save_contact),
                         onClick = {
                             onDismiss()
                             EntityActionHelper.insertContactName(context, meta.name)
@@ -276,7 +279,7 @@ fun EntityActionBottomSheet(
                     )
                     EntityActionRow(
                         icon = Icons.Outlined.ContentCopy,
-                        title = "复制人名",
+                        title = stringResource(R.string.msg_entity_copy_name),
                         onClick = {
                             onCopyText(meta.name)
                             onDismiss()

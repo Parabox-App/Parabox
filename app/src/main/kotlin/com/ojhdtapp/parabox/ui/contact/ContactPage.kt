@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -171,7 +172,7 @@ fun ContactPage(
                     expanded = mainSharedState.search.isActive,
                     onExpandedChange = { onMainSharedEvent(MainSharedEvent.TriggerSearchBar(it)) },
                     enabled = true,
-                    placeholder = { Text(text = "搜索 Parabox") },
+                    placeholder = { Text(text = stringResource(R.string.msg_search_parabox)) },
                     leadingIcon = {
                         IconButton(
                             onClick = {
@@ -358,9 +359,9 @@ fun ContactPage(
                                         bottom = 4.dp,
                                     ),
                                     text = if (state.friendOnly) {
-                                        "所有好友 · ${contactListData.displayedCount}"
+                                        stringResource(R.string.msg_all_friends_count, contactListData.displayedCount)
                                     } else {
-                                        "所有联系人 · ${contactListData.displayedCount}"
+                                        stringResource(R.string.msg_all_contacts_count, contactListData.displayedCount)
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
@@ -440,7 +441,7 @@ private fun ContactFilterBar(
         item(key = "filter_friend_only") {
             MyFilterChip(
                 selected = friendOnly,
-                label = { Text(text = "仅好友") },
+                label = { Text(text = stringResource(R.string.msg_friends_only)) },
                 onClick = onToggleFriendOnly,
             )
         }

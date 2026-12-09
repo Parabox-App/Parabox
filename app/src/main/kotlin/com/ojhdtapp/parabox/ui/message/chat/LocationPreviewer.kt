@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -127,7 +130,7 @@ fun LocationPreviewer(
                 cameraState.move(CameraUpdateFactory.newLatLngZoom(targetLatLng, 16f))
             }
 
-            val titleText = location.name?.trim()?.takeIf { it.isNotEmpty() } ?: "位置详情"
+            val titleText = location.name?.trim()?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.msg_location_details)
             val coordText = remember(location.latitude, location.longitude) {
                 String.format(Locale.US, "%.6f, %.6f", location.latitude, location.longitude)
             }
@@ -191,7 +194,7 @@ fun LocationPreviewer(
                         IconButton(onClick = { onEvent(MessagePageEvent.CloseLocationPreviewer) }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "返回",
+                                contentDescription = stringResource(R.string.back),
                                 tint = Color.White,
                             )
                         }
@@ -205,7 +208,7 @@ fun LocationPreviewer(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.MoreVert,
-                                    contentDescription = "更多操作",
+                                    contentDescription = stringResource(R.string.msg_more_actions),
                                     tint = Color.White,
                                 )
                             }
@@ -216,7 +219,7 @@ fun LocationPreviewer(
                                 },
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("在外部地图中查看") },
+                                    text = { Text(stringResource(R.string.msg_open_in_external_map)) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
@@ -234,7 +237,7 @@ fun LocationPreviewer(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("复制位置信息") },
+                                    text = { Text(stringResource(R.string.msg_copy_location_info)) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Outlined.ContentCopy,
@@ -254,7 +257,7 @@ fun LocationPreviewer(
                                         }
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                         cm?.setPrimaryClip(ClipData.newPlainText("location", copyText))
-                                        Toast.makeText(context, "已复制位置信息", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.msg_location_info_copied), Toast.LENGTH_SHORT).show()
                                     },
                                 )
                             }
@@ -325,7 +328,7 @@ fun LocationPreviewer(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.MyLocation,
-                                contentDescription = "回到标记点",
+                                contentDescription = stringResource(R.string.msg_center_on_marker),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -341,7 +344,7 @@ fun LocationPreviewer(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                contentDescription = "在外部地图中查看",
+                                contentDescription = stringResource(R.string.msg_open_in_external_map),
                                 modifier = Modifier.size(20.dp),
                             )
                         }

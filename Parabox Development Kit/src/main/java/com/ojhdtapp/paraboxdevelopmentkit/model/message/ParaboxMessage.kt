@@ -1,6 +1,8 @@
 package com.ojhdtapp.paraboxdevelopmentkit.model.message
 
+import android.content.Context
 import android.os.Parcelable
+import com.ojhdtapp.paraboxdevelopmentkit.R
 import com.ojhdtapp.paraboxdevelopmentkit.model.contact.ParaboxContact
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import kotlinx.parcelize.Parcelize
@@ -10,7 +12,11 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ParaboxAnnotatedText(val list: List<ParaboxText>, override val size: Int = list.size) : ParaboxMessageElement, AbstractList<ParaboxText>() {
     override fun contentToString(): String {
-        return list.joinToString(" ")
+        return list.joinToString(" ") { it.contentToString() }
+    }
+
+    override fun contentToString(context: Context): String {
+        return list.joinToString(" ") { it.contentToString(context) }
     }
 
     override fun getType(): Int {
@@ -40,7 +46,11 @@ data class ParaboxAt(val target: ParaboxContact) : ParaboxText {
 @Serializable
 object ParaboxAtAll : ParaboxText {
     override fun contentToString(): String {
-        return "[@全体成员]"
+        return "[@All]"
+    }
+
+    override fun contentToString(context: Context): String {
+        return context.getString(R.string.pdk_msg_at_all_bracket)
     }
 
     override fun getType(): Int {
@@ -56,7 +66,11 @@ data class ParaboxAudio(
     val resourceInfo: ParaboxResourceInfo
 ) : ParaboxMessageElement {
     override fun contentToString(): String {
-        return "[语音]"
+        return "[Audio]"
+    }
+
+    override fun contentToString(context: Context): String {
+        return context.getString(R.string.pdk_msg_audio)
     }
 
     override fun getType(): Int {
@@ -77,7 +91,11 @@ data class ParaboxVideo(
     val mimeType: String? = null,
 ) : ParaboxMessageElement {
     override fun contentToString(): String {
-        return "[视频]"
+        return "[Video]"
+    }
+
+    override fun contentToString(context: Context): String {
+        return context.getString(R.string.pdk_msg_video)
     }
 
     override fun getType(): Int {
@@ -95,7 +113,11 @@ data class ParaboxFile(
     val resourceInfo: ParaboxResourceInfo
 ) : ParaboxMessageElement {
     override fun contentToString(): String {
-        return "[文件]${name}"
+        return "[File]${name}"
+    }
+
+    override fun contentToString(context: Context): String {
+        return context.getString(R.string.pdk_msg_file, name)
     }
 
     override fun getType(): Int {
@@ -112,7 +134,11 @@ data class ParaboxImage(
     val resourceInfo: ParaboxResourceInfo
 ) : ParaboxMessageElement {
     override fun contentToString(): String {
-        return "[图片]"
+        return "[Image]"
+    }
+
+    override fun contentToString(context: Context): String {
+        return context.getString(R.string.pdk_msg_image)
     }
 
     override fun getType(): Int {
@@ -129,7 +155,11 @@ data class ParaboxLocation(
     val description: String?
 ) : ParaboxMessageElement {
     override fun contentToString(): String {
-        return "[位置]"
+        return "[Location]"
+    }
+
+    override fun contentToString(context: Context): String {
+        return context.getString(R.string.pdk_msg_location)
     }
 
     override fun getType(): Int {
@@ -160,7 +190,11 @@ data class ParaboxQuoteReply(
     val messages: List<ParaboxMessageElement>
 ) : ParaboxMessageElement {
     override fun contentToString(): String {
-        return "[引用回复]"
+        return "[Quote Reply]"
+    }
+
+    override fun contentToString(context: Context): String {
+        return context.getString(R.string.pdk_msg_quote_reply)
     }
 
     override fun getType(): Int {
@@ -195,12 +229,21 @@ data class ParaboxForward(
 
     override fun contentToString(): String {
         val label = title?.takeIf { it.isNotBlank() }
-        return if (label != null) "[合并转发] $label" else "[合并转发]"
+        return if (label != null) "[Merged Forward] $label" else "[Merged Forward]"
+    }
+
+    override fun contentToString(context: Context): String {
+        val label = title?.takeIf { it.isNotBlank() }
+        return if (label != null) {
+            context.getString(R.string.pdk_msg_forward_with_label, label)
+        } else {
+            context.getString(R.string.pdk_msg_forward)
+        }
     }
 
     fun formatAsSummaryText(): String = buildString {
-        val header = title?.takeIf { it.isNotBlank() } ?: "聊天记录"
-        append("[合并转发] ").append(header)
+        val header = title?.takeIf { it.isNotBlank() } ?: "Chat History"
+        append("[Merged Forward] ").append(header)
         if (list.isNotEmpty()) {
             list.forEach { node ->
                 val senderName = node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
@@ -210,7 +253,7 @@ data class ParaboxForward(
                         is ParaboxPlainText -> elem.text
                         is ParaboxAnnotatedText -> elem.contentToString()
                         is ParaboxAt -> "@${elem.target.basicInfo.name ?: elem.target.uid}"
-                        is ParaboxAtAll -> "@全体成员"
+                        is ParaboxAtAll -> "@All"
                         else -> elem.contentToString()
                     }
                 }.trim()
@@ -219,7 +262,42 @@ data class ParaboxForward(
                     if (senderName != null) {
                         append(senderName).append(": ")
                     }
-                    append(body.ifBlank { "[消息]" })
+                    append(body.ifBlank { "[Message]" })
+                }
+            }
+        } else if (preview.isNotEmpty()) {
+            preview.forEach { line ->
+                if (line.isNotBlank()) {
+                    append('\n').append(line)
+                }
+            }
+        } else if (!summary.isNullOrBlank()) {
+            append('\n').append(summary)
+        }
+    }
+
+    fun formatAsSummaryText(context: Context): String = buildString {
+        val header = title?.takeIf { it.isNotBlank() } ?: context.getString(R.string.pdk_msg_chat_history)
+        append(context.getString(R.string.pdk_msg_forward_with_label, header))
+        if (list.isNotEmpty()) {
+            list.forEach { node ->
+                val senderName = node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
+                    ?: node.sender?.uid?.takeIf { it.isNotBlank() }
+                val body = node.messages.joinToString(" ") { elem ->
+                    when (elem) {
+                        is ParaboxPlainText -> elem.text
+                        is ParaboxAnnotatedText -> elem.contentToString(context)
+                        is ParaboxAt -> "@${elem.target.basicInfo.name ?: elem.target.uid}"
+                        is ParaboxAtAll -> context.getString(R.string.pdk_msg_at_all)
+                        else -> elem.contentToString(context)
+                    }
+                }.trim()
+                if (body.isNotBlank() || senderName != null) {
+                    append('\n')
+                    if (senderName != null) {
+                        append(senderName).append(": ")
+                    }
+                    append(body.ifBlank { context.getString(R.string.pdk_msg_generic) })
                 }
             }
         } else if (preview.isNotEmpty()) {
@@ -242,7 +320,11 @@ data class ParaboxForward(
 @Parcelize
 data object ParaboxUnsupported : ParaboxMessageElement {
     override fun contentToString(): String {
-        return "[不支持的类型]"
+        return "[Unsupported]"
+    }
+
+    override fun contentToString(context: Context): String {
+        return context.getString(R.string.pdk_msg_unsupported)
     }
 
     override fun getType(): Int {

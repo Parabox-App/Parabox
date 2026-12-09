@@ -1,6 +1,9 @@
 package com.ojhdtapp.parabox.domain.service.extension
 
+import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionEndpoint
 import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionTransport
 import com.ojhdtapp.parabox.protocol.v2.BasicInfoRequest
@@ -83,7 +86,10 @@ class ExtensionSessionClient(
     private val backgroundHeartbeatIntervalMs: Long = 0L,
     private val heartbeatTimeoutMs: Long = 10_000L,
     private val recoverTimeoutMs: Long = 10_000L,
+    private val context: Context? = null,
 ) {
+    private fun str(@StringRes resId: Int, fallback: String): String =
+        context?.getString(resId) ?: fallback
     private val _status = MutableStateFlow<ParaboxConnectionStatus>(ParaboxConnectionStatus.Pending)
     val status: StateFlow<ParaboxConnectionStatus> = _status.asStateFlow()
 
@@ -116,7 +122,10 @@ class ExtensionSessionClient(
                     if (attempt == 0) {
                         _status.value = ParaboxConnectionStatus.Initializing
                     } else {
-                        _status.value = ParaboxConnectionStatus.Reconnecting(attempt, "正在重新连接扩展服务")
+                        _status.value = ParaboxConnectionStatus.Reconnecting(
+                            attempt,
+                            str(R.string.core_ext_session_reconnecting, "Reconnecting to extension service"),
+                        )
                     }
                     val channel = transport.acquireChannel(endpoint)
                     val stub = ParaboxExtensionServiceGrpcKt.ParaboxExtensionServiceCoroutineStub(channel)
@@ -177,7 +186,9 @@ class ExtensionSessionClient(
                                             pongChannel.receive()
                                         }
                                         if (pong == null) {
-                                            throw IllegalStateException("扩展心跳超时，触发重连")
+                                            throw IllegalStateException(
+                                                str(R.string.core_ext_session_heartbeat_timeout, "Extension heartbeat timed out; reconnecting")
+                                            )
                                         }
                                     }
                                 }
@@ -294,19 +305,25 @@ class ExtensionSessionClient(
                     // Stream completed cleanly without cancellation: reconnect unless closed
                     if (!isActive) break
                     attempt += 1
-                    _status.value = ParaboxConnectionStatus.Reconnecting(attempt, "会话流已断开，准备重连")
+                    _status.value = ParaboxConnectionStatus.Reconnecting(
+                        attempt,
+                        str(R.string.core_ext_session_stream_disconnected, "Session stream disconnected; preparing to reconnect"),
+                    )
                 } catch (e: ForceReconnectException) {
                     if (!isActive) break
                     attempt = 0
                     forceImmediateReconnect = true
-                    _status.value = ParaboxConnectionStatus.Reconnecting(1, "正在重建扩展会话")
+                    _status.value = ParaboxConnectionStatus.Reconnecting(
+                        1,
+                        str(R.string.core_ext_session_rebuilding, "Rebuilding extension session"),
+                    )
                     transport.invalidateChannel(endpoint)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     if (!isActive) break
                     attempt += 1
-                    val reason = e.message ?: "扩展服务不可用"
+                    val reason = e.message ?: str(R.string.core_ext_session_unavailable, "Extension service unavailable")
                     _status.value = ParaboxConnectionStatus.Reconnecting(attempt, reason)
                     transport.invalidateChannel(endpoint)
                 } finally {
@@ -330,7 +347,10 @@ class ExtensionSessionClient(
     }
 
     fun forceReconnect() {
-        _status.value = ParaboxConnectionStatus.Reconnecting(1, "正在重建扩展会话")
+        _status.value = ParaboxConnectionStatus.Reconnecting(
+            1,
+            str(R.string.core_ext_session_rebuilding, "Rebuilding extension session"),
+        )
         val current = activeStreamJob
         if (current != null && current.isActive) {
             current.cancel(ForceReconnectException())
@@ -410,7 +430,7 @@ class ExtensionSessionClient(
             }
             return ParaboxResult(
                 ParaboxResult.ERROR_DISCONNECTED,
-                "扩展会话已中断且正在重建，请稍后重试",
+                str(R.string.core_ext_session_interrupted_retry, "Extension session interrupted and rebuilding; please try again later"),
             )
         }
         return firstResult
@@ -432,9 +452,9 @@ class ExtensionSessionClient(
         } catch (e: io.grpc.StatusException) {
             when (e.status.code) {
                 io.grpc.Status.Code.DEADLINE_EXCEEDED ->
-                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "发送超时，请检查网络或扩展状态")
+                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, str(R.string.core_ext_session_send_timeout, "Send timed out; please check network or extension status"))
                 io.grpc.Status.Code.UNAVAILABLE ->
-                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展服务连接已断开")
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, str(R.string.core_ext_session_disconnected, "Extension service disconnected"))
                 else ->
                     ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.status.description ?: e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
             }
@@ -499,11 +519,11 @@ class ExtensionSessionClient(
         } catch (e: io.grpc.StatusException) {
             when (e.status.code) {
                 io.grpc.Status.Code.UNIMPLEMENTED ->
-                    ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "扩展未实现按 ID 转发")
+                    ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, str(R.string.core_ext_session_forward_by_id_unsupported, "Extension does not support forwarding by ID"))
                 io.grpc.Status.Code.DEADLINE_EXCEEDED ->
-                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "转发超时，请检查网络或扩展状态")
+                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, str(R.string.core_ext_session_forward_timeout, "Forward timed out; please check network or extension status"))
                 io.grpc.Status.Code.UNAVAILABLE ->
-                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展服务连接已断开")
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, str(R.string.core_ext_session_disconnected, "Extension service disconnected"))
                 else ->
                     ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.status.description ?: e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG)
             }
@@ -703,11 +723,11 @@ class ExtensionSessionClient(
         } catch (e: io.grpc.StatusException) {
             when (e.status.code) {
                 io.grpc.Status.Code.UNIMPLEMENTED ->
-                    ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "当前扩展不支持新建私聊或群组") to null
+                    ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, str(R.string.core_ext_session_create_chat_unsupported, "This extension does not support creating direct chats or groups")) to null
                 io.grpc.Status.Code.UNAVAILABLE ->
-                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展服务连接已断开") to null
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, str(R.string.core_ext_session_disconnected, "Extension service disconnected")) to null
                 io.grpc.Status.Code.DEADLINE_EXCEEDED ->
-                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "创建会话超时") to null
+                    ParaboxResult(ParaboxResult.ERROR_TIMEOUT, str(R.string.core_ext_session_create_chat_timeout, "Creating chat timed out")) to null
                 else ->
                     ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.status.description ?: e.message ?: ParaboxResult.ERROR_UNKNOWN_MSG) to null
             }

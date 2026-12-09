@@ -25,8 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
@@ -67,7 +69,7 @@ fun ExperimentalSettingPage(
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = "试验性",
+                        text = stringResource(R.string.setting_category_experimental),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -90,7 +92,7 @@ fun ExperimentalSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = "试验性",
+                            text = stringResource(R.string.setting_category_experimental),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -127,8 +129,8 @@ private fun Content(
     LazyColumn(modifier = modifier) {
         item {
             SettingItem(
-                title = "实体提取",
-                subTitle = "识别消息中的日期、电话、网址、人名等并提供快捷操作",
+                title = stringResource(R.string.entity_extraction_title),
+                subTitle = stringResource(R.string.setting_experimental_entity_extraction_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {

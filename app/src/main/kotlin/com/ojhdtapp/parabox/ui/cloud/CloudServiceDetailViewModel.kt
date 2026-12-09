@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.data.local.entity.TransferDestination
 import com.ojhdtapp.parabox.data.local.entity.TransferStatus
 import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
@@ -145,7 +146,7 @@ class CloudServiceDetailViewModel @Inject constructor(
                     )
                 }
             }.onFailure { err ->
-                val message = err.localizedMessage ?: "加载云端文件失败"
+                val message = err.localizedMessage ?: context.getString(R.string.file_cloud_load_failed)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -192,14 +193,14 @@ class CloudServiceDetailViewModel @Inject constructor(
                 TransferStatus.RUNNING, TransferStatus.PENDING -> {
                     viewModelScope.launch {
                         transferManager.pauseTransfer(existing.taskId)
-                        _snackbarMessage.tryEmit("已暂停下载「${item.name}」")
+                        _snackbarMessage.tryEmit(context.getString(R.string.file_cloud_download_paused, item.name))
                     }
                     return
                 }
                 TransferStatus.PAUSED -> {
                     viewModelScope.launch {
                         transferManager.resumeTransfer(existing.taskId)
-                        _snackbarMessage.tryEmit("已继续下载「${item.name}」")
+                        _snackbarMessage.tryEmit(context.getString(R.string.file_cloud_download_resumed, item.name))
                     }
                     return
                 }
@@ -211,9 +212,9 @@ class CloudServiceDetailViewModel @Inject constructor(
             runCatching {
                 transferManager.enqueueCloudFileDownload(item)
             }.onSuccess {
-                _snackbarMessage.tryEmit("开始下载「${item.name}」")
+                _snackbarMessage.tryEmit(context.getString(R.string.file_cloud_download_started, item.name))
             }.onFailure { err ->
-                _snackbarMessage.tryEmit(err.localizedMessage ?: "发起下载失败")
+                _snackbarMessage.tryEmit(err.localizedMessage ?: context.getString(R.string.file_cloud_download_start_failed))
             }
         }
     }
@@ -233,12 +234,12 @@ class CloudServiceDetailViewModel @Inject constructor(
                         deletingFileIds = state.deletingFileIds - item.id,
                     )
                 }
-                _snackbarMessage.tryEmit("已从云端删除「${item.name}」")
+                _snackbarMessage.tryEmit(context.getString(R.string.file_cloud_delete_success, item.name))
             }.onFailure { err ->
                 _uiState.update { state ->
                     state.copy(deletingFileIds = state.deletingFileIds - item.id)
                 }
-                _snackbarMessage.tryEmit(err.localizedMessage ?: "删除文件失败")
+                _snackbarMessage.tryEmit(err.localizedMessage ?: context.getString(R.string.file_cloud_delete_failed))
             }
         }
     }
@@ -249,11 +250,11 @@ class CloudServiceDetailViewModel @Inject constructor(
                 setDataAndType(Uri.parse(uriString), mimeType.ifBlank { "*/*" })
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(Intent.createChooser(intent, "打开文件").apply {
+            context.startActivity(Intent.createChooser(intent, context.getString(R.string.file_action_open_file)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
         }.onFailure {
-            _snackbarMessage.tryEmit("未找到可打开此文件的应用")
+            _snackbarMessage.tryEmit(context.getString(R.string.file_no_app_to_open))
         }
     }
 }

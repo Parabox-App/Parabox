@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.FirebaseUtil
 import com.ojhdtapp.parabox.core.util.LoadState
@@ -365,10 +366,10 @@ class MainSharedViewModel @Inject constructor(
             is MainSharedEvent.SubmitStartChat -> {
                 val distinctExts = event.contacts.map { it.pkg to it.connectionId }.distinct()
                 if (event.contacts.isEmpty()) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "请至少选择一个联系人"))
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_select_at_least_one_contact)))
                 }
                 if (distinctExts.size > 1) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "所选联系人必须来自同一个扩展连接"))
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_contacts_same_connection)))
                 }
                 val (pkg, connectionId) = distinctExts.first()
                 viewModelScope.launch(Dispatchers.IO) {
@@ -379,7 +380,7 @@ class MainSharedViewModel @Inject constructor(
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = "对应扩展连接未运行或已断开",
+                                errorMessage = context.getString(R.string.msg_error_connection_offline),
                             )
                         )
                         return@launch
@@ -391,8 +392,8 @@ class MainSharedViewModel @Inject constructor(
                     if (result.code != com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.SUCCESS || createdParaboxChat == null) {
                         val errMsg = when (result.code) {
                             com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.ERROR_UNSUPPORTED ->
-                                result.message.ifBlank { "当前扩展不支持新建私聊或群组" }
-                            else -> result.message.ifBlank { "创建会话失败 (${result.code})" }
+                                result.message.ifBlank { context.getString(R.string.msg_error_extension_no_create_chat) }
+                            else -> result.message.ifBlank { context.getString(R.string.msg_error_create_chat_failed, result.code) }
                         }
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
@@ -422,7 +423,7 @@ class MainSharedViewModel @Inject constructor(
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = "本地写入会话失败",
+                                errorMessage = context.getString(R.string.msg_error_local_save_chat_failed),
                             )
                         )
                     }
@@ -437,7 +438,7 @@ class MainSharedViewModel @Inject constructor(
 
             is MainSharedEvent.SubmitCompiledChat -> {
                 if (event.subChatIds.isEmpty()) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "请至少选择一个子会话"))
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_select_at_least_one_sub_chat)))
                 }
                 viewModelScope.launch(Dispatchers.IO) {
                     val avatarInfo = when {
@@ -473,7 +474,7 @@ class MainSharedViewModel @Inject constructor(
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = "保存编集会话失败",
+                                errorMessage = context.getString(R.string.msg_error_save_compiled_chat_failed),
                             )
                         )
                     }
@@ -1186,19 +1187,19 @@ class MainSharedViewModel @Inject constructor(
     private fun mapConnectionToAccountItem(conn: Connection): MainSharedState.ConnectionAccountItem {
         val (statusKind, statusMsg) = when (conn) {
             is Connection.ConnectionSuccess -> when (val s = conn.getStatus().value) {
-                is ParaboxConnectionStatus.Active -> MainSharedState.ConnectionStatusKind.ACTIVE to "已连接"
+                is ParaboxConnectionStatus.Active -> MainSharedState.ConnectionStatusKind.ACTIVE to context.getString(R.string.msg_connection_status_connected)
                 is ParaboxConnectionStatus.Standby -> MainSharedState.ConnectionStatusKind.STANDBY to
-                    (s.message.ifBlank { "低功耗休眠" })
-                is ParaboxConnectionStatus.Initializing -> MainSharedState.ConnectionStatusKind.CONNECTING to "初始化中"
-                is ParaboxConnectionStatus.Pending -> MainSharedState.ConnectionStatusKind.CONNECTING to "连接中"
+                    (s.message.ifBlank { context.getString(R.string.notification_service_state_status_standby) })
+                is ParaboxConnectionStatus.Initializing -> MainSharedState.ConnectionStatusKind.CONNECTING to context.getString(R.string.msg_connection_status_initializing)
+                is ParaboxConnectionStatus.Pending -> MainSharedState.ConnectionStatusKind.CONNECTING to context.getString(R.string.notification_service_state_status_connecting)
                 is ParaboxConnectionStatus.Reconnecting -> MainSharedState.ConnectionStatusKind.RECONNECTING to
-                    (s.message.ifBlank { "重连中 (#${s.attempt})" })
+                    (s.message.ifBlank { context.getString(R.string.msg_connection_status_reconnecting, s.attempt) })
                 is ParaboxConnectionStatus.Error -> MainSharedState.ConnectionStatusKind.ERROR to
-                    (s.message.ifBlank { "连接异常" })
+                    (s.message.ifBlank { context.getString(R.string.msg_connection_status_error) })
             }
-            is Connection.ConnectionPending -> MainSharedState.ConnectionStatusKind.CONNECTING to "连接中"
+            is Connection.ConnectionPending -> MainSharedState.ConnectionStatusKind.CONNECTING to context.getString(R.string.notification_service_state_status_connecting)
             is Connection.ConnectionFail -> MainSharedState.ConnectionStatusKind.ERROR to
-                conn.reason.ifBlank { "连接失败" }
+                conn.reason.ifBlank { context.getString(R.string.msg_connection_status_failed) }
         }
         val cached = selfProfileCache[conn.connectionId]
         val pkg = (conn as? ExternalConnection)?.pkg ?: context.packageName
@@ -1376,7 +1377,12 @@ class MainSharedViewModel @Inject constructor(
                         Array<String>::class.java
                     )
                         ?.mapNotNull { key ->
-                            ChatFilter.fromKey(key) { connId ->
+                            ChatFilter.fromKey(
+                                key = key,
+                                fallbackLabel = { connId ->
+                                    context.getString(R.string.msg_connection_fallback_label, connId)
+                                },
+                            ) { connId ->
                                 connectionMap[connId]?.let { conn ->
                                     conn.alias.ifBlank { conn.name } to conn.name
                                 }

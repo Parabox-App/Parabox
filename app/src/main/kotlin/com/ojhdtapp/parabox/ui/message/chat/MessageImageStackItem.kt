@@ -189,7 +189,7 @@ fun MessageImageStackItem(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text(text = "转发全部 (${constituentMessages.size})") },
+                                text = { Text(text = stringResource(R.string.msg_forward_all_count, constituentMessages.size)) },
                                 onClick = {
                                     onEvent(MessagePageEvent.StartForwardMessages(constituentMessages, askModeIfMultiple = true))
                                     menuVisible = false
@@ -211,7 +211,7 @@ fun MessageImageStackItem(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text(text = "保存全部图片 (${allImages.size})") },
+                                text = { Text(text = stringResource(R.string.msg_save_all_images_count, allImages.size)) },
                                 onClick = {
                                     onEvent(MessagePageEvent.SaveImagesToLocal(allImages))
                                     menuVisible = false
@@ -221,7 +221,7 @@ fun MessageImageStackItem(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text(text = "复制当前图片") },
+                                text = { Text(text = stringResource(R.string.msg_copy_current_image)) },
                                 onClick = {
                                     onEvent(MessagePageEvent.CopyImageToClipboard(activeEntryForMenu.image))
                                     menuVisible = false

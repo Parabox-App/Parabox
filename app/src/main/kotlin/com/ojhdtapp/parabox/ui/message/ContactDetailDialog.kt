@@ -40,11 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
@@ -151,7 +153,7 @@ fun ContactDetailDialog(
                                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                                     tooltip = {
                                         PlainTooltip {
-                                            Text("发起会话")
+                                            Text(stringResource(R.string.new_contact))
                                         }
                                     },
                                     state = rememberTooltipState()
@@ -187,7 +189,7 @@ fun ContactDetailDialog(
                                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                                     tooltip = {
                                         PlainTooltip {
-                                            Text("添加至联系人")
+                                            Text(stringResource(R.string.msg_add_to_contacts))
                                         }
                                     },
                                     state = rememberTooltipState()
@@ -221,7 +223,7 @@ fun ContactDetailDialog(
                                             imageVector = Icons.Outlined.LibraryAdd,
                                             contentDescription = "extension source"
                                         )
-                                        Text(text = "源信息", style = MaterialTheme.typography.titleMedium)
+                                        Text(text = stringResource(R.string.msg_source_info), style = MaterialTheme.typography.titleMedium)
                                     }
                                     Row(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -266,7 +268,7 @@ fun ContactDetailDialog(
                                         imageVector = Icons.Outlined.Groups,
                                         contentDescription = "extension source"
                                     )
-                                    Text(text = "加入的群组", style = MaterialTheme.typography.titleMedium)
+                                    Text(text = stringResource(R.string.msg_joined_groups), style = MaterialTheme.typography.titleMedium)
                                 }
 
                                 when (contactDetailDialogState.loadState) {
@@ -282,7 +284,7 @@ fun ContactDetailDialog(
                                                 .fillMaxWidth()
                                                 .height(48.dp), contentAlignment = Alignment.Center
                                         ) {
-                                            Text(text = "加载出错，请稍后再试")
+                                            Text(text = stringResource(R.string.msg_load_error_retry))
                                         }
                                     }
 

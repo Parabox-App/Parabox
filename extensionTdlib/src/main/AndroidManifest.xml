@@ -25,10 +25,10 @@
                 android:value="2" />
             <meta-data
                 android:name="parabox.extension.preview_name"
-                android:value="Telegram (TDLib)" />
+                android:value="@string/tdlib_extension_name" />
             <meta-data
                 android:name="parabox.extension.preview_desc"
-                android:value="支持多账号并行的官方 TDLib 独立进程扩展" />
+                android:value="@string/tdlib_extension_description" />
         </service>
 
         <provider

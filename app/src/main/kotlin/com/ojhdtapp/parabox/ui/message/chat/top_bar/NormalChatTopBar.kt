@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat.top_bar
 
+import androidx.compose.ui.res.stringResource
+
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -189,7 +191,7 @@ fun NormalChatTopBar(
                                 decorationBox = { innerTextField ->
                                     if (searchState.query.isEmpty()) {
                                         Text(
-                                            text = "在当前会话中搜索",
+                                            text = stringResource(R.string.msg_search_in_current_chat),
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,

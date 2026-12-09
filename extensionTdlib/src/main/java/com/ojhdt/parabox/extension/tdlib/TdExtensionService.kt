@@ -29,7 +29,7 @@ class TdExtensionService : ParaboxExtensionService() {
     override fun provideExtensions(): List<ParaboxExtensionProvider> {
         val coordinator = TdExtensionContainer.getCoordinator(applicationContext)
         val mediaBridge = TdExtensionContainer.getMediaBridge(applicationContext)
-        return listOf(TdExtensionProvider(coordinator, mediaBridge))
+        return listOf(TdExtensionProvider(coordinator, mediaBridge, context = applicationContext))
     }
 
     override fun onDestroy() {

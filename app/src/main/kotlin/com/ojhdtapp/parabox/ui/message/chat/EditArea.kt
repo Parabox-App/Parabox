@@ -208,7 +208,7 @@ fun EditArea(
                 )
             },
             title = {
-                Text(text = "选择发送角色")
+                Text(text = stringResource(R.string.msg_select_sender_role))
             },
             text = {
                 LazyColumn(
@@ -530,7 +530,7 @@ fun EditArea(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Search,
-                                        contentDescription = "搜索地点",
+                                        contentDescription = stringResource(R.string.msg_search_location),
                                         tint = adaptiveSecondaryContentColor,
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -540,7 +540,7 @@ fun EditArea(
                                     ) {
                                         if (pickerState.searchQuery.isEmpty()) {
                                             Text(
-                                                text = "搜索地点或兴趣点",
+                                                text = stringResource(R.string.msg_search_location_or_poi),
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 color = adaptiveSecondaryContentColor,
                                                 maxLines = 1,
@@ -582,7 +582,7 @@ fun EditArea(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.Close,
-                                                    contentDescription = "清除搜索",
+                                                    contentDescription = stringResource(R.string.msg_clear_search),
                                                     tint = adaptiveSecondaryContentColor,
                                                     modifier = Modifier.size(18.dp),
                                                 )
@@ -638,7 +638,7 @@ fun EditArea(
                                                         )
                                                         val recorded = targetFile
                                                         if (!stoppedOk || recorded == null || !recorded.exists() || recorded.length() <= 0L) {
-                                                            onEvent(MessagePageEvent.ShowSendErrorNotice("录音失败，请重试"))
+                                                            onEvent(MessagePageEvent.ShowSendErrorNotice(context.getString(R.string.msg_record_audio_failed)))
                                                             onEvent(MessagePageEvent.UpdateRecordedAudio(null, 0L))
                                                             onEvent(
                                                                 MessagePageEvent.UpdateAudioRecorderState(
@@ -647,7 +647,7 @@ fun EditArea(
                                                             )
                                                         } else if (durationMs <= 1000L) {
                                                             recorded.delete()
-                                                            onEvent(MessagePageEvent.ShowSendErrorNotice("录音时间太短，已取消"))
+                                                            onEvent(MessagePageEvent.ShowSendErrorNotice(context.getString(R.string.msg_record_audio_too_short)))
                                                             onEvent(MessagePageEvent.UpdateRecordedAudio(null, 0L))
                                                             onEvent(
                                                                 MessagePageEvent.UpdateAudioRecorderState(
@@ -929,7 +929,7 @@ fun EditArea(
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.SwitchAccount,
-                                    contentDescription = "选择发送角色",
+                                    contentDescription = stringResource(R.string.msg_select_sender_role),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }

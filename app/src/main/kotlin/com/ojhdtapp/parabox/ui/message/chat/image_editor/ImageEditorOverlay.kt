@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat.image_editor
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Paint
@@ -253,7 +256,7 @@ private fun ImageEditorContent(
                 mosaicCache[MosaicGrain.MEDIUM] = defaultMosaic
             }
         } else {
-            Toast.makeText(context, "无法加载图片", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.msg_editor_load_image_failed), Toast.LENGTH_SHORT).show()
             onDismiss()
         }
     }
@@ -355,7 +358,7 @@ private fun ImageEditorContent(
                         if (exportedUri != null) {
                             onApply(exportedUri)
                         } else {
-                            Toast.makeText(context, "保存编辑图片失败", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.msg_editor_save_image_failed), Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -555,7 +558,7 @@ private fun EditorTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "取消编辑",
+                    contentDescription = stringResource(R.string.msg_editor_cancel),
                     tint = Color.White,
                 )
             }
@@ -578,7 +581,7 @@ private fun EditorTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Undo,
-                            contentDescription = "撤销",
+                            contentDescription = stringResource(R.string.msg_editor_undo),
                             tint = if (canUndo) Color.White else Color.White.copy(alpha = 0.28f),
                             modifier = Modifier.size(20.dp),
                         )
@@ -590,7 +593,7 @@ private fun EditorTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Redo,
-                            contentDescription = "重做",
+                            contentDescription = stringResource(R.string.msg_editor_redo),
                             tint = if (canRedo) Color.White else Color.White.copy(alpha = 0.28f),
                             modifier = Modifier.size(20.dp),
                         )
@@ -616,7 +619,7 @@ private fun EditorTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.RestartAlt,
-                            contentDescription = "还原",
+                            contentDescription = stringResource(R.string.msg_editor_reset),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -649,7 +652,7 @@ private fun EditorTopBar(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "完成",
+                    text = stringResource(R.string.finish),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -1105,7 +1108,7 @@ private fun CropSubPanel(
         CropAspectRatio.entries.forEach { aspect ->
             val selected = aspect == selectedAspect
             ExpressiveOptionPill(
-                label = aspect.label,
+                label = aspect.label ?: stringResource(aspect.labelRes!!),
                 selected = selected,
                 onClick = { onSelectAspect(aspect) },
             )
@@ -1133,7 +1136,7 @@ private fun RotateSubPanel(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.RotateLeft,
-                    contentDescription = "向左旋转",
+                    contentDescription = stringResource(R.string.msg_editor_rotate_left),
                     tint = Color.White,
                     modifier = Modifier.size(22.dp),
                 )
@@ -1162,7 +1165,7 @@ private fun RotateSubPanel(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.RotateRight,
-                    contentDescription = "向右旋转",
+                    contentDescription = stringResource(R.string.msg_editor_rotate_right),
                     tint = Color.White,
                     modifier = Modifier.size(22.dp),
                 )
@@ -1186,16 +1189,16 @@ private fun MosaicSubPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ExpressiveSteppedSliderRow(
-            title = "笔刷",
-            labels = BrushThickness.entries.map { it.label },
+            title = stringResource(R.string.msg_editor_brush),
+            labels = BrushThickness.entries.map { stringResource(it.labelRes) },
             selectedIndex = BrushThickness.entries.indexOf(selectedThickness),
             onSelectedIndexChange = { idx ->
                 BrushThickness.entries.getOrNull(idx)?.let(onSelectThickness)
             },
         )
         ExpressiveSteppedSliderRow(
-            title = "颗粒",
-            labels = MosaicGrain.entries.map { it.label },
+            title = stringResource(R.string.msg_editor_grain),
+            labels = MosaicGrain.entries.map { stringResource(it.labelRes) },
             selectedIndex = MosaicGrain.entries.indexOf(selectedGrain),
             onSelectedIndexChange = { idx ->
                 MosaicGrain.entries.getOrNull(idx)?.let(onSelectGrain)
@@ -1245,8 +1248,8 @@ private fun DrawSubPanel(
         }
 
         ExpressiveSteppedSliderRow(
-            title = "线宽",
-            labels = BrushThickness.entries.map { it.label },
+            title = stringResource(R.string.msg_editor_stroke_width),
+            labels = BrushThickness.entries.map { stringResource(it.labelRes) },
             selectedIndex = BrushThickness.entries.indexOf(selectedThickness),
             onSelectedIndexChange = { idx ->
                 BrushThickness.entries.getOrNull(idx)?.let(onSelectThickness)
@@ -1401,13 +1404,13 @@ private fun ExpressiveFloatingToolBar(
                     ) {
                         Icon(
                             imageVector = icon,
-                            contentDescription = tool.label,
+                            contentDescription = stringResource(tool.labelRes),
                             tint = contentColor,
                             modifier = Modifier.size(20.dp),
                         )
                         AnimatedVisibility(visible = selected) {
                             Text(
-                                text = tool.label,
+                                text = stringResource(tool.labelRes),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = contentColor,

@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat.contents_layout
 
+import androidx.compose.ui.res.stringResource
+
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.background
@@ -186,9 +188,10 @@ fun QuoteReplySendingLayout(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(modifier = Modifier.padding(horizontal = 12.dp), imageVector = Icons.AutoMirrored.Outlined.Reply, contentDescription = "quote reply", tint = MaterialTheme.colorScheme.primary)
             Column(modifier = Modifier.weight(1f)) {
+                val replyLabel = stringResource(R.string.reply)
                 Text(
                     text = buildAnnotatedString {
-                        append("回复")
+                        append(replyLabel)
                         append(" ")
                         withStyle(
                             style = SpanStyle(

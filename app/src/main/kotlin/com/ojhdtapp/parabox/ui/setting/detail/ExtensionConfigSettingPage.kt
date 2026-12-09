@@ -102,10 +102,10 @@ fun ExtensionConfigSettingPage(
         ParaboxAlertDialog(
             onDismissRequest = { showConfirmDialogIfModified = false },
             title = {
-                Text(text = "存在未应用的更改")
+                Text(text = stringResource(R.string.setting_config_unsaved_title))
             },
             text = {
-                Text(text = "是否保存更改并退出？连接将重启以应用更改。")
+                Text(text = stringResource(R.string.setting_config_unsaved_message))
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -113,7 +113,7 @@ fun ExtensionConfigSettingPage(
                     onEvent(SettingPageEvent.SubmitConnectionConfig)
                     onNavigateBack()
                 }) {
-                    Text(text = "保存并退出")
+                    Text(text = stringResource(R.string.save_and_exit))
                 }
             },
             dismissButton = {
@@ -121,7 +121,7 @@ fun ExtensionConfigSettingPage(
                     showConfirmDialogIfModified = false
                     onNavigateBack()
                 }) {
-                    Text(text = "舍弃更改")
+                    Text(text = stringResource(R.string.setting_config_discard_changes))
                 }
             },
         )
@@ -164,7 +164,7 @@ fun ExtensionConfigSettingPage(
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
                             color = MaterialTheme.colorScheme.onSurface,
-                            text = state.configState.originalConnection?.name ?: "Connection",
+                            text = state.configState.originalConnection?.name ?: stringResource(R.string.connection),
                             style = MaterialTheme.typography.headlineMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -173,9 +173,9 @@ fun ExtensionConfigSettingPage(
                         Button(
                             onClick = {
                                 onEvent(SettingPageEvent.SubmitConnectionConfig)
-                                Toast.makeText(context, "更改已应用", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.setting_config_changes_applied), Toast.LENGTH_SHORT).show()
                             }) {
-                            Text(text = "保存")
+                            Text(text = stringResource(R.string.save))
                         }
                     }
                     Content(
@@ -195,7 +195,7 @@ fun ExtensionConfigSettingPage(
                         title = {
                             Text(
                                 modifier = Modifier.padding(start = 8.dp),
-                                text = state.configState.originalConnection?.name ?: "Connection",
+                                text = state.configState.originalConnection?.name ?: stringResource(R.string.connection),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -214,9 +214,9 @@ fun ExtensionConfigSettingPage(
                         actions = {
                             TextButton(onClick = {
                                 onEvent(SettingPageEvent.SubmitConnectionConfig)
-                                Toast.makeText(context, "更改已应用", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.setting_config_changes_applied), Toast.LENGTH_SHORT).show()
                             }) {
-                                Text(text = "保存")
+                                Text(text = stringResource(R.string.save))
                             }
                         }
                     )
@@ -288,7 +288,7 @@ private fun Content(
                     SettingItem(
                         title = paraboxConfig.title,
                         subTitle = state.configState.cacheExtra?.optStringOrNull(paraboxConfig.key)?.takeIf { it.isNotBlank() }
-                            ?: paraboxConfig.description.takeIf { it.isNotBlank() } ?: "空",
+                            ?: paraboxConfig.description.takeIf { it.isNotBlank() } ?: stringResource(R.string.setting_config_empty_value),
                         selected = false,
                         layoutType = layoutType,
                     ) {
@@ -373,7 +373,7 @@ private fun Content(
                             },
                             confirmButton = {
                                 TextButton(onClick = { openDialog = false }) {
-                                    Text("关闭")
+                                    Text(stringResource(R.string.setting_close))
                                 }
                             },
                         )
@@ -395,9 +395,9 @@ private fun Content(
                         onEvent(
                             SettingPageEvent.ExecuteConnectionConfigAction(paraboxConfig) { res ->
                                 val msg = if (res.code == ParaboxResult.SUCCESS) {
-                                    res.message.ifBlank { "操作成功" }
+                                    res.message.ifBlank { actionContext.getString(R.string.setting_action_success) }
                                 } else {
-                                    "操作失败：${res.message}"
+                                    actionContext.getString(R.string.setting_action_failed, res.message)
                                 }
                                 Toast.makeText(actionContext, msg, Toast.LENGTH_SHORT).show()
                             }
@@ -414,12 +414,12 @@ private fun Content(
                                     openConfirm = false
                                     executeAction()
                                 }) {
-                                    Text(text = confirmModel.confirmText)
+                                    Text(text = confirmModel.confirmText.ifBlank { stringResource(R.string.confirm) })
                                 }
                             },
                             dismissButton = {
                                 TextButton(onClick = { openConfirm = false }) {
-                                    Text(text = confirmModel.cancelText)
+                                    Text(text = confirmModel.cancelText.ifBlank { stringResource(R.string.cancel) })
                                 }
                             },
                         )

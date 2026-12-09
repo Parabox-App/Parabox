@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import android.os.Build
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -343,6 +346,7 @@ fun NormalChatPage(
     onEvent: (e: MessagePageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val systemUiController = LocalSystemUiController.current
@@ -619,7 +623,7 @@ fun NormalChatPage(
                         snackBarJob?.cancel()
                         snackBarJob = coroutineScope.launch {
                             snackBarHostState.showSnackbar(
-                                message = "未找到该联系人信息",
+                                message = context.getString(R.string.msg_contact_info_not_found),
                                 withDismissAction = true,
                             )
                         }
@@ -685,7 +689,7 @@ fun NormalChatPage(
                 snackBarJob?.cancel()
                 snackBarJob = launch {
                     snackBarHostState.showSnackbar(
-                        message = "原消息不在当前已加载记录中",
+                        message = context.getString(R.string.msg_original_msg_not_loaded),
                         withDismissAction = true,
                     )
                 }
@@ -742,7 +746,7 @@ fun NormalChatPage(
                 snackBarJob?.cancel()
                 snackBarJob = launch {
                     snackBarHostState.showSnackbar(
-                        message = "未能定位到目标消息",
+                        message = context.getString(R.string.msg_cannot_locate_target_msg),
                         withDismissAction = true,
                     )
                 }
@@ -803,7 +807,6 @@ fun NormalChatPage(
     }
 
     val composerBackground = MaterialTheme.colorScheme.surfaceContainer
-    val context = LocalContext.current
     val isDarkTheme = LocalDarkTheme.current
     val chatBackgroundUri = mainSharedState.datastore.chatBackgroundUri
     val hasCustomBackground = chatBackgroundUri.isNotBlank()
@@ -1194,7 +1197,7 @@ fun NormalChatPage(
                                                                 }
                                                             }
                                                         ) {
-                                                            Text(text = "历史消息加载失败，点击重试")
+                                                            Text(text = stringResource(R.string.msg_history_load_failed_retry))
                                                         }
                                                     }
                                                 }
@@ -1371,7 +1374,7 @@ fun NormalChatPage(
         if (forwardState.showModeDialog) {
             AlertDialog(
                 onDismissRequest = { onEvent(MessagePageEvent.DismissForwardFlow) },
-                title = { Text(text = "选择转发方式") },
+                title = { Text(text = stringResource(R.string.msg_select_forward_mode)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         ListItem(
@@ -1381,8 +1384,8 @@ fun NormalChatPage(
                                 .clickable {
                                     onEvent(MessagePageEvent.SelectForwardMode(MessagePageState.ForwardMode.INDIVIDUAL))
                                 },
-                            headlineContent = { Text(text = "逐条转发") },
-                            supportingContent = { Text(text = "将选中的 ${forwardState.pendingMessages.size} 条消息依次发送") },
+                            headlineContent = { Text(text = stringResource(R.string.msg_forward_one_by_one)) },
+                            supportingContent = { Text(text = stringResource(R.string.msg_forward_one_by_one_desc, forwardState.pendingMessages.size)) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                         ListItem(
@@ -1392,8 +1395,8 @@ fun NormalChatPage(
                                 .clickable {
                                     onEvent(MessagePageEvent.SelectForwardMode(MessagePageState.ForwardMode.MERGED))
                                 },
-                            headlineContent = { Text(text = "合并转发") },
-                            supportingContent = { Text(text = "合并为一条聊天记录转发") },
+                            headlineContent = { Text(text = stringResource(R.string.msg_forward_merged)) },
+                            supportingContent = { Text(text = stringResource(R.string.msg_forward_merged_desc)) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                     }
@@ -1401,7 +1404,7 @@ fun NormalChatPage(
                 confirmButton = {},
                 dismissButton = {
                     TextButton(onClick = { onEvent(MessagePageEvent.DismissForwardFlow) }) {
-                        Text(text = "取消")
+                        Text(text = stringResource(R.string.cancel))
                     }
                 },
             )

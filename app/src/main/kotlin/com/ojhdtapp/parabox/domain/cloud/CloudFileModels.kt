@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.domain.cloud
 
+import androidx.annotation.StringRes
+import com.ojhdtapp.parabox.R
 import kotlinx.serialization.Serializable
 import java.time.Instant
 
@@ -9,17 +11,17 @@ enum class CloudProviderType(val serviceCode: Int, val displayName: String) {
     ONEDRIVE(OneDriveManager.SERVICE_CODE, "Microsoft OneDrive"),
 }
 
-enum class CloudFileCategory(val label: String) {
-    ALL("全部"),
-    IMAGE("图片"),
-    VIDEO("视频"),
-    AUDIO("音频"),
-    OTHER("其他"),
+enum class CloudFileCategory(@StringRes val labelRes: Int) {
+    ALL(R.string.file_category_all),
+    IMAGE(R.string.file_category_image),
+    VIDEO(R.string.file_category_video),
+    AUDIO(R.string.file_category_audio),
+    OTHER(R.string.file_category_other),
 }
 
-enum class CloudFileSortOrder(val label: String) {
-    MODIFIED_DESC("最新优先"),
-    SIZE_DESC("体积优先"),
+enum class CloudFileSortOrder(@StringRes val labelRes: Int) {
+    MODIFIED_DESC(R.string.file_cloud_sort_newest),
+    SIZE_DESC(R.string.file_cloud_sort_largest),
 }
 
 data class CloudFileItem(

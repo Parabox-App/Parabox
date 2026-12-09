@@ -607,7 +607,7 @@ object ParaboxProtoMapper {
             activityAction = externalAuth.activityAction,
             targetPackage = externalAuth.targetPackage,
             authUrl = externalAuth.authUrl,
-            buttonLabel = externalAuth.buttonLabel.ifEmpty { "前往授权" },
+            buttonLabel = externalAuth.buttonLabel,
         )
         InitStepProto.StepTypeCase.INFO,
         InitStepProto.StepTypeCase.STEPTYPE_NOT_SET,
@@ -699,8 +699,8 @@ object ParaboxProtoMapper {
                 ParaboxConfigItem.ActionConfigItem.ConfirmModel(
                     title = actionItem.confirmTitle,
                     description = actionItem.confirmDescription,
-                    confirmText = actionItem.confirmText.ifEmpty { "确定" },
-                    cancelText = actionItem.cancelText.ifEmpty { "取消" },
+                    confirmText = actionItem.confirmText,
+                    cancelText = actionItem.cancelText,
                 )
             } else {
                 null

@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ojhdt.parabox.extension.tdlib.core.TdAccountMeta
 import kotlinx.coroutines.Dispatchers
@@ -91,11 +92,12 @@ private fun TdAccountManagerScreen() {
     LaunchedEffect(Unit) { refresh() }
 
     pendingLogout?.let { target ->
+        val displayTarget = target.meta.displayName.ifBlank { target.meta.accountId }
         AlertDialog(
             onDismissRequest = { pendingLogout = null },
-            title = { Text("登出 Telegram 账号") },
+            title = { Text(stringResource(R.string.tdlib_logout_dialog_title)) },
             text = {
-                Text("确定要登出 ${target.meta.displayName.ifBlank { target.meta.accountId }} 并清除其本地数据库与缓存吗？其他账号不受影响。")
+                Text(stringResource(R.string.tdlib_logout_dialog_message, displayTarget))
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -105,16 +107,20 @@ private fun TdAccountManagerScreen() {
                         withContext(Dispatchers.IO) {
                             coordinator.logoutAndPurgeAccount(accountId)
                         }
-                        Toast.makeText(context, "已登出账号", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.tdlib_toast_logged_out),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                         refresh()
                     }
                 }) {
-                    Text("确定登出")
+                    Text(stringResource(R.string.tdlib_action_logout_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingLogout = null }) {
-                    Text("取消")
+                    Text(stringResource(R.string.tdlib_action_cancel))
                 }
             },
         )
@@ -123,10 +129,13 @@ private fun TdAccountManagerScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Parabox TDLib 多账号管理") },
+                title = { Text(stringResource(R.string.tdlib_manager_title)) },
                 actions = {
                     IconButton(onClick = { refresh() }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
+                        Icon(
+                            Icons.Outlined.Refresh,
+                            contentDescription = stringResource(R.string.tdlib_action_refresh),
+                        )
                     }
                 },
             )
@@ -142,12 +151,12 @@ private fun TdAccountManagerScreen() {
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "暂无已登录的 Telegram 账号",
+                        text = stringResource(R.string.tdlib_empty_accounts_title),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "请在 Parabox 主应用的「设置 → 连接与扩展」中授权并新建 Telegram (TDLib) 连接，可多次新建以同时登录多个账号。",
+                        text = stringResource(R.string.tdlib_empty_accounts_desc),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -177,7 +186,13 @@ private fun TdAccountManagerScreen() {
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    text = if (item.active) "运行中" else "未绑定",
+                                    text = stringResource(
+                                        if (item.active) {
+                                            R.string.tdlib_account_status_active
+                                        } else {
+                                            R.string.tdlib_account_status_unbound
+                                        }
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (item.active) {
                                         MaterialTheme.colorScheme.primary
@@ -188,13 +203,17 @@ private fun TdAccountManagerScreen() {
                             }
                             if (item.meta.phoneNumber.isNotBlank()) {
                                 Text(
-                                    text = "手机号：${item.meta.phoneNumber}",
+                                    text = stringResource(R.string.tdlib_account_phone, item.meta.phoneNumber),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                             val mb = String.format("%.2f MB", item.storageBytes / (1024.0 * 1024.0))
                             Text(
-                                text = "账号 ID：${item.meta.accountId} · 本地占用：$mb",
+                                text = stringResource(
+                                    R.string.tdlib_account_id_and_storage,
+                                    item.meta.accountId,
+                                    mb,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -206,18 +225,22 @@ private fun TdAccountManagerScreen() {
                                             coordinator.storage.clearMediaCache(item.meta.accountId)
                                         }
                                         val freedMb = String.format("%.2f MB", freed / (1024.0 * 1024.0))
-                                        Toast.makeText(context, "已清理 $freedMb 缓存", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.tdlib_toast_cache_cleared, freedMb),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                         refresh()
                                     }
                                 }) {
                                     Icon(Icons.Outlined.CleaningServices, contentDescription = null)
                                     Spacer(modifier = Modifier.padding(4.dp))
-                                    Text("清理缓存")
+                                    Text(stringResource(R.string.tdlib_action_clear_cache))
                                 }
                                 OutlinedButton(onClick = { pendingLogout = item }) {
                                     Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
                                     Spacer(modifier = Modifier.padding(4.dp))
-                                    Text("登出账号")
+                                    Text(stringResource(R.string.tdlib_action_logout))
                                 }
                             }
                         }

@@ -1,4 +1,170 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Parabox TDLib</string>
+    <string name="tdlib_extension_name">Telegram (TDLib)</string>
+    <string name="tdlib_extension_description">Official TDLib out-of-process extension with multi-account support</string>
+
+    <!-- Account Manager UI -->
+    <string name="tdlib_manager_title">Parabox TDLib Account Manager</string>
+    <string name="tdlib_action_refresh">Refresh</string>
+    <string name="tdlib_action_cancel">Cancel</string>
+    <string name="tdlib_action_clear_cache">Clear cache</string>
+    <string name="tdlib_action_clear_confirm">Clear</string>
+    <string name="tdlib_action_logout">Log out</string>
+    <string name="tdlib_action_logout_confirm">Log out</string>
+    <string name="tdlib_logout_dialog_title">Log out of Telegram account</string>
+    <string name="tdlib_logout_dialog_message">Are you sure you want to log out of %1$s and clear its local database and cache? Other accounts will not be affected.</string>
+    <string name="tdlib_toast_logged_out">Logged out</string>
+    <string name="tdlib_toast_cache_cleared">Cleared %1$s of cache</string>
+    <string name="tdlib_empty_accounts_title">No signed-in Telegram accounts</string>
+    <string name="tdlib_empty_accounts_desc">Go to Settings → Connections &amp; Extensions in the Parabox app to authorize and add a Telegram (TDLib) connection. You can add multiple connections to sign in to multiple accounts simultaneously.</string>
+    <string name="tdlib_account_status_active">Running</string>
+    <string name="tdlib_account_status_unbound">Unbound</string>
+    <string name="tdlib_account_phone">Phone: %1$s</string>
+    <string name="tdlib_account_id_and_storage">Account ID: %1$s · Storage: %2$s</string>
+
+    <!-- Init Wizard Errors -->
+    <string name="tdlib_error_invalid_phone">Please enter a phone number with country code (e.g. +14155550100)</string>
+    <string name="tdlib_error_start_client_failed">Failed to start TDLib client: %1$s</string>
+    <string name="tdlib_error_init_timeout">TDLib initialization timed out. Please check your network or proxy settings and try again.</string>
+    <string name="tdlib_error_phone_verify_failed">Phone number verification failed: %1$s</string>
+    <string name="tdlib_error_send_code_failed">Failed to send verification code: %1$s</string>
+    <string name="tdlib_error_wait_code_timeout">Timed out waiting for Telegram verification code status. Please check your proxy connection.</string>
+    <string name="tdlib_error_invalid_code">Please enter a valid numeric verification code</string>
+    <string name="tdlib_error_login_session_expired_resend">Login session expired. Please go back and resend the verification code.</string>
+    <string name="tdlib_error_code_incorrect">Incorrect verification code: %1$s</string>
+    <string name="tdlib_error_verify_code_failed">Failed to verify code: %1$s</string>
+    <string name="tdlib_error_verify_code_timeout">Verification code check timed out. Please try again.</string>
+    <string name="tdlib_error_2fa_empty">Two-step verification password cannot be empty</string>
+    <string name="tdlib_error_login_session_expired_retry">Login session expired. Please go back and try again.</string>
+    <string name="tdlib_error_2fa_incorrect">Incorrect two-step verification password: %1$s</string>
+    <string name="tdlib_error_2fa_verify_failed">Two-step verification failed: %1$s</string>
+    <string name="tdlib_error_auth_complete_timeout">Timed out waiting for Telegram authorization to complete. Please try again.</string>
+
+    <!-- Init Wizard Steps -->
+    <string name="tdlib_init_proxy_enable_title">Enable network proxy</string>
+    <string name="tdlib_init_proxy_enable_desc">Enable this to configure a SOCKS5, HTTP, or MTProto proxy if Telegram cannot be reached directly</string>
+    <string name="tdlib_init_proxy_protocol_title">Select proxy protocol</string>
+    <string name="tdlib_init_proxy_protocol_desc">Supports SOCKS5, HTTP, and MTProto proxies</string>
+    <string name="tdlib_init_proxy_host_title">Proxy server address</string>
+    <string name="tdlib_init_proxy_host_desc">Enter the proxy server IP or domain name</string>
+    <string name="tdlib_init_proxy_host_label">Server address</string>
+    <string name="tdlib_init_proxy_port_title">Proxy port</string>
+    <string name="tdlib_init_proxy_port_desc">Enter the proxy server port (1–65535)</string>
+    <string name="tdlib_init_proxy_port_label">Port</string>
+    <string name="tdlib_init_proxy_mtproto_secret_title">MTProto Secret</string>
+    <string name="tdlib_init_proxy_mtproto_secret_desc">Enter the MTProto proxy secret (required)</string>
+    <string name="tdlib_init_proxy_mtproto_secret_label">Secret</string>
+    <string name="tdlib_init_proxy_username_title">Proxy username</string>
+    <string name="tdlib_init_proxy_optional_desc">Leave blank if no authentication is required</string>
+    <string name="tdlib_init_proxy_username_label">Username</string>
+    <string name="tdlib_init_proxy_password_title">Proxy password</string>
+    <string name="tdlib_init_proxy_password_label">Password</string>
+    <string name="tdlib_init_phone_title">Enter Telegram phone number</string>
+    <string name="tdlib_init_phone_desc">Enter your phone number with country code (e.g. +14155550100). Each new connection creates an independent account session.</string>
+    <string name="tdlib_init_phone_label">Phone number</string>
+    <string name="tdlib_init_code_title">Enter verification code</string>
+    <string name="tdlib_init_code_desc">Enter the numeric code received via SMS or another signed-in Telegram client</string>
+    <string name="tdlib_init_code_label">Verification code</string>
+    <string name="tdlib_init_2fa_title">Enter two-step verification password</string>
+    <string name="tdlib_init_2fa_desc_with_hint">Two-step verification is enabled on this account (hint: %1$s)</string>
+    <string name="tdlib_init_2fa_desc">Two-step verification is enabled on this account. Please enter your password.</string>
+    <string name="tdlib_init_2fa_label">Two-step password</string>
+
+    <!-- Config Items -->
+    <string name="tdlib_account_default_name">Telegram TDLib Account</string>
+    <string name="tdlib_config_cat_account">Account &amp; Media</string>
+    <string name="tdlib_config_auto_download_title">Auto-download media</string>
+    <string name="tdlib_config_auto_download_desc">Automatically download incoming photos, voice notes, videos, and files and share them with the host via FileProvider</string>
+    <string name="tdlib_config_max_download_title">Auto-download size limit (MB)</string>
+    <string name="tdlib_config_max_download_desc">Media files larger than this limit will not be downloaded automatically (1–500)</string>
+    <string name="tdlib_config_max_download_label">Limit (MB)</string>
+    <string name="tdlib_config_cat_sync">Message Sync</string>
+    <string name="tdlib_config_cat_sync_desc">Configure incremental sync behavior for supergroups and channels</string>
+    <string name="tdlib_config_supergroup_sync_title">Supergroup &amp; channel polling</string>
+    <string name="tdlib_config_supergroup_sync_desc">Periodically poll supergroups and channels at a low frequency to catch any missed messages</string>
+    <string name="tdlib_config_fcm_push_title">FCM push mode</string>
+    <string name="tdlib_config_fcm_push_desc">Hibernate the persistent connection in the background and receive messages via Firebase Cloud Messaging (FCM)</string>
+    <string name="tdlib_config_cat_proxy">Network Proxy</string>
+    <string name="tdlib_config_cat_proxy_desc">Saving proxy changes will automatically restart this account connection</string>
+    <string name="tdlib_config_proxy_enable_title">Enable proxy</string>
+    <string name="tdlib_config_proxy_enable_desc">Applies only to this Telegram account connection</string>
+    <string name="tdlib_config_proxy_protocol_title">Proxy protocol</string>
+    <string name="tdlib_config_proxy_protocol_desc">SOCKS5 / HTTP / MTProto</string>
+    <string name="tdlib_config_proxy_host_title">Proxy address</string>
+    <string name="tdlib_config_proxy_host_desc">Proxy server IP or domain name</string>
+    <string name="tdlib_config_proxy_host_label">Address</string>
+    <string name="tdlib_config_proxy_username_title">Proxy username / MTProto Secret</string>
+    <string name="tdlib_config_proxy_username_label">Username / Secret</string>
+    <string name="tdlib_config_cat_actions">Account Actions</string>
+    <string name="tdlib_config_clear_cache_title">Clear media cache for this account</string>
+    <string name="tdlib_config_clear_cache_desc">Free up downloaded images and file cache for this connection without affecting login state or other accounts</string>
+    <string name="tdlib_config_clear_cache_confirm_title">Clear media cache</string>
+    <string name="tdlib_config_clear_cache_confirm_desc">Are you sure you want to clear the local media cache for %1$s?</string>
+    <string name="tdlib_config_logout_title">Log out of current account</string>
+    <string name="tdlib_config_logout_desc">Log out of only this Telegram account and delete its local database without affecting other signed-in accounts</string>
+    <string name="tdlib_config_logout_confirm_desc">Are you sure you want to log out of %1$s? You will need to delete and recreate this connection afterward.</string>
+
+    <!-- Config Validation & Action Results -->
+    <string name="tdlib_error_proxy_host_empty">Proxy address cannot be empty</string>
+    <string name="tdlib_error_proxy_port_invalid">Please enter a valid proxy port (1–65535)</string>
+    <string name="tdlib_error_mtproto_secret_required">Secret is required for MTProto proxy</string>
+    <string name="tdlib_error_max_download_invalid">Please enter a number between 1 and 500</string>
+    <string name="tdlib_error_missing_account_id">Missing account identifier (account_id)</string>
+    <string name="tdlib_result_cache_cleared">Cleared %1$s MB of media cache</string>
+    <string name="tdlib_result_logged_out">Logged out of current Telegram account</string>
+    <string name="tdlib_error_unsupported_action">Unsupported action: %1$s</string>
+
+    <!-- Session Status & Errors -->
+    <string name="tdlib_status_missing_account_id">Missing account_id. Please delete this connection and create a new one.</string>
+    <string name="tdlib_status_open_account_failed">Failed to open TDLib account: %1$s</string>
+    <string name="tdlib_status_startup_timeout">TDLib startup timed out, retrying</string>
+    <string name="tdlib_status_auth_invalid">Telegram login state expired (%1$s). Please recreate the connection and sign in again.</string>
+    <string name="tdlib_error_message_dropped">Message was dropped or deleted by Telegram while sending</string>
+    <string name="tdlib_status_logged_out">Telegram account logged out or session expired</string>
+    <string name="tdlib_status_waiting_network">Waiting for network</string>
+    <string name="tdlib_unknown_sender">Unknown</string>
+    <string name="tdlib_error_invalid_chat_id">Invalid Telegram Chat ID: %1$s</string>
+    <string name="tdlib_error_empty_or_unreadable">Message is empty or media is unreadable</string>
+    <string name="tdlib_error_no_send_task">Telegram did not return a send task</string>
+    <string name="tdlib_error_send_timeout">Timed out waiting for Telegram server confirmation; upload will continue in the background</string>
+    <string name="tdlib_error_rate_limited">Sending too frequently, please try again later (%1$s)</string>
+    <string name="tdlib_error_write_forbidden">You do not have permission to send messages in this chat (%1$s)</string>
+    <string name="tdlib_error_chat_not_found">Target chat does not exist or is no longer valid (%1$s)</string>
+    <string name="tdlib_error_media_upload_failed">Failed to upload media file (%1$s)</string>
+    <string name="tdlib_error_generic">Telegram error (%1$d): %2$s</string>
+    <string name="tdlib_error_send_failed">Telegram send failed (code=%1$d)</string>
+    <string name="tdlib_error_merged_forward_unsupported">Telegram does not support native merged forward cards</string>
+    <string name="tdlib_error_invalid_target_chat_id">Invalid target Telegram Chat ID: %1$s</string>
+    <string name="tdlib_error_forward_empty">No messages to forward</string>
+    <string name="tdlib_error_parse_forward_ids">Unable to parse some Telegram message IDs</string>
+    <string name="tdlib_error_forward_no_result">Telegram forward did not return any messages</string>
+    <string name="tdlib_error_forward_timeout">Telegram forward timed out</string>
+    <string name="tdlib_error_parse_message_id">Unable to parse message ID: %1$s</string>
+    <string name="tdlib_error_select_valid_contact">Please select a valid contact</string>
+    <string name="tdlib_default_new_group_name">New Group</string>
+    <string name="tdlib_error_create_chat_failed">Failed to create chat</string>
+    <string name="tdlib_error_session_closed">Telegram session closed</string>
+
+    <!-- Message & Push Placeholders -->
+    <string name="tdlib_push_fallback_body">You received a new message. Tap to view.</string>
+    <string name="tdlib_push_new_message">New message</string>
+    <string name="tdlib_placeholder_photo">[Photo]</string>
+    <string name="tdlib_placeholder_photo_caption">[Photo] %1$s</string>
+    <string name="tdlib_placeholder_video">[Video]</string>
+    <string name="tdlib_placeholder_video_caption">[Video] %1$s</string>
+    <string name="tdlib_placeholder_voice">[Voice]</string>
+    <string name="tdlib_placeholder_video_note">[Video message]</string>
+    <string name="tdlib_placeholder_audio">[Audio]</string>
+    <string name="tdlib_placeholder_animation">[GIF]</string>
+    <string name="tdlib_placeholder_animation_caption">[GIF] %1$s</string>
+    <string name="tdlib_placeholder_sticker">[Sticker]</string>
+    <string name="tdlib_placeholder_sticker_emoji">[Sticker %1$s]</string>
+    <string name="tdlib_placeholder_push_sticker_emoji">[Sticker] %1$s</string>
+    <string name="tdlib_placeholder_file">[File]</string>
+    <string name="tdlib_placeholder_location">[Location]</string>
+    <string name="tdlib_placeholder_contact">[Contact]</string>
+    <string name="tdlib_placeholder_poll">[Poll]</string>
+    <string name="tdlib_error_media_unreadable">Media file is unreadable or has been deleted</string>
+    <string name="tdlib_error_message_empty">Message content is empty</string>
 </resources>

@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -165,7 +168,7 @@ fun MessageItem(
     val isVerified = messageWithSender.message.verified || sendStatus is MessagePageState.MessageSendStatus.Sent
     val showSendingSpinner = isSentByMe && sendStatus is MessagePageState.MessageSendStatus.Sending
     val failedReason: String? = if (isSentByMe && !isVerified && !showSendingSpinner) {
-        (sendStatus as? MessagePageState.MessageSendStatus.Failed)?.errorMessage ?: "消息未送达，请重试"
+        (sendStatus as? MessagePageState.MessageSendStatus.Failed)?.errorMessage ?: stringResource(R.string.msg_send_failed_default_desc)
     } else {
         null
     }
@@ -181,7 +184,7 @@ fun MessageItem(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            title = { Text(text = "消息发送失败") },
+            title = { Text(text = stringResource(R.string.msg_send_failed_dialog_title)) },
             text = { Text(text = failedReason) },
             confirmButton = {
                 TextButton(
@@ -190,7 +193,7 @@ fun MessageItem(
                         onEvent(MessagePageEvent.RetrySendMessage(messageWithSender.message))
                     }
                 ) {
-                    Text(text = "重试")
+                    Text(text = stringResource(R.string.msg_retry))
                 }
             },
             dismissButton = {
@@ -200,7 +203,7 @@ fun MessageItem(
                         onEvent(MessagePageEvent.DeleteFailedMessage(messageWithSender.message.messageId))
                     }
                 ) {
-                    Text(text = "删除", color = MaterialTheme.colorScheme.error)
+                    Text(text = stringResource(R.string.msg_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
         )

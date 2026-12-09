@@ -93,7 +93,7 @@ fun StorageSettingPage(
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = "存储",
+                        text = stringResource(R.string.setting_category_storage),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -116,7 +116,7 @@ fun StorageSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = "存储",
+                            text = stringResource(R.string.setting_category_storage),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -247,7 +247,7 @@ private fun Content(
         }
         item {
             SettingHeader(
-                text = "空间管理",
+                text = stringResource(R.string.space_management),
             )
         }
         item {

@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat.video
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -139,13 +142,13 @@ internal fun VideoPlayerTopBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "返回",
+                contentDescription = stringResource(R.string.back),
                 modifier = Modifier.size(22.dp),
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = title.ifBlank { "视频" },
+            text = title.ifBlank { stringResource(R.string.video) },
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
@@ -187,12 +190,12 @@ internal fun VideoPlayerTopBar(
                     }
                     isCompleted -> Icon(
                         imageVector = Icons.Rounded.DownloadDone,
-                        contentDescription = "已下载",
+                        contentDescription = stringResource(R.string.msg_downloaded),
                         modifier = Modifier.size(20.dp),
                     )
                     else -> Icon(
                         imageVector = Icons.Rounded.Download,
-                        contentDescription = "下载视频",
+                        contentDescription = stringResource(R.string.msg_download_video),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -207,7 +210,7 @@ internal fun VideoPlayerTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PictureInPictureAlt,
-                    contentDescription = "画中画",
+                    contentDescription = stringResource(R.string.msg_pip),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -232,7 +235,7 @@ internal fun VideoCenterControls(
     ) {
         SkipTonalButton(
             icon = Icons.Rounded.Replay10,
-            contentDescription = "快退 10 秒",
+            contentDescription = stringResource(R.string.msg_rewind_10s),
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onRewind()
@@ -254,7 +257,7 @@ internal fun VideoCenterControls(
 
         SkipTonalButton(
             icon = Icons.Rounded.Forward10,
-            contentDescription = "快进 10 秒",
+            contentDescription = stringResource(R.string.msg_forward_10s),
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onForward()
@@ -344,9 +347,9 @@ private fun MorphingPlayPauseButton(
                         else -> Icons.Rounded.PlayArrow
                     },
                     contentDescription = when (state) {
-                        2 -> "重播"
-                        1 -> "暂停"
-                        else -> "播放"
+                        2 -> stringResource(R.string.msg_replay)
+                        1 -> stringResource(R.string.msg_pause)
+                        else -> stringResource(R.string.msg_play)
                     },
                     modifier = Modifier.size(38.dp),
                 )
@@ -552,7 +555,7 @@ internal fun VideoPlayerBottomDock(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Speed,
-                                    contentDescription = "倍速",
+                                    contentDescription = stringResource(R.string.msg_playback_speed),
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
@@ -577,7 +580,7 @@ internal fun VideoPlayerBottomDock(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ScreenRotation,
-                                contentDescription = "切换横竖屏",
+                                contentDescription = stringResource(R.string.msg_toggle_orientation),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -910,7 +913,7 @@ internal fun VideoErrorCard(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "重试")
+                Text(text = stringResource(R.string.msg_retry))
             }
         }
     }

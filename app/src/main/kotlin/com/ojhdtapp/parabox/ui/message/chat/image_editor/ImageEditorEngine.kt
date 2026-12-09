@@ -12,8 +12,10 @@ import android.graphics.Path
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import com.ojhdtapp.parabox.BuildConfig
+import com.ojhdtapp.parabox.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -22,32 +24,32 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class EditorTool(val label: String) {
-    CROP("裁剪"),
-    ROTATE("旋转"),
-    MOSAIC("马赛克"),
-    DRAW("画线"),
+enum class EditorTool(@StringRes val labelRes: Int) {
+    CROP(R.string.msg_editor_crop),
+    ROTATE(R.string.msg_editor_rotate),
+    MOSAIC(R.string.msg_editor_mosaic),
+    DRAW(R.string.msg_editor_draw),
 }
 
-enum class CropAspectRatio(val label: String, val ratio: Float?) {
-    FREE("自由", null),
-    NINE_SIXTEEN("9:16", 9f / 16f),
-    THREE_FOUR("3:4", 3f / 4f),
-    SQUARE("1:1", 1f),
-    FOUR_THREE("4:3", 4f / 3f),
-    SIXTEEN_NINE("16:9", 16f / 9f),
+enum class CropAspectRatio(val label: String?, @StringRes val labelRes: Int?, val ratio: Float?) {
+    FREE(null, R.string.msg_editor_crop_free, null),
+    NINE_SIXTEEN("9:16", null, 9f / 16f),
+    THREE_FOUR("3:4", null, 3f / 4f),
+    SQUARE("1:1", null, 1f),
+    FOUR_THREE("4:3", null, 4f / 3f),
+    SIXTEEN_NINE("16:9", null, 16f / 9f),
 }
 
-enum class MosaicGrain(val label: String, val blockDivisor: Int) {
-    FINE("细腻", 48),
-    MEDIUM("适中", 30),
-    COARSE("粗犷", 18),
+enum class MosaicGrain(@StringRes val labelRes: Int, val blockDivisor: Int) {
+    FINE(R.string.msg_editor_grain_fine, 48),
+    MEDIUM(R.string.msg_editor_grain_medium, 30),
+    COARSE(R.string.msg_editor_grain_coarse, 18),
 }
 
-enum class BrushThickness(val label: String, val drawNorm: Float, val mosaicNorm: Float) {
-    THIN("细", 0.0065f, 0.032f),
-    MEDIUM("中", 0.0125f, 0.056f),
-    THICK("粗", 0.022f, 0.088f),
+enum class BrushThickness(@StringRes val labelRes: Int, val drawNorm: Float, val mosaicNorm: Float) {
+    THIN(R.string.msg_editor_brush_thin, 0.0065f, 0.032f),
+    MEDIUM(R.string.msg_editor_brush_medium, 0.0125f, 0.056f),
+    THICK(R.string.msg_editor_brush_thick, 0.022f, 0.088f),
 }
 
 data class NormalizedPoint(

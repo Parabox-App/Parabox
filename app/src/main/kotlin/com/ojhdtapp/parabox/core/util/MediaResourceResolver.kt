@@ -3,6 +3,7 @@ package com.ojhdtapp.parabox.core.util
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
 import com.ojhdtapp.parabox.protocol.v2.ResourceChunk
@@ -74,14 +75,14 @@ class MediaResourceResolver @Inject constructor(
             is ParaboxResourceInfo.ParaboxSyncedInfo -> resourceInfo.remote
             is ParaboxResourceInfo.ParaboxRemoteInfo -> resourceInfo
             else -> null
-        } ?: return@withContext Result.failure(IOException("音频资源不可用"))
+        } ?: return@withContext Result.failure(IOException(context.getString(R.string.core_audio_resource_unavailable)))
 
         if (remoteInfo is ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo) {
             val rawUrl = remoteInfo.url.trim()
             if (rawUrl.startsWith("${ExtensionResourceUri.SCHEME}://")) {
                 val uri = Uri.parse(rawUrl)
                 val parsed = ExtensionResourceUri.parse(uri)
-                    ?: return@withContext Result.failure(IOException("无效的扩展资源地址"))
+                    ?: return@withContext Result.failure(IOException(context.getString(R.string.core_audio_invalid_extension_uri)))
                 val fileResult = streamAndCacheExtensionResource(
                     cacheKey = rawUrl,
                     suggestedFileName = suggestedFileName,
@@ -91,6 +92,7 @@ class MediaResourceResolver @Inject constructor(
                         val conn = resolveActiveConnection(parsed.connectionId)
                         conn?.streamResource(parsed.resourceId)
                     },
+                    context = context,
                 )
                 return@withContext fileResult.map { Uri.fromFile(it) }
             }
@@ -103,7 +105,7 @@ class MediaResourceResolver @Inject constructor(
         if (localUri != null) {
             return@withContext Result.success(localUri)
         }
-        Result.failure(IOException("音频下载失败"))
+        Result.failure(IOException(context.getString(R.string.core_audio_download_failed)))
     }
 
     private suspend fun resolveActiveConnection(connectionId: Long): Connection.ConnectionSuccess? {
@@ -139,6 +141,7 @@ class MediaResourceResolver @Inject constructor(
             cacheDir: File,
             inFlight: ConcurrentHashMap<String, CompletableDeferred<Result<File>>>,
             openStream: suspend () -> Flow<ResourceChunk>?,
+            context: Context? = null,
         ): Result<File> {
             if (!cacheDir.exists()) cacheDir.mkdirs()
             val hash = sha256Hex(cacheKey)
@@ -163,7 +166,10 @@ class MediaResourceResolver @Inject constructor(
                 }
 
                 val stream = openStream()
-                    ?: throw IOException("扩展连接未就绪，无法拉取音频")
+                    ?: throw IOException(
+                        context?.getString(R.string.core_audio_extension_not_ready)
+                            ?: "Extension connection is not ready; unable to fetch audio"
+                    )
 
                 val tempFile = File(cacheDir, "$hash.tmp_${System.nanoTime()}")
                 var detectedMime: String? = null
@@ -181,7 +187,10 @@ class MediaResourceResolver @Inject constructor(
                             if (bytes.isNotEmpty()) {
                                 totalBytes += bytes.size
                                 if (totalBytes > MAX_STREAM_BYTES) {
-                                    throw IOException("音频文件超过最大限制")
+                                    throw IOException(
+                                        context?.getString(R.string.core_audio_file_too_large)
+                                            ?: "Audio file exceeds maximum size limit"
+                                    )
                                 }
                                 output.write(bytes)
                             }
@@ -190,7 +199,10 @@ class MediaResourceResolver @Inject constructor(
 
                     if (totalBytes <= 0L) {
                         tempFile.delete()
-                        throw IOException("扩展返回空音频流")
+                        throw IOException(
+                            context?.getString(R.string.core_audio_empty_stream)
+                                ?: "Extension returned an empty audio stream"
+                        )
                     }
 
                     val ext = resolveAudioExtension(detectedMime, suggestedFileName)

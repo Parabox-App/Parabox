@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.coroutineScope
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.data.local.ConnectionInfo
 import com.ojhdtapp.parabox.data.local.ConnectionInfoType
@@ -101,6 +102,13 @@ class ExtensionManager @Inject constructor(
 
     private val extensionPackageActionReceiver: ExtensionPackageActionReceiver by lazy {
         ExtensionPackageActionReceiver()
+    }
+
+    init {
+        val appCtx = context.applicationContext
+        com.ojhdtapp.parabox.core.util.MessageClipboardHelper.appContext = appCtx
+        com.ojhdtapp.parabox.domain.built_in.onebot11.OneBot11ExtensionProvider.appContext = appCtx
+        com.ojhdtapp.parabox.domain.util.ForwardTreeUpdater.appContext = appCtx
     }
 
     override fun onCreate(owner: LifecycleOwner) {
@@ -230,7 +238,7 @@ class ExtensionManager @Inject constructor(
         managerScope.launch {
             trustStore.revoke(packageName)
             transport.invalidatePackage(packageName)
-            failActiveConnectionsForPackage(packageName, "扩展签名授权已撤销")
+            failActiveConnectionsForPackage(packageName, context.getString(R.string.core_ext_mgr_trust_revoked))
             val refreshed = discovery.scanExternalPackage(packageName)
             replaceExternalExtensionsForPackage(packageName, refreshed)
         }
@@ -261,14 +269,18 @@ class ExtensionManager @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "initNewExtensionConnection failed for ${extension.key}", e)
             withContext(Dispatchers.Main) {
-                Toast.makeText(context, "无法加载扩展配置步骤：${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.core_ext_mgr_load_init_steps_failed, e.message.orEmpty()),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
             emptyList()
         }
 
         _initActionStateFlow.value = SettingPageState.InitActionState(
             name = extension.name,
-            actionList = listOf(aliasAction) + initialSteps,
+            actionList = listOf(buildAliasAction()) + initialSteps,
             currentIndex = 0,
             isLoading = false,
         )
@@ -300,7 +312,7 @@ class ExtensionManager @Inject constructor(
             if (currentIndex == 0 && action.key == ALIAS_KEY) {
                 val alias = result.toString().trim()
                 if (alias.isEmpty()) {
-                    updateStepError(currentIndex, "别名不能为空")
+                    updateStepError(currentIndex, context.getString(R.string.core_ext_mgr_alias_empty))
                 } else {
                     wizardExtra.put(ALIAS_KEY, alias)
                     clearStepErrorAndAdvance(currentIndex, currentIndex + 1, state.actionList)
@@ -332,7 +344,7 @@ class ExtensionManager @Inject constructor(
                         }
                     }
                 }
-                val newActionList = listOf(aliasAction) + resp.stepsList.map { it.toDomain() }
+                val newActionList = listOf(buildAliasAction()) + resp.stepsList.map { it.toDomain() }
                 if (resp.validationError.isNotEmpty()) {
                     val updatedList = newActionList.toMutableList()
                     if (currentIndex in updatedList.indices) {
@@ -357,7 +369,7 @@ class ExtensionManager @Inject constructor(
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "submitInitActionResult RPC error", e)
-                updateStepError(currentIndex, e.message ?: "扩展服务校验失败")
+                updateStepError(currentIndex, e.message ?: context.getString(R.string.core_ext_mgr_validation_rpc_failed))
             }
         }
     }
@@ -426,7 +438,7 @@ class ExtensionManager @Inject constructor(
 
     suspend fun getConnectionConfig(connection: Connection): Resource<List<ParaboxConfigItem>> {
         val endpoint = resolveEndpointForConnection(connection)
-            ?: return Resource.Error("未找到可用的扩展服务")
+            ?: return Resource.Error(context.getString(R.string.core_ext_mgr_service_not_found))
         return try {
             val stub = createUnaryStub(endpoint)
             val resp = stub.getConfigSchema(
@@ -438,7 +450,7 @@ class ExtensionManager @Inject constructor(
             Resource.Success(resp.itemsList.map { it.toDomain() })
         } catch (e: Exception) {
             Log.e(TAG, "getConnectionConfig failed", e)
-            Resource.Error(e.message ?: "获取扩展配置失败")
+            Resource.Error(e.message ?: context.getString(R.string.core_ext_mgr_get_config_failed))
         }
     }
 
@@ -449,7 +461,7 @@ class ExtensionManager @Inject constructor(
         currentExtra: JSONObject,
     ): ParaboxInitActionResult {
         val endpoint = resolveEndpointForConnection(connection)
-            ?: return ParaboxInitActionResult.Error("未找到可用的扩展服务")
+            ?: return ParaboxInitActionResult.Error(context.getString(R.string.core_ext_mgr_service_not_found))
         return try {
             val stub = createUnaryStub(endpoint)
             val resp = stub.validateConfig(
@@ -463,11 +475,11 @@ class ExtensionManager @Inject constructor(
             if (resp.valid) {
                 ParaboxInitActionResult.Done
             } else {
-                ParaboxInitActionResult.Error(resp.errorMessage.ifBlank { "输入值无效" })
+                ParaboxInitActionResult.Error(resp.errorMessage.ifBlank { context.getString(R.string.core_ext_mgr_invalid_input) })
             }
         } catch (e: Exception) {
             Log.e(TAG, "validateConnectionConfig failed", e)
-            ParaboxInitActionResult.Error(e.message ?: "校验请求失败")
+            ParaboxInitActionResult.Error(e.message ?: context.getString(R.string.core_ext_mgr_validate_request_failed))
         }
     }
 
@@ -477,7 +489,7 @@ class ExtensionManager @Inject constructor(
         currentExtra: JSONObject,
     ): ParaboxResult {
         val endpoint = resolveEndpointForConnection(connection)
-            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, "未找到可用的扩展服务")
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, context.getString(R.string.core_ext_mgr_service_not_found))
         return try {
             val stub = createUnaryStub(endpoint, WIZARD_RPC_TIMEOUT_SECONDS)
             stub.executeConfigAction(
@@ -490,7 +502,7 @@ class ExtensionManager @Inject constructor(
             ).toDomain()
         } catch (e: Exception) {
             Log.e(TAG, "executeConnectionConfigAction failed", e)
-            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "操作执行失败")
+            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: context.getString(R.string.core_ext_mgr_action_failed))
         }
     }
 
@@ -599,19 +611,19 @@ class ExtensionManager @Inject constructor(
         val endpoint = when (pending) {
             is Connection.ConnectionPending.BuiltInConnectionPending -> {
                 BuiltInExtensionUtil.getEndpointByKey(pending.key)
-                    ?: return pending.toFail("内置扩展不存在 (${pending.key})")
+                    ?: return pending.toFail(context.getString(R.string.core_ext_mgr_builtin_not_found, pending.key))
             }
 
             is Connection.ConnectionPending.ExtendConnectionPending -> {
                 val installedSig = SignatureVerifier.getPackageSignatureSha256(context, pending.pkg)
-                    ?: return pending.toFail("扩展包未安装 (${pending.pkg})")
+                    ?: return pending.toFail(context.getString(R.string.core_ext_mgr_pkg_not_installed, pending.pkg))
                 val trustedSig = trustStore.getTrustedSignature(pending.pkg)
-                    ?: return pending.toFail("扩展尚未授权签名")
+                    ?: return pending.toFail(context.getString(R.string.core_ext_mgr_sig_not_trusted))
                 if (!trustedSig.equals(installedSig, ignoreCase = true)) {
-                    return pending.toFail("扩展签名已变更，请重新授权")
+                    return pending.toFail(context.getString(R.string.core_ext_mgr_sig_changed_reauth))
                 }
                 val serviceCls = pending.serviceClassName.ifBlank {
-                    return pending.toFail("缺少扩展服务类名")
+                    return pending.toFail(context.getString(R.string.core_ext_mgr_missing_service_class))
                 }
                 ExtensionEndpoint.BinderService(
                     packageName = pending.pkg,
@@ -647,6 +659,7 @@ class ExtensionManager @Inject constructor(
             uriPermissionGranter = { targetPkg, uri ->
                 context.grantUriPermission(targetPkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             },
+            context = context,
         )
         connectionSuccess = pending.toSuccess(sessionClient, updatedExtra)
         lifecycle.addObserver(connectionSuccess)
@@ -823,7 +836,7 @@ class ExtensionManager @Inject constructor(
                                     restartConnection(conn.connectionId, needReloadExtra = false)
                                 }
                         } else {
-                            failActiveConnectionsForPackage(packageName, "更新后签名不匹配，请重新授权")
+                            failActiveConnectionsForPackage(packageName, context.getString(R.string.core_ext_mgr_update_sig_mismatch))
                         }
                     }
                 }
@@ -841,6 +854,14 @@ class ExtensionManager @Inject constructor(
         }
     }
 
+    private fun buildAliasAction() = ParaboxInitAction.TextInputAction(
+        key = ALIAS_KEY,
+        title = context.getString(R.string.core_ext_mgr_alias_title),
+        errMsg = "",
+        description = context.getString(R.string.core_ext_mgr_alias_desc),
+        label = context.getString(R.string.core_ext_mgr_alias_label),
+    )
+
     companion object {
         private const val TAG = "ExtensionManager"
         private const val ALIAS_KEY = "alias"
@@ -849,14 +870,6 @@ class ExtensionManager @Inject constructor(
         private const val PUSH_WAKE_CONNECTION_WAIT_MS = 8_000L
         private const val CONTACT_SYNC_MIN_INTERVAL_MS = 10 * 60_000L
         private const val PUSH_PREVIEW_MARKER_KEY = "__parabox_push_preview__"
-
-        private val aliasAction = ParaboxInitAction.TextInputAction(
-            key = ALIAS_KEY,
-            title = "输入别名",
-            errMsg = "",
-            description = "别名将用于区分同一扩展提供的不同连接。",
-            label = "别名",
-        )
 
         private val packageReceiverFilter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)

@@ -749,7 +749,7 @@ class FileUtil @Inject constructor(
                             android.content.Intent.FLAG_ACTIVITY_NEW_TASK
                     )
                 }
-                context.startActivity(android.content.Intent.createChooser(intent, "打开文件").apply {
+                context.startActivity(android.content.Intent.createChooser(intent, context.getString(R.string.core_file_open)).apply {
                     addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
                 true
@@ -759,7 +759,7 @@ class FileUtil @Inject constructor(
             }
         }
 
-        fun shareFile(context: Context, uriString: String, mimeType: String, title: String = "分享文件"): Boolean {
+        fun shareFile(context: Context, uriString: String, mimeType: String, title: String? = null): Boolean {
             return try {
                 val uri = Uri.parse(uriString)
                 val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -767,7 +767,7 @@ class FileUtil @Inject constructor(
                     putExtra(android.content.Intent.EXTRA_STREAM, uri)
                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(android.content.Intent.createChooser(intent, title).apply {
+                context.startActivity(android.content.Intent.createChooser(intent, title ?: context.getString(R.string.core_file_share)).apply {
                     addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
                 true

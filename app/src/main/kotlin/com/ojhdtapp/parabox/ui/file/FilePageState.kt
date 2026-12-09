@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.file
 
+import androidx.annotation.StringRes
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.data.local.entity.AutomationActionType
 import com.ojhdtapp.parabox.data.local.entity.AutomationCloudProvider
@@ -13,13 +15,13 @@ import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 
-enum class WorkFileCategory(val label: String) {
-    ALL("全部"),
-    VIDEO("视频"),
-    DOCUMENT("文档"),
-    ARCHIVE("压缩包"),
-    AUDIO("音频"),
-    OTHER("其他");
+enum class WorkFileCategory(@StringRes val labelRes: Int) {
+    ALL(R.string.file_category_all),
+    VIDEO(R.string.file_category_video),
+    DOCUMENT(R.string.file_category_document),
+    ARCHIVE(R.string.file_category_archive),
+    AUDIO(R.string.file_category_audio),
+    OTHER(R.string.file_category_other);
 
     companion object {
         fun classify(isVideo: Boolean, extension: String): WorkFileCategory {
@@ -35,11 +37,11 @@ enum class WorkFileCategory(val label: String) {
     }
 }
 
-enum class TransferFilterTab(val label: String) {
-    ALL("全部"),
-    ACTIVE("进行中"),
-    COMPLETED("已完成"),
-    FAILED("失败"),
+enum class TransferFilterTab(@StringRes val labelRes: Int) {
+    ALL(R.string.file_category_all),
+    ACTIVE(R.string.file_transfer_tab_active),
+    COMPLETED(R.string.file_transfer_tab_completed),
+    FAILED(R.string.file_transfer_tab_failed),
 }
 
 data class WorkMediaItem(
@@ -83,11 +85,11 @@ enum class ChatPickerTarget {
     AUTOMATION_RULE,
 }
 
-enum class AutomationLogFilterTab(val label: String) {
-    ALL("全部"),
-    SUCCESS("成功"),
-    RUNNING("执行中"),
-    FAILED("失败"),
+enum class AutomationLogFilterTab(@StringRes val labelRes: Int) {
+    ALL(R.string.file_category_all),
+    SUCCESS(R.string.file_automation_status_success),
+    RUNNING(R.string.file_automation_status_running),
+    FAILED(R.string.file_automation_status_failed),
 }
 
 enum class AutomationSizeUnit(val label: String, val bytesPerUnit: Long) {

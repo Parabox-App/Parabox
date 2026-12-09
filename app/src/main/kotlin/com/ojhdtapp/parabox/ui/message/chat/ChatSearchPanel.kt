@@ -258,7 +258,7 @@ fun ChatSearchPanel(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text(text = "自定义") },
+                            text = { Text(text = stringResource(R.string.msg_custom)) },
                             onClick = {
                                 dateMenuExpanded = false
                                 onMainSharedEvent(
@@ -313,7 +313,7 @@ fun ChatSearchPanel(
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         DropdownMenuItem(
-                            text = { Text(text = "全部类型") },
+                            text = { Text(text = stringResource(R.string.msg_all_types)) },
                             onClick = {
                                 typeMenuExpanded = false
                                 onEvent(
@@ -368,7 +368,7 @@ fun ChatSearchPanel(
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         DropdownMenuItem(
-                            text = { Text(text = "全部扩展") },
+                            text = { Text(text = stringResource(R.string.msg_all_extensions)) },
                             onClick = {
                                 extMenuExpanded = false
                                 onEvent(
@@ -421,7 +421,7 @@ fun ChatSearchPanel(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "输入关键字或选择筛选条件搜索聊天记录",
+                                text = stringResource(R.string.msg_search_chat_history_hint),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -434,7 +434,7 @@ fun ChatSearchPanel(
                     if (showLocalHeader) {
                         item(key = "local_header") {
                             Text(
-                                text = "本地记录（${searchState.localResults.size}）",
+                                text = stringResource(R.string.msg_local_results_count, searchState.localResults.size),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -507,9 +507,9 @@ fun ChatSearchPanel(
                             ) {
                                 Text(
                                     text = if (searchState.remoteLoadState == LoadState.LOADING) {
-                                        "正在联网搜索扩展记录…"
+                                        stringResource(R.string.msg_searching_remote_history)
                                     } else {
-                                        "扩展联网补充（${searchState.remoteResults.size}）"
+                                        stringResource(R.string.msg_remote_results_count, searchState.remoteResults.size)
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
@@ -600,7 +600,7 @@ fun ChatSearchPanel(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "无搜索结果",
+                                    text = stringResource(R.string.no_search_result),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
@@ -626,11 +626,11 @@ private fun ChatSearchMessageItem(
 ) {
     val context = LocalContext.current
     val highlightedContent = rememberHighlightedText(
-        content = item.message.contentString.ifBlank { "[非文本消息]" },
+        content = item.message.contentString.ifBlank { stringResource(R.string.msg_non_text_placeholder) },
         query = query,
         highlightColor = MaterialTheme.colorScheme.primary,
     )
-    val senderName = if (item.message.sentByMe && item.sender.name.isBlank()) "我" else item.sender.name
+    val senderName = if (item.message.sentByMe && item.sender.name.isBlank()) stringResource(R.string.msg_me) else item.sender.name
     val formattedTime = remember(item.message.timestamp) {
         item.message.timestamp.toFormattedTime(context)
     }
@@ -712,8 +712,9 @@ private fun ChatSenderPickerDialog(
                     .fillMaxWidth()
                     .padding(20.dp),
             ) {
+                val meLabel = stringResource(R.string.msg_me)
                 Text(
-                    text = "选择发送人",
+                    text = stringResource(R.string.msg_select_sender),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -723,7 +724,7 @@ private fun ChatSenderPickerDialog(
                     onValueChange = { filterQuery = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("筛选当前会话成员") },
+                    placeholder = { Text(stringResource(R.string.msg_filter_chat_members_hint)) },
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
                     },
@@ -736,7 +737,7 @@ private fun ChatSenderPickerDialog(
                         .heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    if (filterQuery.isBlank() || "我".contains(filterQuery, ignoreCase = true)) {
+                    if (filterQuery.isBlank() || meLabel.contains(filterQuery, ignoreCase = true)) {
                         item(key = "sender_me") {
                             Row(
                                 modifier = Modifier
@@ -745,7 +746,7 @@ private fun ChatSenderPickerDialog(
                                     .clickable {
                                         onSelect(
                                             MessageFilter.SenderFilter.Custom(
-                                                senderName = "我",
+                                                senderName = meLabel,
                                                 senderId = -1L,
                                                 sentByMeOnly = true,
                                             )
@@ -770,7 +771,7 @@ private fun ChatSenderPickerDialog(
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
-                                    text = "我（自己发送的消息）",
+                                    text = stringResource(R.string.msg_me_sent_by_self),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )

@@ -106,7 +106,7 @@ fun AppearanceSettingPage(
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = "界面",
+                        text = stringResource(R.string.setting_category_appearance),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -131,7 +131,7 @@ fun AppearanceSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = "界面",
+                            text = stringResource(R.string.setting_category_appearance),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -177,7 +177,7 @@ private fun Content(
     val hasCustomBackground = mainSharedState.datastore.chatBackgroundUri.isNotBlank()
     LazyColumn(modifier = modifier) {
         item {
-            SettingHeader(text = "主题")
+            SettingHeader(text = stringResource(R.string.user_interface_theme))
         }
         item {
             SettingItem(
@@ -398,17 +398,33 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "语言")
+            SettingHeader(text = stringResource(R.string.language))
         }
         item {
             Box {
                 val context = LocalContext.current
                 val languageSelectionMap = remember {
-                    mapOf("zh-Hans" to "简体中文", "en" to "English", "ja" to "日本語")
-//                    zh-Hans-CN
-//                    en-US
-//                    ja-JP
+                    linkedMapOf(
+                        "zh-Hans" to "简体中文",
+                        "zh-HK" to "繁體中文（香港）",
+                        "en" to "English",
+                        "ja" to "日本語",
+                    )
                 }
+                val currentLanguageLabel = AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag()?.let { tag ->
+                    Log.d("AppearanceSettingPage", "languageTag: $tag")
+                    when {
+                        tag.equals("zh-HK", ignoreCase = true) ||
+                            tag.startsWith("zh-Hant-HK", ignoreCase = true) ||
+                            tag.startsWith("zh-Hant", ignoreCase = true) -> languageSelectionMap["zh-HK"]
+                        tag.startsWith("zh-Hans", ignoreCase = true) ||
+                            tag.equals("zh-CN", ignoreCase = true) ||
+                            tag.startsWith("zh-CN", ignoreCase = true) -> languageSelectionMap["zh-Hans"]
+                        else -> languageSelectionMap.firstNotNullOfOrNull { entry ->
+                            if (tag.startsWith(entry.key, ignoreCase = true)) entry.value else null
+                        }
+                    }
+                } ?: stringResource(R.string.setting_language_system_default)
                 var isMenuVisible by remember {
                     mutableStateOf(false)
                 }
@@ -424,7 +440,7 @@ private fun Content(
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("系统默认设置") },
+                        text = { Text(stringResource(R.string.setting_language_system_default)) },
                         onClick = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 context.getSystemService(LocaleManager::class.java).applicationLocales =
@@ -456,12 +472,7 @@ private fun Content(
                 }
                 SettingItem(
                     title = stringResource(id = R.string.language),
-                    subTitle = AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag()?.let {
-                        Log.d("AppearanceSettingPage", "languageTag: $it")
-                        languageSelectionMap.firstNotNullOfOrNull { entry ->
-                            if (it.contains(entry.key)) entry.value else null
-                        }
-                    } ?: "系统默认设置",
+                    subTitle = currentLanguageLabel,
                     selected = false,
                     layoutType = layoutType,
                 ) {
@@ -470,12 +481,12 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "消息列表")
+            SettingHeader(text = stringResource(R.string.setting_header_chat_list))
         }
         item {
             SettingItem(
-                title = "滚动名称",
-                subTitle = "在会话名称超出屏幕宽度时滚动展示",
+                title = stringResource(R.string.setting_marquee_chat_name_title),
+                subTitle = stringResource(R.string.setting_marquee_chat_name_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {
@@ -510,12 +521,12 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "对话窗口")
+            SettingHeader(text = stringResource(R.string.setting_header_chat_window))
         }
         item {
             SettingItem(
-                title = "展示头像",
-                subTitle = "在顶栏展示当前会话头像",
+                title = stringResource(R.string.setting_display_avatar_title),
+                subTitle = stringResource(R.string.setting_display_avatar_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {
@@ -551,8 +562,8 @@ private fun Content(
         }
         item {
             SettingItem(
-                title = "展示消息接收时间",
-                subTitle = "在每条消息上展示接收时间",
+                title = stringResource(R.string.setting_display_msg_time_title),
+                subTitle = stringResource(R.string.setting_display_msg_time_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {
@@ -602,7 +613,7 @@ private fun Content(
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("更换背景图片") },
+                        text = { Text(stringResource(R.string.setting_chat_background_change)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.Image,
@@ -617,7 +628,7 @@ private fun Content(
                         },
                     )
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("恢复默认背景") },
+                        text = { Text(stringResource(R.string.setting_chat_background_reset)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.DeleteOutline,
@@ -631,11 +642,11 @@ private fun Content(
                     )
                 }
                 SettingItem(
-                    title = "自定义聊天背景",
+                    title = stringResource(R.string.setting_chat_background_title),
                     subTitle = if (hasCustomBackground) {
-                        "已设置自定义背景，点击更换或恢复默认"
+                        stringResource(R.string.setting_chat_background_subtitle_set)
                     } else {
-                        "选择并裁剪图片作为聊天页背景"
+                        stringResource(R.string.setting_chat_background_subtitle_unset)
                     },
                     selected = false,
                     layoutType = layoutType,
@@ -681,8 +692,8 @@ private fun Content(
                 Column {
                     val enableBgMonet = mainSharedState.datastore.enableChatBackgroundMonet
                     SettingItem(
-                        title = "根据聊天背景生成应用色彩",
-                        subTitle = "根据选择的背景图片生成并应用 Monet 动态主题色",
+                        title = stringResource(R.string.setting_chat_background_monet_title),
+                        subTitle = stringResource(R.string.setting_chat_background_monet_subtitle),
                         selected = false,
                         layoutType = layoutType,
                         trailingIcon = {
@@ -717,8 +728,8 @@ private fun Content(
                     }
                     val enableBgBlur = mainSharedState.datastore.enableChatBackgroundBlur
                     SettingItem(
-                        title = "UI组件毛玻璃效果",
-                        subTitle = "对聊天页顶栏和输入栏应用毛玻璃效果",
+                        title = stringResource(R.string.setting_chat_background_blur_title),
+                        subTitle = stringResource(R.string.setting_chat_background_blur_subtitle),
                         selected = false,
                         layoutType = layoutType,
                         trailingIcon = {

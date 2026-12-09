@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
@@ -142,7 +145,7 @@ fun ForwardViewerOverlay(
         ) {
             val depth = viewer.stack.size
             val currentForward = viewer.stack.lastOrNull() ?: return@Box
-            val title = currentForward.title?.takeIf { it.isNotBlank() } ?: "聊天记录"
+            val title = currentForward.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.msg_chat_history_title)
 
             Surface(
                 modifier = Modifier
@@ -177,7 +180,7 @@ fun ForwardViewerOverlay(
                                 IconButton(onClick = { onEvent(MessagePageEvent.PopForwardViewer) }) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                        contentDescription = "返回上一层",
+                                        contentDescription = stringResource(R.string.msg_navigate_up_layer),
                                     )
                                 }
                             }
@@ -190,12 +193,9 @@ fun ForwardViewerOverlay(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val subtitle = buildString {
-                                    append("共 ${currentForward.list.size} 条消息")
-                                    if (depth > 1) {
-                                        append(" · 第 $depth 层")
-                                    }
-                                }
+                                val totalText = stringResource(R.string.msg_forward_total_messages, currentForward.list.size)
+                                val depthSuffix = if (depth > 1) stringResource(R.string.msg_forward_depth_suffix, depth) else ""
+                                val subtitle = totalText + depthSuffix
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
@@ -208,7 +208,7 @@ fun ForwardViewerOverlay(
                             IconButton(onClick = { onEvent(MessagePageEvent.CloseForwardViewer) }) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
-                                    contentDescription = "关闭",
+                                    contentDescription = stringResource(R.string.msg_close),
                                 )
                             }
                         },
@@ -263,7 +263,7 @@ private fun ForwardLayerMessageList(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "暂无可展示的转发内容",
+                text = stringResource(R.string.msg_forward_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -271,14 +271,15 @@ private fun ForwardLayerMessageList(
         return
     }
 
-    val messageItems = remember(forward, depth, chatPkg, chatId, viewer.extensionId) {
+    val unknownUserLabel = stringResource(R.string.msg_unknown_user)
+    val messageItems = remember(forward, depth, chatPkg, chatId, viewer.extensionId, unknownUserLabel) {
         forward.list.mapIndexed { index, node ->
             val senderUid = node.sender?.uid?.takeIf { it.isNotBlank() }
                 ?: node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
                 ?: "forward_sender_$index"
             val senderName = node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
                 ?: node.sender?.uid?.takeIf { it.isNotBlank() }
-                ?: "未知用户"
+                ?: unknownUserLabel
             val senderAvatar = node.sender?.basicInfo?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
             val contact = Contact(
                 name = senderName,

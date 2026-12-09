@@ -1,5 +1,8 @@
 package com.ojhdt.parabox.extension.tdlib.mapper
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.ojhdt.parabox.extension.tdlib.R
 import com.ojhdt.parabox.extension.tdlib.core.TdClientApi
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
@@ -38,6 +41,11 @@ data class OutboundTdPayload(
 
 object TdMessageMapper {
 
+    private fun str(context: Context?, @StringRes resId: Int, fallback: String, vararg args: Any): String {
+        return context?.getString(resId, *args)
+            ?: if (args.isEmpty()) fallback else String.format(fallback, *args)
+    }
+
     fun formatMessageUuid(chatId: Long, messageId: Long): String = "$chatId:$messageId"
 
     fun parseMessageUuid(uuid: String): Pair<Long, Long>? {
@@ -69,6 +77,7 @@ object TdMessageMapper {
     fun mapContentToQuotePreviewElements(
         content: TdApi.MessageContent?,
         messageDateSeconds: Int = 0,
+        context: Context? = null,
     ): List<ParaboxMessageElement> {
         if (content == null) return emptyList()
         val elements = mutableListOf<ParaboxMessageElement>()
@@ -202,12 +211,21 @@ object TdMessageMapper {
 
             is TdApi.MessageSticker -> {
                 val emoji = content.sticker?.emoji.orEmpty()
-                elements.add(ParaboxPlainText("[贴纸${if (emoji.isNotEmpty()) " $emoji" else ""}]"))
+                val text = if (emoji.isNotEmpty()) {
+                    str(context, R.string.tdlib_placeholder_sticker_emoji, "[贴纸 %1\$s]", emoji)
+                } else {
+                    str(context, R.string.tdlib_placeholder_sticker, "[贴纸]")
+                }
+                elements.add(ParaboxPlainText(text))
             }
 
             is TdApi.MessageAnimation -> {
                 val caption = content.caption?.text.orEmpty()
-                val label = if (caption.isNotBlank()) "[动图] $caption" else "[动图]"
+                val label = if (caption.isNotBlank()) {
+                    str(context, R.string.tdlib_placeholder_animation_caption, "[动图] %1\$s", caption)
+                } else {
+                    str(context, R.string.tdlib_placeholder_animation, "[动图]")
+                }
                 elements.add(ParaboxPlainText(label))
             }
 
@@ -227,6 +245,7 @@ object TdMessageMapper {
         maxDownloadBytes: Long,
         resolvedQuoteReply: ParaboxQuoteReply? = null,
         sessionId: String = "",
+        context: Context? = null,
     ): List<ParaboxMessageElement> {
         val elements = mutableListOf<ParaboxMessageElement>()
 
@@ -240,7 +259,7 @@ object TdMessageMapper {
                 val quoteMessages = if (quoteText != null) {
                     listOf(ParaboxPlainText(quoteText))
                 } else {
-                    mapContentToQuotePreviewElements(reply.content, reply.originSendDate)
+                    mapContentToQuotePreviewElements(reply.content, reply.originSendDate, context)
                 }
                 val quoteId = if (reply.chatId != 0L && reply.messageId != 0L) {
                     formatMessageUuid(reply.chatId, reply.messageId)
@@ -508,7 +527,12 @@ object TdMessageMapper {
                     )
                 } else {
                     val emoji = sticker?.emoji.orEmpty()
-                    elements.add(ParaboxPlainText("[贴纸${if (emoji.isNotEmpty()) " $emoji" else ""}]"))
+                    val text = if (emoji.isNotEmpty()) {
+                        str(context, R.string.tdlib_placeholder_sticker_emoji, "[贴纸 %1\$s]", emoji)
+                    } else {
+                        str(context, R.string.tdlib_placeholder_sticker, "[贴纸]")
+                    }
+                    elements.add(ParaboxPlainText(text))
                 }
             }
 
@@ -550,7 +574,11 @@ object TdMessageMapper {
                     )
                     if (caption.isNotBlank()) elements.add(ParaboxPlainText(caption))
                 } else {
-                    val label = if (caption.isNotBlank()) "[动图] $caption" else "[动图]"
+                    val label = if (caption.isNotBlank()) {
+                        str(context, R.string.tdlib_placeholder_animation_caption, "[动图] %1\$s", caption)
+                    } else {
+                        str(context, R.string.tdlib_placeholder_animation, "[动图]")
+                    }
                     elements.add(ParaboxPlainText(label))
                 }
             }
@@ -573,6 +601,7 @@ object TdMessageMapper {
         sendMessage: SendMessage,
         accountId: String,
         mediaBridge: TdMediaBridge,
+        context: Context? = null,
     ): OutboundTdPayload {
         val textBuilder = StringBuilder()
         val textEntities = mutableListOf<TdApi.TextEntity>()
@@ -839,8 +868,10 @@ object TdMessageMapper {
         }
 
         val errorReason = when {
-            resultContents.isEmpty() && failedMediaCount > 0 -> "媒体文件不可读或已被删除"
-            resultContents.isEmpty() -> "消息内容为空"
+            resultContents.isEmpty() && failedMediaCount > 0 ->
+                str(context, R.string.tdlib_error_media_unreadable, "媒体文件不可读或已被删除")
+            resultContents.isEmpty() ->
+                str(context, R.string.tdlib_error_message_empty, "消息内容为空")
             else -> null
         }
 

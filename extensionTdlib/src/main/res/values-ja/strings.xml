@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parabox TDLib</string>
+    <string name="tdlib_extension_name">Telegram (TDLib)</string>
+    <string name="tdlib_extension_description">複数アカウントの同時利用に対応した公式 TDLib 独立プロセス拡張機能</string>
+
+    <!-- Account Manager UI -->
+    <string name="tdlib_manager_title">Parabox TDLib アカウント管理</string>
+    <string name="tdlib_action_refresh">更新</string>
+    <string name="tdlib_action_cancel">キャンセル</string>
+    <string name="tdlib_action_clear_cache">キャッシュを削除</string>
+    <string name="tdlib_action_clear_confirm">削除</string>
+    <string name="tdlib_action_logout">ログアウト</string>
+    <string name="tdlib_action_logout_confirm">ログアウトする</string>
+    <string name="tdlib_logout_dialog_title">Telegram アカウントからログアウト</string>
+    <string name="tdlib_logout_dialog_message">%1$s からログアウトし、ローカルデータベースとキャッシュを削除しますか？他のアカウントには影響しません。</string>
+    <string name="tdlib_toast_logged_out">ログアウトしました</string>
+    <string name="tdlib_toast_cache_cleared">%1$s のキャッシュを削除しました</string>
+    <string name="tdlib_empty_accounts_title">ログイン済みの Telegram アカウントはありません</string>
+    <string name="tdlib_empty_accounts_desc">Parabox アプリの「設定 → 接続と拡張機能」から Telegram (TDLib) 接続を認証・追加してください。複数の接続を追加して複数アカウントに同時ログインできます。</string>
+    <string name="tdlib_account_status_active">実行中</string>
+    <string name="tdlib_account_status_unbound">未接続</string>
+    <string name="tdlib_account_phone">電話番号：%1$s</string>
+    <string name="tdlib_account_id_and_storage">アカウント ID：%1$s · ローカル使用量：%2$s</string>
+
+    <!-- Init Wizard Errors -->
+    <string name="tdlib_error_invalid_phone">国番号を含む電話番号を入力してください（例：+819012345678）</string>
+    <string name="tdlib_error_start_client_failed">TDLib クライアントの起動に失敗しました：%1$s</string>
+    <string name="tdlib_error_init_timeout">TDLib の初期化がタイムアウトしました。ネットワークまたはプロキシ設定を確認して再試行してください</string>
+    <string name="tdlib_error_phone_verify_failed">電話番号の認証に失敗しました：%1$s</string>
+    <string name="tdlib_error_send_code_failed">認証コードの送信に失敗しました：%1$s</string>
+    <string name="tdlib_error_wait_code_timeout">Telegram からの認証コード状態の応答がタイムアウトしました。プロキシ接続を確認してください</string>
+    <string name="tdlib_error_invalid_code">正しい数字の認証コードを入力してください</string>
+    <string name="tdlib_error_login_session_expired_resend">ログインセッションの有効期限が切れました。前の画面に戻って認証コードを再送信してください</string>
+    <string name="tdlib_error_code_incorrect">認証コードが正しくありません：%1$s</string>
+    <string name="tdlib_error_verify_code_failed">認証コードの確認に失敗しました：%1$s</string>
+    <string name="tdlib_error_verify_code_timeout">認証コードの確認がタイムアウトしました。再試行してください</string>
+    <string name="tdlib_error_2fa_empty">2段階認証パスワードを入力してください</string>
+    <string name="tdlib_error_login_session_expired_retry">ログインセッションの有効期限が切れました。戻って再試行してください</string>
+    <string name="tdlib_error_2fa_incorrect">2段階認証パスワードが正しくありません：%1$s</string>
+    <string name="tdlib_error_2fa_verify_failed">2段階認証の確認に失敗しました：%1$s</string>
+    <string name="tdlib_error_auth_complete_timeout">Telegram の認証完了待ちがタイムアウトしました。再試行してください</string>
+
+    <!-- Init Wizard Steps -->
+    <string name="tdlib_init_proxy_enable_title">ネットワークプロキシを有効にする</string>
+    <string name="tdlib_init_proxy_enable_desc">Telegram に直接接続できないネットワーク環境の場合は、オンにして SOCKS5 / HTTP / MTProto プロキシを設定してください</string>
+    <string name="tdlib_init_proxy_protocol_title">プロキシプロトコルを選択</string>
+    <string name="tdlib_init_proxy_protocol_desc">SOCKS5、HTTP、MTProto プロキシに対応</string>
+    <string name="tdlib_init_proxy_host_title">プロキシサーバーアドレス</string>
+    <string name="tdlib_init_proxy_host_desc">プロキシサーバーの IP アドレスまたはドメイン名を入力</string>
+    <string name="tdlib_init_proxy_host_label">サーバーアドレス</string>
+    <string name="tdlib_init_proxy_port_title">プロキシポート</string>
+    <string name="tdlib_init_proxy_port_desc">プロキシサーバーのポート番号を入力（1〜65535）</string>
+    <string name="tdlib_init_proxy_port_label">ポート</string>
+    <string name="tdlib_init_proxy_mtproto_secret_title">MTProto Secret</string>
+    <string name="tdlib_init_proxy_mtproto_secret_desc">MTProto プロキシのシークレットを入力（必須）</string>
+    <string name="tdlib_init_proxy_mtproto_secret_label">シークレット</string>
+    <string name="tdlib_init_proxy_username_title">プロキシユーザー名</string>
+    <string name="tdlib_init_proxy_optional_desc">認証が不要な場合は空欄のまま</string>
+    <string name="tdlib_init_proxy_username_label">ユーザー名</string>
+    <string name="tdlib_init_proxy_password_title">プロキシパスワード</string>
+    <string name="tdlib_init_proxy_password_label">パスワード</string>
+    <string name="tdlib_init_phone_title">Telegram の電話番号を入力</string>
+    <string name="tdlib_init_phone_desc">国番号付きの電話番号を入力してください（例：+819012345678）。新しい接続ごとに独立したアカウントセッションが作成されます</string>
+    <string name="tdlib_init_phone_label">電話番号</string>
+    <string name="tdlib_init_code_title">認証コードを入力</string>
+    <string name="tdlib_init_code_desc">ログイン済みの他の Telegram クライアントまたは SMS で受信した数字の認証コードを入力してください</string>
+    <string name="tdlib_init_code_label">認証コード</string>
+    <string name="tdlib_init_2fa_title">2段階認証パスワードを入力</string>
+    <string name="tdlib_init_2fa_desc_with_hint">このアカウントでは2段階認証が有効です（ヒント：%1$s）</string>
+    <string name="tdlib_init_2fa_desc">このアカウントでは2段階認証が有効です。パスワードを入力してください</string>
+    <string name="tdlib_init_2fa_label">2段階認証パスワード</string>
+
+    <!-- Config Items -->
+    <string name="tdlib_account_default_name">Telegram TDLib アカウント</string>
+    <string name="tdlib_config_cat_account">アカウントとメディア</string>
+    <string name="tdlib_config_auto_download_title">メディアを自動ダウンロード</string>
+    <string name="tdlib_config_auto_download_desc">受信した写真・音声・動画・ファイルを自動ダウンロードし、FileProvider 経由でホストに共有します</string>
+    <string name="tdlib_config_max_download_title">自動ダウンロードサイズ上限 (MB)</string>
+    <string name="tdlib_config_max_download_desc">このサイズを超えるメディアファイルは自動ダウンロードをスキップします（1〜500）</string>
+    <string name="tdlib_config_max_download_label">上限 (MB)</string>
+    <string name="tdlib_config_cat_sync">メッセージ同期</string>
+    <string name="tdlib_config_cat_sync_desc">スーパーグループとチャンネルの差分同期ポリシーを調整します</string>
+    <string name="tdlib_config_supergroup_sync_title">スーパーグループ・チャンネルの定期確認</string>
+    <string name="tdlib_config_supergroup_sync_desc">スーパーグループとチャンネルを低頻度で定期確認し、見逃したメッセージを同期します</string>
+    <string name="tdlib_config_fcm_push_title">FCM プッシュモード</string>
+    <string name="tdlib_config_fcm_push_desc">バックグラウンドで常時接続を休止し、Firebase Cloud Messaging (FCM) 経由でメッセージを受信します</string>
+    <string name="tdlib_config_cat_proxy">ネットワークプロキシ</string>
+    <string name="tdlib_config_cat_proxy_desc">プロキシ設定を保存すると、現在のアカウント接続が自動的に再起動されます</string>
+    <string name="tdlib_config_proxy_enable_title">プロキシを有効にする</string>
+    <string name="tdlib_config_proxy_enable_desc">この Telegram アカウント接続にのみ適用されます</string>
+    <string name="tdlib_config_proxy_protocol_title">プロキシプロトコル</string>
+    <string name="tdlib_config_proxy_protocol_desc">SOCKS5 / HTTP / MTProto</string>
+    <string name="tdlib_config_proxy_host_title">プロキシアドレス</string>
+    <string name="tdlib_config_proxy_host_desc">プロキシサーバーの IP アドレスまたはドメイン名</string>
+    <string name="tdlib_config_proxy_host_label">アドレス</string>
+    <string name="tdlib_config_proxy_username_title">プロキシユーザー名 / MTProto Secret</string>
+    <string name="tdlib_config_proxy_username_label">ユーザー名 / シークレット</string>
+    <string name="tdlib_config_cat_actions">アカウント操作</string>
+    <string name="tdlib_config_clear_cache_title">このアカウントのメディアキャッシュを削除</string>
+    <string name="tdlib_config_clear_cache_desc">この接続でダウンロードした画像やファイルのキャッシュを削除します。ログイン状態や他のアカウントには影響しません</string>
+    <string name="tdlib_config_clear_cache_confirm_title">メディアキャッシュを削除</string>
+    <string name="tdlib_config_clear_cache_confirm_desc">アカウント %1$s のローカルメディアキャッシュを削除しますか？</string>
+    <string name="tdlib_config_logout_title">現在のアカウントからログアウト</string>
+    <string name="tdlib_config_logout_desc">この接続に対応する Telegram アカウントのみログアウトし、ローカルデータベースを削除します。他のログイン済みアカウントには影響しません</string>
+    <string name="tdlib_config_logout_confirm_desc">%1$s からログアウトしますか？ログアウト後、この接続は削除して再作成する必要があります。</string>
+
+    <!-- Config Validation & Action Results -->
+    <string name="tdlib_error_proxy_host_empty">プロキシアドレスを入力してください</string>
+    <string name="tdlib_error_proxy_port_invalid">正しいプロキシポートを入力してください（1〜65535）</string>
+    <string name="tdlib_error_mtproto_secret_required">MTProto プロキシではシークレットの入力が必要です</string>
+    <string name="tdlib_error_max_download_invalid">1 から 500 の間の数値を入力してください</string>
+    <string name="tdlib_error_missing_account_id">アカウント識別子 account_id が不足しています</string>
+    <string name="tdlib_result_cache_cleared">%1$s MB のメディアキャッシュを削除しました</string>
+    <string name="tdlib_result_logged_out">現在の Telegram アカウントからログアウトしました</string>
+    <string name="tdlib_error_unsupported_action">サポートされていない操作：%1$s</string>
+
+    <!-- Session Status & Errors -->
+    <string name="tdlib_status_missing_account_id">account_id が不足しています。接続を削除して再作成してください</string>
+    <string name="tdlib_status_open_account_failed">TDLib アカウントを開けませんでした：%1$s</string>
+    <string name="tdlib_status_startup_timeout">TDLib の起動がタイムアウトしました。再試行中</string>
+    <string name="tdlib_status_auth_invalid">Telegram のログイン状態が無効です（%1$s）。接続を再作成してログインし直してください</string>
+    <string name="tdlib_error_message_dropped">送信中にメッセージが Telegram によって破棄または削除されました</string>
+    <string name="tdlib_status_logged_out">Telegram アカウントからログアウトしたか、ログイン状態が無効になりました</string>
+    <string name="tdlib_status_waiting_network">ネットワークの復帰を待機中</string>
+    <string name="tdlib_unknown_sender">不明なユーザー</string>
+    <string name="tdlib_error_invalid_chat_id">無効な Telegram チャット ID：%1$s</string>
+    <string name="tdlib_error_empty_or_unreadable">メッセージが空か、メディアを読み込めません</string>
+    <string name="tdlib_error_no_send_task">Telegram から送信タスクが返されませんでした</string>
+    <string name="tdlib_error_send_timeout">Telegram サーバーの確認待ちがタイムアウトしました。バックグラウンドでアップロードを継続します</string>
+    <string name="tdlib_error_rate_limited">送信頻度が高すぎます。しばらくしてから再試行してください (%1$s)</string>
+    <string name="tdlib_error_write_forbidden">このチャットにメッセージを送信する権限がありません (%1$s)</string>
+    <string name="tdlib_error_chat_not_found">対象のチャットが存在しないか無効です (%1$s)</string>
+    <string name="tdlib_error_media_upload_failed">メディアファイルのアップロードに失敗しました (%1$s)</string>
+    <string name="tdlib_error_generic">Telegram エラー (%1$d)：%2$s</string>
+    <string name="tdlib_error_send_failed">Telegram 送信に失敗しました (code=%1$d)</string>
+    <string name="tdlib_error_merged_forward_unsupported">Telegram はネイティブのまとめ転送カードに対応していません</string>
+    <string name="tdlib_error_invalid_target_chat_id">無効な転送先 Telegram チャット ID：%1$s</string>
+    <string name="tdlib_error_forward_empty">転送するメッセージがありません</string>
+    <string name="tdlib_error_parse_forward_ids">一部の Telegram メッセージ ID を解析できませんでした</string>
+    <string name="tdlib_error_forward_no_result">Telegram の転送結果が空でした</string>
+    <string name="tdlib_error_forward_timeout">Telegram の転送がタイムアウトしました</string>
+    <string name="tdlib_error_parse_message_id">メッセージ ID を解析できません：%1$s</string>
+    <string name="tdlib_error_select_valid_contact">有効な連絡先を選択してください</string>
+    <string name="tdlib_default_new_group_name">新しいグループ</string>
+    <string name="tdlib_error_create_chat_failed">チャットの作成に失敗しました</string>
+    <string name="tdlib_error_session_closed">Telegram セッションが終了しました</string>
+
+    <!-- Message & Push Placeholders -->
+    <string name="tdlib_push_fallback_body">新しいメッセージが届きました。タップして確認</string>
+    <string name="tdlib_push_new_message">新しいメッセージ</string>
+    <string name="tdlib_placeholder_photo">[写真]</string>
+    <string name="tdlib_placeholder_photo_caption">[写真] %1$s</string>
+    <string name="tdlib_placeholder_video">[動画]</string>
+    <string name="tdlib_placeholder_video_caption">[動画] %1$s</string>
+    <string name="tdlib_placeholder_voice">[ボイスメッセージ]</string>
+    <string name="tdlib_placeholder_video_note">[ビデオメッセージ]</string>
+    <string name="tdlib_placeholder_audio">[音声]</string>
+    <string name="tdlib_placeholder_animation">[GIF]</string>
+    <string name="tdlib_placeholder_animation_caption">[GIF] %1$s</string>
+    <string name="tdlib_placeholder_sticker">[スタンプ]</string>
+    <string name="tdlib_placeholder_sticker_emoji">[スタンプ %1$s]</string>
+    <string name="tdlib_placeholder_push_sticker_emoji">[スタンプ] %1$s</string>
+    <string name="tdlib_placeholder_file">[ファイル]</string>
+    <string name="tdlib_placeholder_location">[位置情報]</string>
+    <string name="tdlib_placeholder_contact">[連絡先]</string>
+    <string name="tdlib_placeholder_poll">[投票]</string>
+    <string name="tdlib_error_media_unreadable">メディアファイルを読み込めないか、削除されています</string>
+    <string name="tdlib_error_message_empty">メッセージの内容が空です</string>
+</resources>

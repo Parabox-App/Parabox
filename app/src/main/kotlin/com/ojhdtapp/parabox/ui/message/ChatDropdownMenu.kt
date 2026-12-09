@@ -123,7 +123,7 @@ fun ChatDropdownMenu(
         }
 
         androidx.compose.material3.DropdownMenuItem(
-            text = { Text(text = "标记已完成") },
+            text = { Text(text = stringResource(R.string.msg_mark_as_done)) },
             onClick = {
                 onEvent(
                     MessagePageEvent.UpdateChatHide(

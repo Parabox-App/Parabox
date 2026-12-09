@@ -90,7 +90,7 @@ fun NotificationSettingPage(
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = "通知",
+                        text = stringResource(R.string.notification),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -113,7 +113,7 @@ fun NotificationSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = "通知",
+                            text = stringResource(R.string.notification),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -158,13 +158,13 @@ private fun Content(
     LazyColumn(modifier = modifier) {
         item{
             SettingHeader(
-                text = "行为"
+                text = stringResource(R.string.setting_notification_behavior_header)
             )
         }
         item {
             SettingItem(
-                title = "允许前台发送",
-                subTitle = "应用前台运行时也照常发送通知",
+                title = stringResource(R.string.setting_notification_foreground_title),
+                subTitle = stringResource(R.string.setting_notification_foreground_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {
@@ -189,7 +189,7 @@ private fun Content(
         }
         item{
             SettingHeader(
-                text = "系统设置"
+                text = stringResource(R.string.setting_notification_system_header)
             )
         }
         item {
@@ -230,7 +230,7 @@ private fun Content(
         }
         item{
             SettingHeader(
-                text = "禁用通知的会话"
+                text = stringResource(R.string.setting_notification_disabled_chats_header)
             )
         }
         when (state.notificationState.loadState) {
@@ -255,7 +255,7 @@ private fun Content(
                             .height(160.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = "加载时发生错误", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = stringResource(R.string.setting_load_error), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -269,7 +269,7 @@ private fun Content(
                                 .height(160.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "没有会话", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(text = stringResource(R.string.setting_no_chats), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -290,9 +290,9 @@ private fun Content(
             }
         }
         item {
-            SettingItem(title = "添加会话", selected = false, layoutType = layoutType,
+            SettingItem(title = stringResource(R.string.setting_add_chat), selected = false, layoutType = layoutType,
                 leadingIcon = {
-                    Icon(imageVector = Icons.Outlined.AddComment, contentDescription = "添加会话", tint = MaterialTheme.colorScheme.onSurface)
+                    Icon(imageVector = Icons.Outlined.AddComment, contentDescription = stringResource(R.string.setting_add_chat), tint = MaterialTheme.colorScheme.onSurface)
                 }) {
                 onMainSharedEvent(MainSharedEvent.PickChat(
                     onDone = { chat ->

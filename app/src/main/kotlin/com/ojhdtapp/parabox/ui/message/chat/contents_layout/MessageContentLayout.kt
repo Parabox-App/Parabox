@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat.contents_layout
 
+import androidx.compose.ui.res.stringResource
+
 import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -992,9 +994,9 @@ fun AudioLayout(
             ) {
                 val timeLabel = when {
                     status == AudioPlayer.PlayStatus.Error ->
-                        globalState.errorMessage ?: "播放失败，点击重试"
+                        globalState.errorMessage ?: stringResource(R.string.msg_audio_play_failed_retry)
                     status == AudioPlayer.PlayStatus.Loading && effectiveDurationMs <= 0 ->
-                        "加载中..."
+                        stringResource(R.string.msg_loading)
                     isScrubbing || status == AudioPlayer.PlayStatus.Playing || status == AudioPlayer.PlayStatus.Paused -> {
                         if (effectiveDurationMs > 0) {
                             "${displayedPositionMs.formatAudioTimeMs()} / ${effectiveDurationMs.formatAudioTimeMs()}"
@@ -1274,7 +1276,7 @@ fun LiveRecordingAudioBubble(
                         }
                         if (isConfirmed) {
                             Text(
-                                text = "松开发送",
+                                text = stringResource(R.string.msg_release_to_send),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -1296,7 +1298,7 @@ fun FileLayout(
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
 ) {
-    val safeName = file.name.ifBlank { "未知文件" }
+    val safeName = file.name.ifBlank { stringResource(R.string.msg_unknown_file) }
     val ext = file.extension.ifBlank { safeName.substringAfterLast('.', "") }
     val status = transferTask?.status
     val isActive = status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING ||
@@ -1354,12 +1356,12 @@ fun FileLayout(
                         append(com.ojhdtapp.parabox.core.util.FileUtil.formatFileSize(file.size))
                     }
                     val suffix = when {
-                        isActive && progress >= 0f -> "下载中 ${(progress * 100).toInt()}%"
-                        isActive -> "下载中..."
-                        isPaused -> "已暂停 · 点击继续"
-                        isCompleted -> "已下载 · 点击打开"
-                        status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.FAILED -> "下载失败 · 点击重试"
-                        else -> "点击下载"
+                        isActive && progress >= 0f -> stringResource(R.string.msg_downloading_percent, (progress * 100).toInt())
+                        isActive -> stringResource(R.string.msg_downloading_dots)
+                        isPaused -> stringResource(R.string.msg_paused_tap_resume)
+                        isCompleted -> stringResource(R.string.msg_downloaded_tap_open)
+                        status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.FAILED -> stringResource(R.string.msg_download_failed_tap_retry)
+                        else -> stringResource(R.string.msg_tap_to_download)
                     }
                     if (isNotEmpty()) append(" · ")
                     append(suffix)
@@ -1462,7 +1464,7 @@ fun VideoLayout(
                     .crossfade(true)
                     .memoryCacheKey("video_thumb_$elementId")
                     .build(),
-                contentDescription = video.fileName ?: "视频缩略图",
+                contentDescription = video.fileName ?: stringResource(R.string.msg_video_thumbnail),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -1492,7 +1494,7 @@ fun VideoLayout(
         ) {
             Icon(
                 imageVector = Icons.Outlined.PlayArrow,
-                contentDescription = "播放视频",
+                contentDescription = stringResource(R.string.msg_play_video),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp),
             )
@@ -1541,7 +1543,7 @@ fun LocationLayout(
     }
     var mapLoadFailed by remember(staticMapUrl) { mutableStateOf(false) }
 
-    val titleText = name?.trim()?.takeIf { it.isNotEmpty() } ?: "位置信息"
+    val titleText = name?.trim()?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.msg_location_info)
     val coordText = remember(latitude, longitude) {
         String.format(java.util.Locale.US, "%.5f, %.5f", latitude, longitude)
     }
@@ -1678,8 +1680,8 @@ fun QuoteReplyLayout(
             Text(
                 text = when {
                     cleanSummary.isNotEmpty() -> cleanSummary
-                    cleanSender.isNotEmpty() -> "[消息]"
-                    else -> "回复了一条消息"
+                    cleanSender.isNotEmpty() -> stringResource(R.string.msg_message_placeholder)
+                    else -> stringResource(R.string.msg_replied_to_message)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = textColor.copy(alpha = 0.78f),
@@ -1702,7 +1704,7 @@ fun ForwardLayout(
 ) {
     val isLoaded = forward.hasLoadedNodes()
     val forwardId = forward.resolveForwardId()
-    val title = forward.title?.takeIf { it.isNotBlank() } ?: "聊天记录"
+    val title = forward.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.msg_chat_history_title)
     val previewLines = remember(forward) {
         when {
             !isLoaded -> emptyList()
@@ -1710,13 +1712,11 @@ fun ForwardLayout(
             else -> com.ojhdtapp.parabox.domain.util.ForwardTreeUpdater.buildPreviewLines(forward.list, maxLines = 4)
         }
     }
-    val footerText = remember(forward, isLoaded) {
-        if (isLoaded) {
-            val count = forward.list.size
-            if (count > 0) "共 $count 条转发消息 · 点击查看" else "点击查看转发内容"
-        } else {
-            forward.summary?.takeIf { it.isNotBlank() } ?: "合并转发消息"
-        }
+    val footerText = if (isLoaded) {
+        val count = forward.list.size
+        if (count > 0) stringResource(R.string.msg_forwarded_count_tap_view, count) else stringResource(R.string.msg_tap_to_view_forward)
+    } else {
+        forward.summary?.takeIf { it.isNotBlank() } ?: stringResource(R.string.msg_merged_forward_message)
     }
 
     Surface(
@@ -1825,7 +1825,7 @@ fun ForwardLayout(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "正在加载...",
+                                text = stringResource(R.string.msg_loading_now),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         } else {
@@ -1836,7 +1836,7 @@ fun ForwardLayout(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (errorMessage != null) "重试加载" else "加载转发内容",
+                                text = stringResource(if (errorMessage != null) R.string.msg_retry_load else R.string.msg_load_forward_content),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -1853,7 +1853,7 @@ fun UnsupportedLayout(
 ) {
     Text(
         modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-        text = "不支持的消息类型",
+        text = stringResource(R.string.msg_unsupported_message_type),
         color = MaterialTheme.colorScheme.primary
     )
 }

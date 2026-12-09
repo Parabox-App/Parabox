@@ -9,6 +9,7 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.NotificationUtil
@@ -136,7 +137,7 @@ class TransferManager @Inject constructor(
                 chatName = chatName,
                 connectionName = connectionName,
                 messageId = messageId,
-                errorMessage = if (sysId <= 0L) "无法加入系统下载管理器" else null,
+                errorMessage = if (sysId <= 0L) context.getString(R.string.core_transfer_system_dm_enqueue_failed) else null,
                 createdAt = now,
                 updatedAt = now,
             )
@@ -201,7 +202,7 @@ class TransferManager @Inject constructor(
         messageId: Long? = null,
     ): Result<TransferTaskEntity> {
         if (!googleDriveManager.isSignedIn()) {
-            return Result.failure(IllegalStateException("请先在「工作」页登录 Google Drive"))
+            return Result.failure(IllegalStateException(context.getString(R.string.core_transfer_gdrive_signin_hint)))
         }
         val safeName = fileName.ifBlank {
             if (mediaType == TransferMediaType.VIDEO) "video_${System.currentTimeMillis()}.mp4"
@@ -254,7 +255,7 @@ class TransferManager @Inject constructor(
         messageId: Long? = null,
     ): Result<TransferTaskEntity> {
         if (!oneDriveManager.isSignedIn()) {
-            return Result.failure(IllegalStateException("请先在「云服务」设置中登录 Microsoft OneDrive"))
+            return Result.failure(IllegalStateException(context.getString(R.string.core_transfer_onedrive_signin_hint)))
         }
         val safeName = fileName.ifBlank {
             if (mediaType == TransferMediaType.VIDEO) "video_${System.currentTimeMillis()}.mp4"
@@ -346,7 +347,7 @@ class TransferManager @Inject constructor(
             database.transferTaskDao.updateStatus(
                 taskId = taskId,
                 status = TransferStatus.FAILED,
-                errorMessage = errorMessage ?: "发送失败",
+                errorMessage = errorMessage ?: context.getString(R.string.core_transfer_send_failed),
             )
         }
     }
@@ -430,7 +431,7 @@ class TransferManager @Inject constructor(
                 task.copy(
                     status = if (sysId > 0L) TransferStatus.RUNNING else TransferStatus.FAILED,
                     systemDownloadId = sysId,
-                    errorMessage = if (sysId <= 0L) "无法加入系统下载管理器" else null,
+                    errorMessage = if (sysId <= 0L) context.getString(R.string.core_transfer_system_dm_enqueue_failed) else null,
                     updatedAt = System.currentTimeMillis(),
                 )
             )
@@ -548,7 +549,7 @@ class TransferManager @Inject constructor(
                     database.transferTaskDao.updateStatus(
                         taskId = task.taskId,
                         status = TransferStatus.FAILED,
-                        errorMessage = "系统下载失败 (错误码: $reason)",
+                        errorMessage = context.getString(R.string.core_transfer_system_dm_failed, reason),
                     )
                 }
             }

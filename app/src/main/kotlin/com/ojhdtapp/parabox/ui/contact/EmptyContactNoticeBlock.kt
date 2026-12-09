@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -57,23 +58,23 @@ fun EmptyContactNoticeBlock(
     val subtitle: String
     when {
         !hasConnections -> {
-            title = "暂无可显示的联系人"
-            subtitle = "新增扩展连接后，即可自动同步好友与联系人"
+            title = stringResource(R.string.msg_empty_contacts_title)
+            subtitle = stringResource(R.string.msg_empty_contacts_no_conn_subtitle)
         }
 
         friendOnly && totalContactsCount > 0 -> {
-            title = "暂无已添加的好友"
-            subtitle = "当前仅展示已明确添加为好友的联系人，另发现 $totalContactsCount 位其他联系人"
+            title = stringResource(R.string.msg_empty_friends_title)
+            subtitle = stringResource(R.string.msg_empty_friends_subtitle, totalContactsCount)
         }
 
         hasConnectionFilter -> {
-            title = "该连接暂无可显示的联系人"
-            subtitle = "可尝试刷新同步，或切换查看全部连接"
+            title = stringResource(R.string.msg_empty_conn_contacts_title)
+            subtitle = stringResource(R.string.msg_empty_conn_contacts_subtitle)
         }
 
         else -> {
-            title = "暂无可显示的联系人"
-            subtitle = "连接就绪后会自动同步好友列表，你也可以手动刷新"
+            title = stringResource(R.string.msg_empty_contacts_title)
+            subtitle = stringResource(R.string.msg_empty_contacts_sync_subtitle)
         }
     }
 
@@ -142,7 +143,7 @@ fun EmptyContactNoticeBlock(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "新增连接")
+                        Text(text = stringResource(R.string.msg_add_connection))
                     }
                 }
 
@@ -154,25 +155,25 @@ fun EmptyContactNoticeBlock(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "查看所有联系人")
+                        Text(text = stringResource(R.string.msg_view_all_contacts))
                     }
                     TextButton(
                         enabled = !isRefreshing,
                         onClick = onRefreshContacts,
                     ) {
-                        Text(text = if (isRefreshing) "同步中…" else "同步联系人")
+                        Text(text = stringResource(if (isRefreshing) R.string.msg_syncing else R.string.msg_sync_contacts))
                     }
                 }
 
                 hasConnectionFilter -> {
                     FilledTonalButton(onClick = onClearConnectionFilter) {
-                        Text(text = "查看全部连接")
+                        Text(text = stringResource(R.string.msg_view_all_connections))
                     }
                     TextButton(
                         enabled = !isRefreshing,
                         onClick = onRefreshContacts,
                     ) {
-                        Text(text = if (isRefreshing) "同步中…" else "同步联系人")
+                        Text(text = stringResource(if (isRefreshing) R.string.msg_syncing else R.string.msg_sync_contacts))
                     }
                 }
 
@@ -194,10 +195,10 @@ fun EmptyContactNoticeBlock(
                             )
                         }
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = if (isRefreshing) "同步中…" else "同步联系人")
+                        Text(text = stringResource(if (isRefreshing) R.string.msg_syncing else R.string.msg_sync_contacts))
                     }
                     TextButton(onClick = onAddConnection) {
-                        Text(text = "新增连接")
+                        Text(text = stringResource(R.string.msg_add_connection))
                     }
                 }
             }

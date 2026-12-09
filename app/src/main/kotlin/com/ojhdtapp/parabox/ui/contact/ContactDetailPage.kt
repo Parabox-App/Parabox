@@ -63,11 +63,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.cash.molecule.launchMolecule
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ImageUtil
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.domain.model.Chat
@@ -168,13 +170,13 @@ fun ContactDetailPlaceholder(
             }
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "选择联系人",
+                text = stringResource(R.string.msg_select_contact),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "点击左侧列表查看联系人详情与关联群组",
+                text = stringResource(R.string.msg_select_contact_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -332,7 +334,7 @@ private fun ContactDetailPageContent(
                             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                             tooltip = {
                                 PlainTooltip {
-                                    Text("发起会话")
+                                    Text(stringResource(R.string.new_contact))
                                 }
                             },
                             state = rememberTooltipState()
@@ -355,7 +357,7 @@ private fun ContactDetailPageContent(
                             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                             tooltip = {
                                 PlainTooltip {
-                                    Text("添加至联系人")
+                                    Text(stringResource(R.string.msg_add_to_contacts))
                                 }
                             },
                             state = rememberTooltipState()
@@ -388,7 +390,7 @@ private fun ContactDetailPageContent(
                                 imageVector = Icons.Outlined.LibraryAdd,
                                 contentDescription = "extension source"
                             )
-                            Text(text = "源信息", style = MaterialTheme.typography.titleMedium)
+                            Text(text = stringResource(R.string.msg_source_info), style = MaterialTheme.typography.titleMedium)
                         }
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -432,7 +434,7 @@ private fun ContactDetailPageContent(
                                 imageVector = Icons.Outlined.Groups,
                                 contentDescription = "extension source"
                             )
-                            Text(text = "加入的群组", style = MaterialTheme.typography.titleMedium)
+                            Text(text = stringResource(R.string.msg_joined_groups), style = MaterialTheme.typography.titleMedium)
                         }
 
                         when (state.contactDetail.relativeChatState.loadState) {
@@ -448,7 +450,7 @@ private fun ContactDetailPageContent(
                                         .fillMaxWidth()
                                         .height(48.dp), contentAlignment = Alignment.Center
                                 ) {
-                                    Text(text = "加载出错，请稍后再试")
+                                    Text(text = stringResource(R.string.msg_load_error_retry))
                                 }
                             }
 

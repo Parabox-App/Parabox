@@ -91,7 +91,7 @@ fun HelpAndSupportSettingPage(
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = "帮助与支持",
+                        text = stringResource(R.string.support),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -115,7 +115,7 @@ fun HelpAndSupportSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = "帮助与支持",
+                            text = stringResource(R.string.support),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -197,7 +197,7 @@ private fun Content(
                 BrowserUtil.composeEmail(
                     context = context,
                     addresses = arrayOf("parabox@ojhdt.dev"),
-                    subject = "Parabox 用户反馈"
+                    subject = context.getString(R.string.setting_help_feedback_email_subject)
                 )
             }
         }
@@ -336,7 +336,7 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "版本信息")
+            SettingHeader(text = stringResource(R.string.setting_help_version_info_header))
         }
         item {
             val context = LocalContext.current
@@ -358,7 +358,7 @@ private fun Content(
                 }
             ) {
                 if (showEasterEgg) {
-                    Toast.makeText(context, "真的没有彩蛋啦(｀д′)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.setting_help_easter_egg), Toast.LENGTH_SHORT).show()
                 } else {
                     val currentTime = System.currentTimeMillis()
                     if (currentTime - lastClickTime < 500) {
@@ -370,7 +370,7 @@ private fun Content(
                         easterEggCount = 0
                         playAppUpdateUtil.checkAndUpdate {
                             if (!it) {
-                                Toast.makeText(context, "应用为最新版本", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.setting_help_up_to_date), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -380,8 +380,8 @@ private fun Content(
         }
         item {
             SettingItem(
-                title = "变更日志",
-                subTitle = "看看新变化",
+                title = stringResource(R.string.setting_help_changelog_title),
+                subTitle = stringResource(R.string.setting_help_changelog_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 leadingIcon = {

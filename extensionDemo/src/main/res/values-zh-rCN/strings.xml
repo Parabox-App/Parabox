@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parabox 扩展演示</string>
+    <string name="greeting_hello">你好，%1$s！</string>
+    <string name="demo_preview_name">Parabox 示例扩展 (PEP v2)</string>
+    <string name="demo_preview_desc">独立进程 gRPC-Binder 示例扩展（回声与媒体测试）</string>
+    <string name="demo_extension_name">Demo Echo (PEP v2)</string>
+    <string name="demo_extension_description">独立进程 gRPC-Binder 回声与媒体传输测试扩展</string>
+    <string name="demo_default_bot_name">PEP v2 Echo Bot</string>
+    <string name="demo_init_bot_name_title">设置回声机器人名称</string>
+    <string name="demo_init_bot_name_description">用于显示在聊天中的发送者昵称</string>
+    <string name="demo_init_bot_name_label">机器人名称</string>
+    <string name="demo_init_echo_image_title">附带跨进程测试图片</string>
+    <string name="demo_init_echo_image_description">开启后回复消息时通过 FileProvider 跨进程附带一张测试图片</string>
+    <string name="demo_config_category_title">Demo 设置</string>
+    <string name="demo_config_category_description">PEP v2 独立进程扩展配置</string>
+    <string name="demo_config_bot_name_title">机器人名称</string>
+    <string name="demo_config_bot_name_description">回声消息发送者显示名称</string>
+    <string name="demo_config_bot_name_label">名称</string>
+    <string name="demo_config_echo_image_title">附带测试图片</string>
+    <string name="demo_config_echo_image_description">测试跨进程 FileProvider URI 授权</string>
+    <string name="demo_error_bot_name_empty">机器人名称不能为空</string>
+    <string name="demo_welcome_message">已通过独立进程 gRPC-Binder 连接成功（PID=%1$d）。发送任意文本测试回声。</string>
+    <string name="demo_echo_reply">[%1$s | PID=%2$d] 回声：%3$s</string>
+</resources>

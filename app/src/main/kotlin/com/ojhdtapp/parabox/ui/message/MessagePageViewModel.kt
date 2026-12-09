@@ -139,6 +139,9 @@ class MessagePageViewModel @Inject constructor(
             findConnectionSuccess(previous.extensionId)?.notifyChatFocus(previous.uid, opened = false)
         }
         activeFocusedChat = chat
+        viewModelScope.launch(Dispatchers.IO) {
+            updateChat.unreadMessagesNum(chat.chatId, 0)
+        }
         val connection = findConnectionSuccess(chat.extensionId) ?: return
         connection.notifyChatFocus(chat.uid, opened = true)
 
@@ -434,14 +437,14 @@ class MessagePageViewModel @Inject constructor(
                     if (res) {
                         sendEffect(
                             MessagePageEffect.ShowSnackBar(
-                                message = "操作成功",
+                                message = context.getString(R.string.msg_action_succeeded),
                                 label = context.getString(R.string.cancel),
                                 callback = {
                                     updateChat.unreadMessagesNum(event.chatId, event.oldValue)
                                 })
                         )
                     } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = "操作失败"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
                     }
                     state
                 }
@@ -455,7 +458,7 @@ class MessagePageViewModel @Inject constructor(
                     if (res) {
                         sendEffect(
                             MessagePageEffect.ShowSnackBar(
-                                message = "操作成功",
+                                message = context.getString(R.string.msg_action_succeeded),
                                 label = context.getString(R.string.cancel),
                                 callback = {
                                     launch(Dispatchers.IO) {
@@ -464,7 +467,7 @@ class MessagePageViewModel @Inject constructor(
                                 })
                         )
                     } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = "操作失败"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
                     }
                     state
                 }
@@ -478,7 +481,7 @@ class MessagePageViewModel @Inject constructor(
                     if (res) {
                         sendEffect(
                             MessagePageEffect.ShowSnackBar(
-                                message = "操作成功",
+                                message = context.getString(R.string.msg_action_succeeded),
                                 label = context.getString(R.string.cancel),
                                 callback = {
                                     launch(Dispatchers.IO) {
@@ -487,7 +490,7 @@ class MessagePageViewModel @Inject constructor(
                                 })
                         )
                     } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = "操作失败"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
                     }
                     state
                 }
@@ -501,7 +504,7 @@ class MessagePageViewModel @Inject constructor(
                     if (res) {
                         sendEffect(
                             MessagePageEffect.ShowSnackBar(
-                                message = "操作成功",
+                                message = context.getString(R.string.msg_action_succeeded),
                                 label = context.getString(R.string.cancel),
                                 callback = {
                                     launch(Dispatchers.IO) {
@@ -510,7 +513,7 @@ class MessagePageViewModel @Inject constructor(
                                 })
                         )
                     } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = "操作失败"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
                     }
                     state
                 }
@@ -524,7 +527,7 @@ class MessagePageViewModel @Inject constructor(
                     if (res) {
                         sendEffect(
                             MessagePageEffect.ShowSnackBar(
-                                message = "操作成功",
+                                message = context.getString(R.string.msg_action_succeeded),
                                 label = context.getString(R.string.cancel),
                                 callback = {
                                     launch(Dispatchers.IO) {
@@ -533,7 +536,7 @@ class MessagePageViewModel @Inject constructor(
                                 })
                         )
                     } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = "操作失败"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
                     }
                     state
                 }
@@ -547,7 +550,7 @@ class MessagePageViewModel @Inject constructor(
                     if (res) {
                         sendEffect(
                             MessagePageEffect.ShowSnackBar(
-                                message = "操作成功",
+                                message = context.getString(R.string.msg_action_succeeded),
                                 label = context.getString(R.string.cancel),
                                 callback = {
                                     launch(Dispatchers.IO) {
@@ -556,7 +559,7 @@ class MessagePageViewModel @Inject constructor(
                                 })
                         )
                     } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = "操作失败"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
                     }
                     state
                 }
@@ -888,7 +891,7 @@ class MessagePageViewModel @Inject constructor(
                 val existing = state.chatDetail.transferTasksByResourceKey[existingKey]
                 if (existing?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !existing.localUri.isNullOrBlank()) {
                     if (!FileUtil.openFileWithSystem(context, existing.localUri, existing.mimeType)) {
-                        sendEffect(MessagePageEffect.ShowSnackBar("无法打开文件，请确认文件仍在本地"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_cannot_open_file_check_local)))
                     }
                     return state
                 }
@@ -912,7 +915,7 @@ class MessagePageViewModel @Inject constructor(
                             FileUtil.openFileWithSystem(context, task.localUri, task.mimeType)
                         }
                     } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar("开始下载：${event.file.name}"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_downloading_file, event.file.name)))
                     }
                 }
                 state
@@ -929,7 +932,7 @@ class MessagePageViewModel @Inject constructor(
                 val existing = state.chatDetail.transferTasksByResourceKey[existingKey]
                 if (existing?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !existing.localUri.isNullOrBlank()) {
                     if (!FileUtil.openFileWithSystem(context, existing.localUri, existing.mimeType)) {
-                        sendEffect(MessagePageEffect.ShowSnackBar("无法打开视频，请确认文件仍在本地"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_cannot_open_video_check_local)))
                     }
                     return state
                 }
@@ -953,7 +956,7 @@ class MessagePageViewModel @Inject constructor(
                             FileUtil.openFileWithSystem(context, task.localUri, task.mimeType)
                         }
                     } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar("开始下载视频：$name"))
+                        sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_downloading_video, name)))
                     }
                 }
                 state
@@ -978,8 +981,8 @@ class MessagePageViewModel @Inject constructor(
                     )
                     sendEffect(
                         MessagePageEffect.ShowSnackBar(
-                            if (res.isSuccess) "已开始上传到 Google Drive：${event.file.name}"
-                            else res.exceptionOrNull()?.message ?: "请先在「工作」页登录 Google Drive"
+                            if (res.isSuccess) context.getString(R.string.msg_uploading_to_gdrive, event.file.name)
+                            else res.exceptionOrNull()?.message ?: context.getString(R.string.msg_sign_in_gdrive_first)
                         )
                     )
                 }
@@ -1002,7 +1005,7 @@ class MessagePageViewModel @Inject constructor(
 
             is MessagePageEvent.OpenDownloadedFile -> {
                 if (!FileUtil.openFileWithSystem(context, event.uri, event.mimeType)) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("无法打开文件，请确认文件仍在本地"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_cannot_open_file_check_local)))
                 }
                 state
             }
@@ -1124,7 +1127,7 @@ class MessagePageViewModel @Inject constructor(
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                     cm?.setPrimaryClip(android.content.ClipData.newPlainText("Parabox Message", event.text))
                     if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
-                        Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.msg_copied_to_clipboard), Toast.LENGTH_SHORT).show()
                     }
                 }
                 state
@@ -1136,10 +1139,10 @@ class MessagePageViewModel @Inject constructor(
                     withContext(Dispatchers.Main) {
                         if (copied) {
                             if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
-                                Toast.makeText(context, "图片已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.msg_image_copied_to_clipboard), Toast.LENGTH_SHORT).show()
                             }
                         } else {
-                            Toast.makeText(context, "复制图片失败", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.msg_copy_image_failed), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -1312,7 +1315,7 @@ class MessagePageViewModel @Inject constructor(
             is MessagePageEvent.SendMessage -> {
                 val currentChat = state.chatDetail.chat
                 if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_select_sender_role_first)))
                     return state.copy(
                         chatDetail = state.chatDetail.copy(
                             editAreaState = state.chatDetail.editAreaState.copy(
@@ -1324,7 +1327,7 @@ class MessagePageViewModel @Inject constructor(
                 val targetChat = resolveSendTargetChat(state)
                 val sendMessage = if (targetChat != null) buildParaboxSendMessage(targetChat) else null
                 if (targetChat == null || sendMessage == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("消息内容为空或不可用"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_content_empty_or_unavailable)))
                     return state
                 }
                 val isLocationMode = state.chatDetail.editAreaState.mode == EditAreaMode.LOCATION_PICKER
@@ -1354,7 +1357,7 @@ class MessagePageViewModel @Inject constructor(
             is MessagePageEvent.SendAudioMessage -> {
                 val currentChat = state.chatDetail.chat
                 if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_select_sender_role_first)))
                     return state.copy(
                         chatDetail = state.chatDetail.copy(
                             editAreaState = state.chatDetail.editAreaState.copy(
@@ -1365,7 +1368,7 @@ class MessagePageViewModel @Inject constructor(
                 }
                 val uri = fileUtil.getUriForFile(event.audioFile)
                 if (uri == null || !event.audioFile.exists() || event.audioFile.length() <= 0L) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("发送失败：录音文件不可读"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_send_failed_audio_unreadable)))
                     return state
                 }
                 val durationSec = ((event.durationMs + 500L) / 1000L).coerceAtLeast(1L)
@@ -1382,7 +1385,7 @@ class MessagePageViewModel @Inject constructor(
                 val targetChat = resolveSendTargetChat(state)
                 val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(audioElement), targetChat) else null
                 if (targetChat == null || sendMessage == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_send_failed_invalid_chat)))
                     return state
                 }
                 dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
@@ -1402,7 +1405,7 @@ class MessagePageViewModel @Inject constructor(
             is MessagePageEvent.SendMemeMessage -> {
                 val currentChat = state.chatDetail.chat
                 if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_select_sender_role_first)))
                     return state.copy(
                         chatDetail = state.chatDetail.copy(
                             editAreaState = state.chatDetail.editAreaState.copy(
@@ -1423,7 +1426,7 @@ class MessagePageViewModel @Inject constructor(
                 val targetChat = resolveSendTargetChat(state)
                 val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(imageElement), targetChat) else null
                 if (targetChat == null || sendMessage == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_send_failed_invalid_chat)))
                     return state
                 }
                 dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
@@ -1433,7 +1436,7 @@ class MessagePageViewModel @Inject constructor(
             is MessagePageEvent.SendFileMessage -> {
                 val currentChat = state.chatDetail.chat
                 if (currentChat != null && currentChat.subChatIds.isNotEmpty() && state.chatDetail.editAreaState.selectedSubChat == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_select_sender_role_first)))
                     return state.copy(
                         chatDetail = state.chatDetail.copy(
                             editAreaState = state.chatDetail.editAreaState.copy(
@@ -1466,7 +1469,7 @@ class MessagePageViewModel @Inject constructor(
                 val targetChat = resolveSendTargetChat(state)
                 val sendMessage = if (targetChat != null) buildSendMessageWithElements(listOf(element), targetChat) else null
                 if (targetChat == null || sendMessage == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("发送失败：当前会话无效"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_send_failed_invalid_chat)))
                     return state
                 }
                 dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
@@ -1483,7 +1486,7 @@ class MessagePageViewModel @Inject constructor(
                     } ?: state.chatDetail.editAreaState.selectedSubChat
                 }
                 if (currentChat != null && currentChat.subChatIds.isNotEmpty() && targetChat == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("请先选择发送角色"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_select_sender_role_first)))
                     return state.copy(
                         chatDetail = state.chatDetail.copy(
                             editAreaState = state.chatDetail.editAreaState.copy(
@@ -1500,7 +1503,7 @@ class MessagePageViewModel @Inject constructor(
                     )
                 } else null
                 if (targetChat == null || sendMessage == null) {
-                    sendEffect(MessagePageEffect.ShowSnackBar("重发失败：当前会话无效"))
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_resend_failed_invalid_chat)))
                     return state
                 }
                 dispatchSendMessage(
@@ -1748,7 +1751,7 @@ class MessagePageViewModel @Inject constructor(
                             sendEvent(
                                 MessagePageEvent.OnForwardMessageLoadFailed(
                                     forwardId = event.forwardId,
-                                    errorMessage = "当前扩展未连接，无法加载转发内容",
+                                    errorMessage = context.getString(R.string.msg_forward_load_ext_disconnected),
                                 )
                             )
                             return@launch
@@ -1760,7 +1763,7 @@ class MessagePageViewModel @Inject constructor(
                             sendEvent(
                                 MessagePageEvent.OnForwardMessageLoadFailed(
                                     forwardId = event.forwardId,
-                                    errorMessage = "未能获取到转发消息内容",
+                                    errorMessage = context.getString(R.string.msg_forward_load_empty),
                                 )
                             )
                         } else {
@@ -2176,7 +2179,7 @@ class MessagePageViewModel @Inject constructor(
             val connById = extensionManager.connectionFlow.value.associateBy { it.connectionId }
             val resolved = extIds.map { extId ->
                 val conn = connById[extId]
-                val label = conn?.alias?.ifBlank { conn.name } ?: "扩展 #$extId"
+                val label = conn?.alias?.ifBlank { conn.name } ?: context.getString(R.string.msg_extension_fallback_label, extId)
                 extId to label
             }
             sendEvent(MessagePageEvent.UpdateChatSearchAvailableExtensions(resolved))
@@ -2435,7 +2438,7 @@ class MessagePageViewModel @Inject constructor(
             val extensionNames = ordered.associate { sub ->
                 val extId = sub.extensionId
                 val label = extId?.let { id ->
-                    connById[id]?.let { conn -> conn.alias.ifBlank { conn.name } } ?: "扩展 #$id"
+                    connById[id]?.let { conn -> conn.alias.ifBlank { conn.name } } ?: context.getString(R.string.msg_extension_fallback_label, id)
                 } ?: ""
                 sub.chatId to label
             }
@@ -2625,8 +2628,8 @@ class MessagePageViewModel @Inject constructor(
         if (targetExtensionId == null) {
             sendEffect(
                 MessagePageEffect.ShowSnackBar(
-                    message = "转发失败：目标会话未关联扩展",
-                    label = "前往会话",
+                    message = context.getString(R.string.msg_forward_failed_no_ext),
+                    label = context.getString(R.string.msg_go_to_chat),
                     callback = jumpCallback,
                 )
             )
@@ -2638,8 +2641,8 @@ class MessagePageViewModel @Inject constructor(
         if (targetConnection == null) {
             sendEffect(
                 MessagePageEffect.ShowSnackBar(
-                    message = "转发失败：目标会话扩展未连接",
-                    label = "前往会话",
+                    message = context.getString(R.string.msg_forward_failed_ext_disconnected),
+                    label = context.getString(R.string.msg_go_to_chat),
                     callback = jumpCallback,
                 )
             )
@@ -2663,8 +2666,8 @@ class MessagePageViewModel @Inject constructor(
             if (mergedForward == null) {
                 sendEffect(
                     MessagePageEffect.ShowSnackBar(
-                        message = "合并转发失败：无法构造转发内容",
-                        label = "前往会话",
+                        message = context.getString(R.string.msg_merge_forward_failed_build),
+                        label = context.getString(R.string.msg_go_to_chat),
                         callback = jumpCallback,
                     )
                 )
@@ -2676,17 +2679,17 @@ class MessagePageViewModel @Inject constructor(
             if (result.code == ParaboxResult.SUCCESS) {
                 sendEffect(
                     MessagePageEffect.ShowSnackBar(
-                        message = "已合并转发到 ${targetChat.name}",
-                        label = "前往会话",
+                        message = context.getString(R.string.msg_merge_forwarded_to, targetChat.name),
+                        label = context.getString(R.string.msg_go_to_chat),
                         callback = jumpCallback,
                     )
                 )
             } else {
-                val reason = result.message.ifBlank { "未知错误 (${result.code})" }
+                val reason = result.message.ifBlank { context.getString(R.string.msg_unknown_error_code, result.code) }
                 sendEffect(
                     MessagePageEffect.ShowSnackBar(
-                        message = "合并转发失败：$reason",
-                        label = "前往会话",
+                        message = context.getString(R.string.msg_merge_forward_failed_reason, reason),
+                        label = context.getString(R.string.msg_go_to_chat),
                         callback = jumpCallback,
                     )
                 )
@@ -2728,8 +2731,8 @@ class MessagePageViewModel @Inject constructor(
                 if (nativeResult.code == ParaboxResult.SUCCESS) {
                     sendEffect(
                         MessagePageEffect.ShowSnackBar(
-                            message = "已转发到 ${targetChat.name}",
-                            label = "前往会话",
+                            message = context.getString(R.string.msg_forwarded_to, targetChat.name),
+                            label = context.getString(R.string.msg_go_to_chat),
                             callback = jumpCallback,
                         )
                     )
@@ -2755,7 +2758,7 @@ class MessagePageViewModel @Inject constructor(
                 emptyList()
             }
             if (preparedElements.isEmpty()) {
-                lastError = "消息资源准备失败或无可转发内容"
+                lastError = context.getString(R.string.msg_forward_resource_failed)
                 continue
             }
             val sendMsg = buildSendMessageForTarget(preparedElements, targetChat)
@@ -2763,19 +2766,19 @@ class MessagePageViewModel @Inject constructor(
             if (result.code == ParaboxResult.SUCCESS) {
                 successCount++
             } else {
-                lastError = result.message.ifBlank { "未知错误 (${result.code})" }
+                lastError = result.message.ifBlank { context.getString(R.string.msg_unknown_error_code, result.code) }
             }
         }
 
         val snackMessage = when {
-            successCount == sorted.size -> "已转发到 ${targetChat.name}"
-            successCount > 0 -> "部分消息转发失败（成功 $successCount/${sorted.size}）"
-            else -> "转发失败：${lastError.ifBlank { "未知错误" }}"
+            successCount == sorted.size -> context.getString(R.string.msg_forwarded_to, targetChat.name)
+            successCount > 0 -> context.getString(R.string.msg_forward_partial_failed, successCount, sorted.size)
+            else -> context.getString(R.string.msg_forward_failed_reason, lastError.ifBlank { context.getString(R.string.unknown_error) })
         }
         sendEffect(
             MessagePageEffect.ShowSnackBar(
                 message = snackMessage,
-                label = "前往会话",
+                label = context.getString(R.string.msg_go_to_chat),
                 callback = jumpCallback,
             )
         )
@@ -2786,7 +2789,7 @@ class MessagePageViewModel @Inject constructor(
         targetChat: Chat,
     ): ParaboxResult {
         val extensionId = targetChat.extensionId
-            ?: return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "目标会话未关联扩展")
+            ?: return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, context.getString(R.string.msg_target_chat_no_ext))
 
         val enrichedContents = withContext(Dispatchers.IO) {
             sendMessage.contents.map { element ->
@@ -2867,7 +2870,7 @@ class MessagePageViewModel @Inject constructor(
             chatId = targetChat.chatId,
         )
         if (localMessageId <= 0L) {
-            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "本地消息写入异常")
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, context.getString(R.string.msg_local_message_write_error))
         }
 
         sendEvent(
@@ -2886,18 +2889,18 @@ class MessagePageViewModel @Inject constructor(
                     connection.sendMessage(effectiveSendMessage)
                 } catch (e: Exception) {
                     Log.e("parabox", "forward sendMessage threw exception", e)
-                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "发送异常")
+                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: context.getString(R.string.msg_send_exception))
                 }
             }
             is Connection.ConnectionFail -> {
-                val detail = connection.reason.ifBlank { "未知原因" }
-                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展连接异常：$detail")
+                val detail = connection.reason.ifBlank { context.getString(R.string.notification_extension_disconnect_unknown_reason) }
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.msg_ext_connection_error_detail, detail))
             }
             is Connection.ConnectionPending -> {
-                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展正在连接中，请稍后重试")
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.msg_ext_connecting_retry))
             }
             null -> {
-                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "未找到对应的扩展连接")
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.msg_ext_connection_not_found))
             }
         }
 
@@ -2910,7 +2913,7 @@ class MessagePageViewModel @Inject constructor(
                 )
             )
         } else {
-            val reason = result.message.ifBlank { "未知错误 (${result.code})" }
+            val reason = result.message.ifBlank { context.getString(R.string.msg_unknown_error_code, result.code) }
             sendEvent(
                 MessagePageEvent.UpdateMessageSendStatus(
                     messageId = localMessageId,
@@ -2927,7 +2930,7 @@ class MessagePageViewModel @Inject constructor(
         existingMessageId: Long?,
     ) {
         val extensionId = targetChat.extensionId ?: run {
-            sendEffect(MessagePageEffect.ShowSnackBar("发送失败：目标会话未关联扩展"))
+            sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_send_failed_no_ext)))
             return
         }
         viewModelScope.launch {
@@ -3016,7 +3019,7 @@ class MessagePageViewModel @Inject constructor(
             }
 
             if (localMessageId <= 0L) {
-                sendEffect(MessagePageEffect.ShowSnackBar("发送失败：本地消息写入异常"))
+                sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_send_failed_local_write)))
                 return@launch
             }
 
@@ -3036,18 +3039,18 @@ class MessagePageViewModel @Inject constructor(
                         connection.sendMessage(effectiveSendMessage)
                     } catch (e: Exception) {
                         Log.e("parabox", "sendMessage threw exception", e)
-                        ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "发送异常")
+                        ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: context.getString(R.string.msg_send_exception))
                     }
                 }
                 is Connection.ConnectionFail -> {
-                    val detail = connection.reason.ifBlank { "未知原因" }
-                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展连接异常：$detail")
+                    val detail = connection.reason.ifBlank { context.getString(R.string.notification_extension_disconnect_unknown_reason) }
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.msg_ext_connection_error_detail, detail))
                 }
                 is Connection.ConnectionPending -> {
-                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展正在连接中，请稍后重试")
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.msg_ext_connecting_retry))
                 }
                 null -> {
-                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "未找到对应的扩展连接")
+                    ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.msg_ext_connection_not_found))
                 }
             }
 
@@ -3060,7 +3063,7 @@ class MessagePageViewModel @Inject constructor(
                     )
                 )
             } else {
-                val reason = result.message.ifBlank { "未知错误 (${result.code})" }
+                val reason = result.message.ifBlank { context.getString(R.string.msg_unknown_error_code, result.code) }
                 sendEvent(
                     MessagePageEvent.UpdateMessageSendStatus(
                         messageId = localMessageId,
@@ -3083,8 +3086,8 @@ class MessagePageViewModel @Inject constructor(
                 )
                 sendEffect(
                     MessagePageEffect.ShowSnackBar(
-                        message = "发送失败：$reason",
-                        label = "重试",
+                        message = context.getString(R.string.msg_send_failed_reason, reason),
+                        label = context.getString(R.string.msg_retry),
                         callback = {
                             sendEvent(MessagePageEvent.RetrySendMessage(retryMessage))
                         },

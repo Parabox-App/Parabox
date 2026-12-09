@@ -28,6 +28,3 @@ include(":Parabox Development Kit")
 include(":app:hidden-api")
 include(":extensionDemo")
 include(":extensionTdlib")
-if (file("extensionQq").exists()) {
-    include(":extensionQq")
-}

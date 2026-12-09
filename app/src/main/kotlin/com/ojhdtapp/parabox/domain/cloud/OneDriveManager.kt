@@ -178,7 +178,7 @@ class OneDriveManager @Inject constructor(
 
     suspend fun signIn(activity: Activity): Result<Unit> {
         val app = msalAppDeferred.await()
-            ?: return Result.failure(IllegalStateException("OneDrive MSAL 初始化失败"))
+            ?: return Result.failure(IllegalStateException(context.getString(R.string.core_onedrive_msal_init_failed)))
 
         val signInResult = withContext(Dispatchers.Main) {
             suspendCoroutine<Result<IAuthenticationResult>> { cont ->
@@ -195,7 +195,7 @@ class OneDriveManager @Inject constructor(
                         }
 
                         override fun onCancel() {
-                            cont.resume(Result.failure(IllegalStateException("已取消登录")))
+                            cont.resume(Result.failure(IllegalStateException(context.getString(R.string.core_onedrive_signin_cancelled))))
                         }
                     })
                     .build()
@@ -275,12 +275,12 @@ class OneDriveManager @Inject constructor(
 
     suspend fun refreshDriveInfo(): Result<OneDriveAccountState> = withContext(Dispatchers.IO) {
         val token = authResult?.accessToken?.takeIf { it.isNotBlank() } ?: run {
-            return@withContext Result.failure(IllegalStateException("OneDrive 尚未完成登录认证"))
+            return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_onedrive_not_authenticated)))
         }
         _state.update { it.copy(isRefreshing = true, errorMessage = null) }
         runCatching {
             val driveJson = fetchGraphJson(token, "${GRAPH_BASE_URL}me/drive")
-                ?: throw IllegalStateException("获取 OneDrive 信息失败")
+                ?: throw IllegalStateException(context.getString(R.string.core_onedrive_info_fetch_failed))
             val quota = driveJson.optJSONObject("quota")
             val totalSpace = quota?.optLong("total", 0L) ?: 0L
             val usedSpace = quota?.optLong("used", 0L) ?: 0L
@@ -313,7 +313,7 @@ class OneDriveManager @Inject constructor(
             _state.update {
                 it.copy(
                     isRefreshing = false,
-                    errorMessage = err.localizedMessage ?: "获取 OneDrive 空间信息失败",
+                    errorMessage = err.localizedMessage ?: context.getString(R.string.core_onedrive_quota_fetch_failed),
                 )
             }
         }
@@ -333,10 +333,10 @@ class OneDriveManager @Inject constructor(
         onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<String> = withContext(Dispatchers.IO) {
         if (!file.exists()) {
-            return@withContext Result.failure(IllegalStateException("待上传文件不存在"))
+            return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_drive_upload_file_missing)))
         }
         val token = authResult?.accessToken?.takeIf { it.isNotBlank() }
-            ?: return@withContext Result.failure(IllegalStateException("请先登录 Microsoft OneDrive"))
+            ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_onedrive_sign_in_required)))
 
         runCatching {
             val totalBytes = file.length().coerceAtLeast(1L)
@@ -353,12 +353,12 @@ class OneDriveManager @Inject constructor(
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
-                        throw IllegalStateException("OneDrive 上传失败 (HTTP ${resp.code})")
+                        throw IllegalStateException(context.getString(R.string.core_onedrive_upload_http_failed, resp.code))
                     }
                     onProgress(totalBytes, totalBytes)
                     val json = resp.body?.string()?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
                     val itemId = json?.optString("id")?.takeIf { it.isNotBlank() }
-                        ?: throw IllegalStateException("OneDrive 未返回文件 ID")
+                        ?: throw IllegalStateException(context.getString(R.string.core_onedrive_missing_file_id))
                     scope.launch { refreshDriveInfo() }
                     return@runCatching itemId
                 }
@@ -380,11 +380,11 @@ class OneDriveManager @Inject constructor(
                 .build()
             val uploadUrl = httpClient.newCall(sessionReq).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw IllegalStateException("创建 OneDrive 上传会话失败 (HTTP ${resp.code})")
+                    throw IllegalStateException(context.getString(R.string.core_onedrive_create_session_failed, resp.code))
                 }
                 val json = JSONObject(resp.body?.string().orEmpty())
                 json.optString("uploadUrl").takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException("OneDrive 未返回上传地址")
+                    ?: throw IllegalStateException(context.getString(R.string.core_onedrive_missing_upload_url))
             }
 
             var offset = 0L
@@ -404,7 +404,7 @@ class OneDriveManager @Inject constructor(
                         .build()
                     httpClient.newCall(chunkReq).execute().use { resp ->
                         if (!resp.isSuccessful && resp.code != 202) {
-                            throw IllegalStateException("OneDrive 分片上传失败 (HTTP ${resp.code})")
+                            throw IllegalStateException(context.getString(R.string.core_onedrive_chunk_upload_failed, resp.code))
                         }
                         offset += toRead
                         onProgress(offset, totalBytes)
@@ -416,7 +416,7 @@ class OneDriveManager @Inject constructor(
                 }
             }
             scope.launch { refreshDriveInfo() }
-            remoteItemId ?: throw IllegalStateException("OneDrive 上传完成但未返回文件 ID")
+            remoteItemId ?: throw IllegalStateException(context.getString(R.string.core_onedrive_upload_complete_no_id))
         }
     }
 
@@ -425,7 +425,7 @@ class OneDriveManager @Inject constructor(
      */
     suspend fun listUploadedFiles(): Result<List<CloudFileItem>> = withContext(Dispatchers.IO) {
         val token = authResult?.accessToken?.takeIf { it.isNotBlank() }
-            ?: return@withContext Result.failure(IllegalStateException("请先登录 Microsoft OneDrive"))
+            ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_onedrive_sign_in_required)))
 
         runCatching {
             val items = mutableListOf<CloudFileItem>()
@@ -443,7 +443,7 @@ class OneDriveManager @Inject constructor(
                         return@runCatching emptyList()
                     }
                     if (!resp.isSuccessful) {
-                        throw IllegalStateException("获取 OneDrive 文件列表失败 (HTTP ${resp.code})")
+                        throw IllegalStateException(context.getString(R.string.core_onedrive_list_files_failed, resp.code))
                     }
                     val body = resp.body?.string().orEmpty()
                     if (body.isBlank()) null else JSONObject(body)
@@ -486,7 +486,7 @@ class OneDriveManager @Inject constructor(
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<File> = withContext(Dispatchers.IO) {
         val token = authResult?.accessToken?.takeIf { it.isNotBlank() }
-            ?: return@withContext Result.failure(IllegalStateException("请先登录 Microsoft OneDrive"))
+            ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_onedrive_sign_in_required)))
 
         runCatching {
             destFile.parentFile?.mkdirs()
@@ -497,9 +497,9 @@ class OneDriveManager @Inject constructor(
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    throw IllegalStateException("OneDrive 下载失败 (HTTP ${resp.code})")
+                    throw IllegalStateException(context.getString(R.string.core_onedrive_download_failed, resp.code))
                 }
-                val body = resp.body ?: throw IllegalStateException("OneDrive 返回空响应")
+                val body = resp.body ?: throw IllegalStateException(context.getString(R.string.core_onedrive_empty_response))
                 val totalBytes = body.contentLength().coerceAtLeast(0L)
                 var downloaded = 0L
                 val buffer = ByteArray(64 * 1024)
@@ -526,7 +526,7 @@ class OneDriveManager @Inject constructor(
      */
     suspend fun deleteFile(fileId: String): Result<Unit> = withContext(Dispatchers.IO) {
         val token = authResult?.accessToken?.takeIf { it.isNotBlank() }
-            ?: return@withContext Result.failure(IllegalStateException("请先登录 Microsoft OneDrive"))
+            ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_onedrive_sign_in_required)))
 
         runCatching {
             val req = Request.Builder()
@@ -536,7 +536,7 @@ class OneDriveManager @Inject constructor(
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful && resp.code != 404) {
-                    throw IllegalStateException("OneDrive 删除失败 (HTTP ${resp.code})")
+                    throw IllegalStateException(context.getString(R.string.core_onedrive_delete_failed, resp.code))
                 }
             }
             scope.launch { refreshDriveInfo() }

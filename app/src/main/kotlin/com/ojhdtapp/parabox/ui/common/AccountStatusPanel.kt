@@ -68,10 +68,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
 
@@ -172,13 +174,13 @@ fun AccountStatusPanelOverlay(
     if (showEditNameDialog) {
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            title = { Text(text = "修改本地昵称") },
+            title = { Text(text = stringResource(R.string.msg_edit_local_nickname)) },
             text = {
                 OutlinedTextField(
                     value = editingName,
                     onValueChange = { editingName = it },
                     singleLine = true,
-                    placeholder = { Text(text = "输入昵称") },
+                    placeholder = { Text(text = stringResource(R.string.msg_enter_nickname)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -190,12 +192,12 @@ fun AccountStatusPanelOverlay(
                         showEditNameDialog = false
                     },
                 ) {
-                    Text(text = "保存")
+                    Text(text = stringResource(R.string.save))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEditNameDialog = false }) {
-                    Text(text = "取消")
+                    Text(text = stringResource(R.string.cancel))
                 }
             },
         )
@@ -224,8 +226,8 @@ fun AccountStatusPanelOverlay(
                 it.status == MainSharedState.ConnectionStatusKind.STANDBY
         }
         val summaryText = when {
-            connections.isEmpty() -> "暂无已配置的扩展连接"
-            else -> "$activeCount / ${connections.size} 个扩展连接在线"
+            connections.isEmpty() -> stringResource(R.string.msg_no_configured_extensions)
+            else -> stringResource(R.string.msg_extensions_online_summary, activeCount, connections.size)
         }
 
         Box(
@@ -430,7 +432,7 @@ fun AccountStatusPanelOverlay(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "尚未添加扩展连接，点击下方前往配置",
+                                    text = stringResource(R.string.msg_no_extensions_hint),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -490,7 +492,7 @@ fun AccountStatusPanelOverlay(
                             contentDescription = null,
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "管理扩展连接")
+                        Text(text = stringResource(R.string.msg_manage_extension_connections))
                     }
                 }
             }

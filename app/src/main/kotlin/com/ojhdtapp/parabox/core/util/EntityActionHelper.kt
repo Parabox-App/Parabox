@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.widget.Toast
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.service.entity_extraction.EntityMetadata
 
 object EntityActionHelper {
@@ -20,17 +21,17 @@ object EntityActionHelper {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        startActivitySafely(context, Intent.createChooser(intent, null), "无法打开分享")
+        startActivitySafely(context, Intent.createChooser(intent, null), context.getString(R.string.core_entity_share_failed))
     }
 
     fun dialPhone(context: Context, phoneNumber: String) {
         val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(phoneNumber)}"))
-        startActivitySafely(context, intent, "未找到拨号应用")
+        startActivitySafely(context, intent, context.getString(R.string.core_entity_no_dialer_app))
     }
 
     fun sendSms(context: Context, phoneNumber: String) {
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(phoneNumber)}"))
-        startActivitySafely(context, intent, "未找到短信应用")
+        startActivitySafely(context, intent, context.getString(R.string.core_entity_no_sms_app))
     }
 
     fun insertContactPhone(context: Context, phoneNumber: String) {
@@ -38,7 +39,7 @@ object EntityActionHelper {
             type = ContactsContract.RawContacts.CONTENT_TYPE
             putExtra(ContactsContract.Intents.Insert.PHONE, phoneNumber)
         }
-        startActivitySafely(context, intent, "未找到通讯录应用")
+        startActivitySafely(context, intent, context.getString(R.string.core_entity_no_contacts_app))
     }
 
     fun insertContactName(context: Context, name: String) {
@@ -46,7 +47,7 @@ object EntityActionHelper {
             type = ContactsContract.RawContacts.CONTENT_TYPE
             putExtra(ContactsContract.Intents.Insert.NAME, name)
         }
-        startActivitySafely(context, intent, "未找到通讯录应用")
+        startActivitySafely(context, intent, context.getString(R.string.core_entity_no_contacts_app))
     }
 
     fun addCalendarEvent(
@@ -69,16 +70,16 @@ object EntityActionHelper {
                 putExtra(CalendarContract.Events.DESCRIPTION, messageText)
             }
         }
-        startActivitySafely(context, intent, "未找到日历应用")
+        startActivitySafely(context, intent, context.getString(R.string.core_entity_no_calendar_app))
     }
 
     fun sendEmail(context: Context, address: String) {
         try {
             BrowserUtil.composeEmail(context, arrayOf(address), null)
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, "未找到邮件应用", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.core_entity_no_email_app), Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {
-            Toast.makeText(context, "无法打开邮件应用", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.core_entity_open_email_failed), Toast.LENGTH_SHORT).show()
         }
     }
 

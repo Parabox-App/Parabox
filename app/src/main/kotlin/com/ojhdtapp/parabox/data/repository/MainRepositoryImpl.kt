@@ -2,6 +2,7 @@ import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.edit
 import androidx.room.withTransaction
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
 import com.ojhdtapp.parabox.core.util.NotificationUtil
@@ -283,7 +284,7 @@ class MainRepositoryImpl @Inject constructor(
                         if (resolvedMessageId > 0L) {
                             val resolvedChatDisplayName = originalChatName?.takeIf { it.isNotBlank() }
                                 ?: msg.chat.basicInfo.name?.takeIf { it.isNotBlank() }
-                                ?: "未知会话"
+                                ?: context.getString(R.string.core_unknown_chat)
                             val resolvedConnName = info.alias.ifBlank { info.name }
                             automationEngine?.onIncomingMessage(
                                 messageId = resolvedMessageId,
@@ -694,7 +695,8 @@ class MainRepositoryImpl @Inject constructor(
     private suspend fun getOrCreateSelfContactId(pkg: String, extensionId: Long): Long {
         val existing = db.contactDao.checkContact(pkg, extensionId, SELF_CONTACT_UID)
         if (existing != null && existing > 0L) return existing
-        val localName = context.getDataStoreValue(DataStoreKeys.USER_NAME, "我").ifBlank { "我" }
+        val defaultSelfName = context.getString(R.string.core_self_name)
+        val localName = context.getDataStoreValue(DataStoreKeys.USER_NAME, defaultSelfName).ifBlank { defaultSelfName }
         val localAvatarStr = context.getDataStoreValue(DataStoreKeys.USER_AVATAR, "")
         val localAvatar = if (localAvatarStr.isNotBlank()) {
             ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(android.net.Uri.parse(localAvatarStr))
@@ -809,7 +811,7 @@ class MainRepositoryImpl @Inject constructor(
                     Resource.Success(db.recentQueryDao.getAllRecentQuery().map { it.toRecentQuery() })
                 )
             } catch (e: Exception) {
-                emit(Resource.Error("unknown error"))
+                emit(Resource.Error(context.getString(R.string.core_unknown_error)))
             }
         }
     }

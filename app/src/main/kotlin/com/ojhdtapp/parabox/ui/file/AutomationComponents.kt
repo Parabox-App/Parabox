@@ -1,5 +1,6 @@
 package com.ojhdtapp.parabox.ui.file
 
+import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -78,11 +79,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.toFormattedTime
 import com.ojhdtapp.parabox.data.local.entity.AutomationActionType
@@ -107,9 +110,9 @@ internal fun LazyListScope.workAutomationSection(
         WorkSectionHeader(
             title = if (rules.isNotEmpty()) {
                 val activeCount = rules.count { it.enabled }
-                "自动化 ($activeCount/${rules.size})"
+                stringResource(R.string.file_automation_header_count, activeCount, rules.size)
             } else {
-                "自动化"
+                stringResource(R.string.file_automation_header)
             },
             horizontalPadding = horizontalPadding,
         )
@@ -141,26 +144,26 @@ internal fun LazyListScope.workAutomationSection(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.AutoMode,
-                            contentDescription = "自动化",
+                            contentDescription = stringResource(R.string.file_automation_header),
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(24.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "暂无自动化规则",
+                            text = stringResource(R.string.file_automation_empty_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "按来源、类型或大小筛选新文件，自动下载或上传至云服务",
+                            text = stringResource(R.string.file_automation_empty_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     FilledTonalButton(onClick = { onEvent(FilePageEvent.OpenCreateAutomationRule) }) {
-                        Text("新建规则")
+                        Text(stringResource(R.string.file_automation_create_rule_short))
                     }
                 }
             }
@@ -212,7 +215,7 @@ internal fun LazyListScope.workAutomationSection(
                         contentDescription = null,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "新建规则")
+                    Text(text = stringResource(R.string.file_automation_create_rule_short))
                 }
             }
             TextButton(onClick = { onEvent(FilePageEvent.OpenAutomationLogs(true)) }) {
@@ -222,7 +225,13 @@ internal fun LazyListScope.workAutomationSection(
                     contentDescription = null,
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = if (runningLogsCount > 0) "执行记录 ($runningLogsCount)" else "执行记录")
+                Text(
+                    text = if (runningLogsCount > 0) {
+                        stringResource(R.string.file_automation_logs_count, runningLogsCount)
+                    } else {
+                        stringResource(R.string.file_automation_logs)
+                    }
+                )
             }
         }
     }
@@ -241,6 +250,7 @@ private fun AutomationRuleItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var menuExpanded by rememberSaveable("rule_menu_${rule.ruleId}") { mutableStateOf(false) }
 
@@ -250,7 +260,7 @@ private fun AutomationRuleItem(
         else -> Icons.Outlined.Download
     }
     val filterSummary = remember(rule, connections, chats) {
-        buildRuleFilterSummary(rule, connections, chats)
+        buildRuleFilterSummary(context, rule, connections, chats)
     }
 
     Surface(
@@ -312,7 +322,7 @@ private fun AutomationRuleItem(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = buildActionSubtitle(rule),
+                    text = buildActionSubtitle(context, rule),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (rule.enabled) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -333,7 +343,7 @@ private fun AutomationRuleItem(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "更多操作",
+                        contentDescription = stringResource(R.string.file_cd_more_actions),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -343,7 +353,7 @@ private fun AutomationRuleItem(
                     onDismissRequest = { menuExpanded = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text("查看详情") },
+                        text = { Text(stringResource(R.string.file_action_view_details)) },
                         leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -351,7 +361,7 @@ private fun AutomationRuleItem(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("编辑规则") },
+                        text = { Text(stringResource(R.string.file_automation_edit_rule_short)) },
                         leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -359,7 +369,7 @@ private fun AutomationRuleItem(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                        text = { Text(stringResource(R.string.file_action_delete), color = MaterialTheme.colorScheme.error) },
                         leadingIcon = {
                             Icon(
                                 Icons.Outlined.DeleteOutline,
@@ -408,7 +418,10 @@ internal fun AutomationRuleEditorSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = if (draft.editingRuleId != null) "编辑自动化规则" else "新建自动化规则",
+                text = stringResource(
+                    if (draft.editingRuleId != null) R.string.file_automation_edit_rule_title
+                    else R.string.file_automation_create_rule_title
+                ),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -416,7 +429,7 @@ internal fun AutomationRuleEditorSheet(
             OutlinedTextField(
                 value = draft.name,
                 onValueChange = { onUpdateDraft(draft.copy(name = it)) },
-                label = { Text("规则名称") },
+                label = { Text(stringResource(R.string.file_automation_rule_name)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -425,13 +438,13 @@ internal fun AutomationRuleEditorSheet(
             // 1. Source Connection Filter
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "文件来源扩展连接",
+                    text = stringResource(R.string.file_automation_source_connection),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 if (connections.isEmpty()) {
                     Text(
-                        text = "暂无扩展连接",
+                        text = stringResource(R.string.file_automation_no_connections),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -459,7 +472,7 @@ internal fun AutomationRuleEditorSheet(
             // 2. Source Chat Filter
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "文件来源会话",
+                    text = stringResource(R.string.file_automation_source_chat),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -477,14 +490,14 @@ internal fun AutomationRuleEditorSheet(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Text("添加会话")
+                                    Text(stringResource(R.string.file_automation_add_chat))
                                 }
                             },
                             onClick = onOpenChatPicker,
                         )
                     }
                     items(draft.selectedChatIds.toList(), key = { "rule_chat_$it" }) { chatId ->
-                        val chatName = chatById[chatId]?.name ?: "会话 #$chatId"
+                        val chatName = chatById[chatId]?.name ?: stringResource(R.string.file_chat_id_fallback, chatId)
                         MyFilterChip(
                             selected = true,
                             label = {
@@ -504,7 +517,7 @@ internal fun AutomationRuleEditorSheet(
                                     )
                                     Icon(
                                         imageVector = Icons.Outlined.Close,
-                                        contentDescription = "移除",
+                                        contentDescription = stringResource(R.string.file_cd_remove),
                                         modifier = Modifier.size(14.dp),
                                     )
                                 }
@@ -518,7 +531,7 @@ internal fun AutomationRuleEditorSheet(
             // 3. File Type Filter
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "文件类型",
+                    text = stringResource(R.string.file_automation_file_type),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -527,7 +540,7 @@ internal fun AutomationRuleEditorSheet(
                         val selected = cat in draft.selectedCategories
                         MyFilterChip(
                             selected = selected,
-                            label = { Text(cat.label) },
+                            label = { Text(stringResource(cat.labelRes)) },
                             onClick = {
                                 val next = if (selected) {
                                     draft.selectedCategories - cat
@@ -544,7 +557,7 @@ internal fun AutomationRuleEditorSheet(
             // 4. File Size Filter (MB)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "文件大小范围",
+                    text = stringResource(R.string.file_automation_file_size_range),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -552,7 +565,7 @@ internal fun AutomationRuleEditorSheet(
                     item(key = "preset_any") {
                         MyFilterChip(
                             selected = draft.minSizeText.isBlank() && draft.maxSizeText.isBlank(),
-                            label = { Text("不限") },
+                            label = { Text(stringResource(R.string.file_automation_size_unlimited)) },
                             onClick = {
                                 onUpdateDraft(draft.copy(minSizeText = "", maxSizeText = "", sizeUnit = AutomationSizeUnit.MB))
                             },
@@ -588,7 +601,7 @@ internal fun AutomationRuleEditorSheet(
                                 onUpdateDraft(draft.copy(minSizeText = input, sizeUnit = AutomationSizeUnit.MB))
                             }
                         },
-                        label = { Text("最小 (MB)") },
+                        label = { Text(stringResource(R.string.file_automation_min_size_mb)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(14.dp),
@@ -602,7 +615,7 @@ internal fun AutomationRuleEditorSheet(
                                 onUpdateDraft(draft.copy(maxSizeText = input, sizeUnit = AutomationSizeUnit.MB))
                             }
                         },
-                        label = { Text("最大 (MB)") },
+                        label = { Text(stringResource(R.string.file_automation_max_size_mb)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(14.dp),
@@ -616,25 +629,25 @@ internal fun AutomationRuleEditorSheet(
             // 5. Action Behavior
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "执行行为",
+                    text = stringResource(R.string.file_automation_action_behavior),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 val actions = listOf(
                     Triple(
                         AutomationActionType.DOWNLOAD_ONLY,
-                        "自动下载到本地",
-                        "收到匹配文件后自动加入下载队列并保存到本地",
+                        stringResource(R.string.file_automation_action_download_only),
+                        stringResource(R.string.file_automation_action_download_only_desc),
                     ),
                     Triple(
                         AutomationActionType.DOWNLOAD_AND_UPLOAD,
-                        "自动下载后上传到云服务",
-                        "下载到本地后自动上传至已连接的云服务，并保留本地文件",
+                        stringResource(R.string.file_automation_action_download_and_upload),
+                        stringResource(R.string.file_automation_action_download_and_upload_desc),
                     ),
                     Triple(
                         AutomationActionType.DOWNLOAD_UPLOAD_AND_DELETE_LOCAL,
-                        "自动下载后上传到云服务，然后删除本地",
-                        "下载并上传至云服务成功后自动删除本地副本，节省设备存储空间",
+                        stringResource(R.string.file_automation_action_download_upload_delete_local_full),
+                        stringResource(R.string.file_automation_action_download_upload_delete_local_desc),
                     ),
                 )
                 actions.forEach { (actionCode, title, desc) ->
@@ -690,13 +703,14 @@ internal fun AutomationRuleEditorSheet(
             if (AutomationActionType.requiresCloudUpload(draft.actionType)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "目标云服务",
+                        text = stringResource(R.string.file_automation_target_cloud),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    val autoSelectLabel = stringResource(R.string.file_automation_cloud_auto_short)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            AutomationCloudProvider.AUTO to "自动选择",
+                            AutomationCloudProvider.AUTO to autoSelectLabel,
                             AutomationCloudProvider.GOOGLE_DRIVE to "Google Drive",
                             AutomationCloudProvider.ONEDRIVE to "OneDrive",
                         ).forEach { (code, label) ->
@@ -732,7 +746,7 @@ internal fun AutomationRuleEditorSheet(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    text = "目标云服务尚未登录，请先在「云服务」设置页完成登录，否则规则触发时将无法上传。",
+                                    text = stringResource(R.string.file_automation_cloud_not_signed_in_warning),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
@@ -750,13 +764,18 @@ internal fun AutomationRuleEditorSheet(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("取消")
+                    Text(stringResource(R.string.file_action_cancel))
                 }
                 Button(
                     onClick = onSave,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (draft.editingRuleId != null) "保存修改" else "创建规则")
+                    Text(
+                        stringResource(
+                            if (draft.editingRuleId != null) R.string.file_action_save_changes
+                            else R.string.file_automation_create_rule_button
+                        )
+                    )
                 }
             }
         }
@@ -782,11 +801,12 @@ internal fun AutomationRuleDetailDialog(
     }
     val successCount = ruleLogs.count { it.status == AutomationLogStatus.SUCCESS }
 
-    val connNames = rule.connectionIdList().map { connMap[it] ?: "连接 #$it" }
-    val chatNames = rule.chatIdList().map { chatMap[it] ?: "会话 #$it" }
+    val connNames = rule.connectionIdList().map { connMap[it] ?: context.getString(R.string.file_connection_id_fallback, it) }
+    val chatNames = rule.chatIdList().map { chatMap[it] ?: context.getString(R.string.file_chat_id_fallback, it) }
     val catNames = rule.fileCategoryList().map { name ->
-        WorkFileCategory.entries.firstOrNull { it.name == name }?.label ?: name
+        WorkFileCategory.entries.firstOrNull { it.name == name }?.let { context.getString(it.labelRes) } ?: name
     }
+    val listSep = stringResource(R.string.file_list_separator)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -815,22 +835,43 @@ internal fun AutomationRuleDetailDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AutomationDetailRow("来源连接", if (connNames.isEmpty()) "全部连接" else connNames.joinToString("、"))
-                AutomationDetailRow("来源会话", if (chatNames.isEmpty()) "全部会话" else chatNames.joinToString("、"))
-                AutomationDetailRow("文件类型", if (catNames.isEmpty()) "全部类型" else catNames.joinToString("、"))
-                AutomationDetailRow("文件大小", formatSizeRange(rule.minSizeBytes, rule.maxSizeBytes))
-                AutomationDetailRow("执行行为", AutomationActionType.label(rule.actionType))
+                AutomationDetailRow(
+                    stringResource(R.string.file_detail_source_connection),
+                    if (connNames.isEmpty()) stringResource(R.string.file_automation_all_connections) else connNames.joinToString(listSep),
+                )
+                AutomationDetailRow(
+                    stringResource(R.string.file_detail_source_chat),
+                    if (chatNames.isEmpty()) stringResource(R.string.file_automation_all_chats) else chatNames.joinToString(listSep),
+                )
+                AutomationDetailRow(
+                    stringResource(R.string.file_automation_file_type),
+                    if (catNames.isEmpty()) stringResource(R.string.file_automation_all_types) else catNames.joinToString(listSep),
+                )
+                AutomationDetailRow(
+                    stringResource(R.string.file_automation_file_size),
+                    formatSizeRange(context, rule.minSizeBytes, rule.maxSizeBytes),
+                )
+                AutomationDetailRow(
+                    stringResource(R.string.file_automation_action_behavior),
+                    stringResource(AutomationActionType.labelRes(rule.actionType)),
+                )
                 if (AutomationActionType.requiresCloudUpload(rule.actionType)) {
-                    AutomationDetailRow("目标云服务", AutomationCloudProvider.label(rule.cloudProvider))
+                    AutomationDetailRow(
+                        stringResource(R.string.file_automation_target_cloud),
+                        stringResource(AutomationCloudProvider.labelRes(rule.cloudProvider)),
+                    )
                 }
-                AutomationDetailRow("更新时间", rule.updatedAt.toFormattedTime(context))
+                AutomationDetailRow(
+                    stringResource(R.string.file_automation_updated_at),
+                    rule.updatedAt.toFormattedTime(context),
+                )
 
                 if (ruleLogs.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "执行记录",
+                        text = stringResource(R.string.file_automation_logs),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -861,14 +902,14 @@ internal fun AutomationRuleDetailDialog(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "删除",
+                        contentDescription = stringResource(R.string.file_action_delete),
                         tint = MaterialTheme.colorScheme.error,
                     )
                 }
                 IconButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,
-                        contentDescription = "编辑",
+                        contentDescription = stringResource(R.string.file_action_edit),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -911,14 +952,14 @@ internal fun AutomationLogsSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "自动化执行记录",
+                    text = stringResource(R.string.file_automation_logs_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 if (state.automationLogs.isNotEmpty()) {
                     TextButton(onClick = onClearLogs) {
-                        Text("清空记录")
+                        Text(stringResource(R.string.file_automation_clear_logs))
                     }
                 }
             }
@@ -931,7 +972,7 @@ internal fun AutomationLogsSheet(
                 items(AutomationLogFilterTab.entries) { tab ->
                     MyFilterChip(
                         selected = state.automationLogFilter == tab,
-                        label = { Text(tab.label) },
+                        label = { Text(stringResource(tab.labelRes)) },
                         onClick = { onSelectFilter(tab) },
                     )
                 }
@@ -944,7 +985,7 @@ internal fun AutomationLogsSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "暂无自动化执行记录",
+                        text = stringResource(R.string.file_automation_logs_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 28.dp),
@@ -1021,7 +1062,7 @@ private fun AutomationLogRow(
                     AutomationLogStatus.SUCCESS -> {
                         Icon(
                             imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = "成功",
+                            contentDescription = stringResource(R.string.file_automation_status_success),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1029,7 +1070,7 @@ private fun AutomationLogRow(
                     else -> {
                         Icon(
                             imageVector = Icons.Outlined.ErrorOutline,
-                            contentDescription = "失败",
+                            contentDescription = stringResource(R.string.file_automation_status_failed),
                             tint = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1060,8 +1101,7 @@ private fun AutomationLogRow(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = buildString {
-                        append("规则：")
-                        append(log.ruleName)
+                        append(context.getString(R.string.file_automation_log_rule_prefix, log.ruleName))
                         if (log.fileSize > 0L) {
                             append(" · ")
                             append(FileUtil.formatFileSize(log.fileSize))
@@ -1118,6 +1158,7 @@ private fun AutomationDetailRow(
 }
 
 private fun buildRuleFilterSummary(
+    context: Context,
     rule: AutomationRuleEntity,
     connections: List<ConnectionFilterOption>,
     chats: List<Chat>,
@@ -1126,41 +1167,48 @@ private fun buildRuleFilterSummary(
     val connIds = rule.connectionIdList()
     if (connIds.isNotEmpty()) {
         val connMap = connections.associate { it.connectionId to it.name }
-        val first = connMap[connIds.first()] ?: "连接#${connIds.first()}"
-        parts.add(if (connIds.size == 1) first else "$first 等${connIds.size}个连接")
+        val first = connMap[connIds.first()] ?: context.getString(R.string.file_connection_id_fallback, connIds.first())
+        parts.add(
+            if (connIds.size == 1) first
+            else context.getString(R.string.file_automation_connections_summary, first, connIds.size)
+        )
     }
     val chatIds = rule.chatIdList()
     if (chatIds.isNotEmpty()) {
         val chatMap = chats.associate { it.chatId to it.name }
-        val first = chatMap[chatIds.first()] ?: "会话#${chatIds.first()}"
-        parts.add(if (chatIds.size == 1) first else "$first 等${chatIds.size}个会话")
+        val first = chatMap[chatIds.first()] ?: context.getString(R.string.file_chat_id_fallback, chatIds.first())
+        parts.add(
+            if (chatIds.size == 1) first
+            else context.getString(R.string.file_automation_chats_summary, first, chatIds.size)
+        )
     }
     val cats = rule.fileCategoryList()
     if (cats.isNotEmpty()) {
-        val labels = cats.mapNotNull { name -> WorkFileCategory.entries.firstOrNull { it.name == name }?.label }
+        val labels = cats.mapNotNull { name ->
+            WorkFileCategory.entries.firstOrNull { it.name == name }?.let { context.getString(it.labelRes) }
+        }
         if (labels.isNotEmpty()) {
             parts.add(labels.joinToString("/"))
         }
     }
-    val sizeLabel = formatSizeRange(rule.minSizeBytes, rule.maxSizeBytes)
-    if (sizeLabel != "不限") {
-        parts.add(sizeLabel)
+    if (rule.minSizeBytes != null || rule.maxSizeBytes != null) {
+        parts.add(formatSizeRange(context, rule.minSizeBytes, rule.maxSizeBytes))
     }
-    return if (parts.isEmpty()) "匹配全部接收文件" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) context.getString(R.string.file_automation_match_all_files) else parts.joinToString(" · ")
 }
 
-private fun buildActionSubtitle(rule: AutomationRuleEntity): String {
-    val base = AutomationActionType.shortLabel(rule.actionType)
+private fun buildActionSubtitle(context: Context, rule: AutomationRuleEntity): String {
+    val base = AutomationActionType.shortLabel(context, rule.actionType)
     return if (AutomationActionType.requiresCloudUpload(rule.actionType)) {
-        "$base · ${AutomationCloudProvider.label(rule.cloudProvider)}"
+        "$base · ${AutomationCloudProvider.label(context, rule.cloudProvider)}"
     } else {
         base
     }
 }
 
-internal fun formatSizeRange(minBytes: Long?, maxBytes: Long?): String = when {
+internal fun formatSizeRange(context: Context, minBytes: Long?, maxBytes: Long?): String = when {
     minBytes != null && maxBytes != null -> "${FileUtil.formatFileSize(minBytes)} ~ ${FileUtil.formatFileSize(maxBytes)}"
     minBytes != null -> "≥ ${FileUtil.formatFileSize(minBytes)}"
     maxBytes != null -> "≤ ${FileUtil.formatFileSize(maxBytes)}"
-    else -> "不限"
+    else -> context.getString(R.string.file_automation_size_unlimited)
 }

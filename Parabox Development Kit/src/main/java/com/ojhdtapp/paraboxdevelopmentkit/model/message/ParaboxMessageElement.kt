@@ -1,5 +1,6 @@
 package com.ojhdtapp.paraboxdevelopmentkit.model.message
 
+import android.content.Context
 import android.os.Parcelable
 import android.util.Log
 
@@ -11,6 +12,7 @@ sealed interface ParaboxMessageElement : Parcelable {
     }
 
     fun contentToString(): String
+    fun contentToString(context: Context): String = contentToString()
     fun getType(): Int
 }
 

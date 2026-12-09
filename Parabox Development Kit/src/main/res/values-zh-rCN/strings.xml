@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdk_msg_at_all_bracket">[@全体成员]</string>
+    <string name="pdk_msg_at_all">@全体成员</string>
+    <string name="pdk_msg_audio">[语音]</string>
+    <string name="pdk_msg_video">[视频]</string>
+    <string name="pdk_msg_file">[文件]%1$s</string>
+    <string name="pdk_msg_image">[图片]</string>
+    <string name="pdk_msg_location">[位置]</string>
+    <string name="pdk_msg_quote_reply">[引用回复]</string>
+    <string name="pdk_msg_forward">[合并转发]</string>
+    <string name="pdk_msg_forward_with_label">[合并转发] %1$s</string>
+    <string name="pdk_msg_chat_history">聊天记录</string>
+    <string name="pdk_msg_generic">[消息]</string>
+    <string name="pdk_msg_unsupported">[不支持的类型]</string>
+</resources>

@@ -75,11 +75,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.toFormattedTime
 import com.ojhdtapp.parabox.data.local.entity.TransferStatus
@@ -158,10 +160,10 @@ fun CloudServiceDetailPage(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            title = { Text(text = "删除云端文件") },
+            title = { Text(text = stringResource(R.string.file_cloud_delete_title)) },
             text = {
                 Text(
-                    text = "确定要从 ${provider.displayName} 删除「${item.name}」吗？删除后将无法从云端恢复。",
+                    text = stringResource(R.string.file_cloud_delete_confirm_message, provider.displayName, item.name),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -177,12 +179,12 @@ fun CloudServiceDetailPage(
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     ),
                 ) {
-                    Text(text = "删除")
+                    Text(text = stringResource(R.string.file_action_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteItem = null }) {
-                    Text(text = "取消")
+                    Text(text = stringResource(R.string.file_action_cancel))
                 }
             },
         )
@@ -242,7 +244,7 @@ fun CloudServiceDetailPage(
                         IconButton(onClick = onNavigateBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "返回",
+                                contentDescription = stringResource(R.string.file_cd_back),
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -260,7 +262,7 @@ fun CloudServiceDetailPage(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Refresh,
-                                contentDescription = "刷新",
+                                contentDescription = stringResource(R.string.file_cd_refresh),
                             )
                         }
                     }
@@ -286,7 +288,7 @@ fun CloudServiceDetailPage(
                         IconButton(onClick = onNavigateBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "返回",
+                                contentDescription = stringResource(R.string.file_cd_back),
                             )
                         }
                     },
@@ -297,7 +299,7 @@ fun CloudServiceDetailPage(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Refresh,
-                                contentDescription = "刷新",
+                                contentDescription = stringResource(R.string.file_cd_refresh),
                             )
                         }
                     },
@@ -389,7 +391,7 @@ private fun CloudServiceDetailBody(
                         ) {
                             CircularProgressIndicator(strokeWidth = 3.dp)
                             Text(
-                                text = "正在加载云端文件…",
+                                text = stringResource(R.string.file_cloud_loading),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -424,7 +426,7 @@ private fun CloudServiceDetailBody(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                             FilledTonalButton(onClick = onRetry) {
-                                Text(text = "重试")
+                                Text(text = stringResource(R.string.file_action_retry))
                             }
                         }
                     }
@@ -461,18 +463,18 @@ private fun CloudServiceDetailBody(
                             }
                             Text(
                                 text = if (uiState.files.isEmpty()) {
-                                    "暂无通过 Parabox 上传的文件"
+                                    stringResource(R.string.file_cloud_empty_title)
                                 } else {
-                                    "未找到匹配的文件"
+                                    stringResource(R.string.file_cloud_search_empty_title)
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = if (uiState.files.isEmpty()) {
-                                    "在聊天或工作页将文件上传至 ${provider.displayName} 后，将在此处统一管理"
+                                    stringResource(R.string.file_cloud_empty_subtitle, provider.displayName)
                                 } else {
-                                    "尝试调整搜索关键词或切换文件分类"
+                                    stringResource(R.string.file_cloud_search_empty_subtitle)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -610,7 +612,7 @@ private fun CloudAccountSummaryCard(
                             )
                         }
                         Text(
-                            text = "已连接",
+                            text = stringResource(R.string.file_cloud_connected),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -635,12 +637,19 @@ private fun CloudAccountSummaryCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "已用 ${FileUtil.formatFileSize(usedSpace)} / ${FileUtil.formatFileSize(totalSpace)}",
+                            text = stringResource(
+                                R.string.file_cloud_storage_used_of_total,
+                                FileUtil.formatFileSize(usedSpace),
+                                FileUtil.formatFileSize(totalSpace),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "剩余 ${FileUtil.formatFileSize(remainingSpace)}",
+                            text = stringResource(
+                                R.string.file_cloud_storage_remaining,
+                                FileUtil.formatFileSize(remainingSpace),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -654,13 +663,13 @@ private fun CloudAccountSummaryCard(
             ) {
                 ExpressiveStatChip(
                     modifier = Modifier.weight(1f),
-                    label = "Parabox 占用",
+                    label = stringResource(R.string.file_cloud_parabox_usage),
                     value = FileUtil.formatFileSize(appUsedSpace),
                 )
                 ExpressiveStatChip(
                     modifier = Modifier.weight(1f),
-                    label = "已上传文件",
-                    value = "$fileCount 个",
+                    label = stringResource(R.string.file_cloud_uploaded_files),
+                    value = stringResource(R.string.file_cloud_file_count, fileCount),
                 )
             }
         }
@@ -717,7 +726,7 @@ private fun CloudFilterHeader(
             shape = CircleShape,
             placeholder = {
                 Text(
-                    text = "搜索已上传的文件…",
+                    text = stringResource(R.string.file_cloud_search_placeholder),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -739,7 +748,7 @@ private fun CloudFilterHeader(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Clear,
-                            contentDescription = "清除搜索",
+                            contentDescription = stringResource(R.string.file_cd_clear_search),
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -768,7 +777,7 @@ private fun CloudFilterHeader(
                     FilterChip(
                         selected = selectedCategory == category,
                         onClick = { onSelectCategory(category) },
-                        label = { Text(text = category.label) },
+                        label = { Text(text = stringResource(category.labelRes)) },
                         shape = CircleShape,
                     )
                 }
@@ -785,12 +794,12 @@ private fun CloudFilterHeader(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.Sort,
-                        contentDescription = "切换排序",
+                        contentDescription = stringResource(R.string.file_cd_toggle_sort),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = sortOrder.label,
+                        text = stringResource(sortOrder.labelRes),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -869,7 +878,7 @@ private fun CloudFileRowCard(
                 ) {
                     Icon(
                         imageVector = iconVector,
-                        contentDescription = item.category.label,
+                        contentDescription = stringResource(item.category.labelRes),
                         tint = iconTint,
                         modifier = Modifier.size(22.dp),
                     )
@@ -908,7 +917,7 @@ private fun CloudFileRowCard(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                             ) {
                                 Text(
-                                    text = "已下载",
+                                    text = stringResource(R.string.file_status_downloaded),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
@@ -943,10 +952,10 @@ private fun CloudFileRowCard(
                             else -> Icons.Outlined.Download
                         },
                         contentDescription = when {
-                            isDownloading -> "暂停下载"
-                            isPaused -> "继续下载"
-                            isCompleted -> "打开文件"
-                            else -> "下载到本地"
+                            isDownloading -> stringResource(R.string.file_action_pause_download)
+                            isPaused -> stringResource(R.string.file_action_resume_download)
+                            isCompleted -> stringResource(R.string.file_action_open_file)
+                            else -> stringResource(R.string.file_action_download_to_local)
                         },
                         modifier = Modifier.size(19.dp),
                     )
@@ -966,7 +975,7 @@ private fun CloudFileRowCard(
                     } else {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "删除云端文件",
+                            contentDescription = stringResource(R.string.file_cloud_delete_title),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1001,7 +1010,9 @@ private fun CloudFileRowCard(
                     } else {
                         ""
                     }
-                    val statusLabel = if (isPaused) "已暂停" else "下载中"
+                    val statusLabel = stringResource(
+                        if (isPaused) R.string.file_status_paused else R.string.file_status_downloading
+                    )
                     val transferred = FileUtil.formatFileSize(downloadTask?.transferredBytes ?: 0L)
                     val total = FileUtil.formatFileSize((downloadTask?.totalBytes ?: item.sizeBytes).coerceAtLeast(1L))
                     Text(

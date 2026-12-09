@@ -108,6 +108,7 @@ sealed class ChatFilter(
 
         fun fromKey(
             key: String,
+            fallbackLabel: (Long) -> String = { "#$it" },
             connectionResolver: ((Long) -> Pair<String, String>?)? = null,
         ): ChatFilter? {
             return when {
@@ -116,7 +117,7 @@ sealed class ChatFilter(
                     val resolved = connectionResolver?.invoke(connId)
                     Connection(
                         connectionId = connId,
-                        label = resolved?.first?.takeIf { it.isNotBlank() } ?: "连接 #$connId",
+                        label = resolved?.first?.takeIf { it.isNotBlank() } ?: fallbackLabel(connId),
                         extensionName = resolved?.second.orEmpty(),
                     )
                 }

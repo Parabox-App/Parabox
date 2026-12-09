@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
@@ -90,7 +91,7 @@ fun LabelSettingPage(
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = "标签",
+                        text = stringResource(R.string.setting_category_labels),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -114,7 +115,7 @@ fun LabelSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = "标签",
+                            text = stringResource(R.string.setting_category_labels),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -231,7 +232,7 @@ private fun Content(
     ) {
         item {
             SettingHeader(
-                text = "已添加",
+                text = stringResource(R.string.setting_label_added_header),
             )
         }
         itemsIndexed(items = mainSharedState.datastore.enabledChatFilterList) { index: Int, item: ChatFilter ->
@@ -265,7 +266,7 @@ private fun Content(
                                 shape = MaterialTheme.shapes.medium,
                             ) {
                                 androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("删除") },
+                                    text = { Text(stringResource(R.string.setting_delete)) },
                                     onClick = {
                                         onMainSharedEvent(MainSharedEvent.OnChatFilterRemoved(item))
                                         isMenuVisible = false
@@ -299,7 +300,7 @@ private fun Content(
         }
         item {
             SettingItem(
-                title = "新增标签", selected = false, layoutType = layoutType,
+                title = stringResource(R.string.setting_label_new), selected = false, layoutType = layoutType,
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.NewLabel,
@@ -314,7 +315,7 @@ private fun Content(
         if (suggestChatLabelList.isNotEmpty()) {
             item {
                 SettingHeader(
-                    text = "建议添加",
+                    text = stringResource(R.string.setting_label_suggested_header),
                 )
             }
         }

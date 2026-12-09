@@ -1,5 +1,7 @@
 package com.ojhdt.parabox.extension.tdlib
 
+import android.content.Context
+import androidx.annotation.StringRes
 import com.ojhdt.parabox.extension.tdlib.core.TdAccountMeta
 import com.ojhdt.parabox.extension.tdlib.core.TdClientApi
 import com.ojhdt.parabox.extension.tdlib.core.TdClientCoordinator
@@ -29,21 +31,31 @@ class TdExtensionProvider(
     private val coordinator: TdClientCoordinator,
     private val mediaBridge: TdMediaBridge,
     private val authWaitTimeoutMs: Long = 25_000L,
+    private val context: Context? = null,
 ) : ParaboxExtensionProvider {
 
     private val wizardPasswordHints = ConcurrentHashMap<String, String>()
 
-    override val descriptor = ParaboxExtensionDescriptor(
-        key = EXTENSION_KEY,
-        name = "Telegram (TDLib)",
-        description = "支持多账号并行的官方 TDLib 独立进程扩展",
-        capabilities = setOf(
-            ExtensionCapability.CAPABILITY_RECALL_MESSAGE,
-            ExtensionCapability.CAPABILITY_QUERY_HISTORY,
-            ExtensionCapability.CAPABILITY_STREAM_RESOURCE,
-            ExtensionCapability.CAPABILITY_SEARCH_MESSAGES,
-        ),
-    )
+    private fun str(@StringRes resId: Int, fallback: String, vararg args: Any): String {
+        return context?.getString(resId, *args)
+            ?: if (args.isEmpty()) fallback else String.format(fallback, *args)
+    }
+
+    override val descriptor: ParaboxExtensionDescriptor
+        get() = ParaboxExtensionDescriptor(
+            key = EXTENSION_KEY,
+            name = str(R.string.tdlib_extension_name, "Telegram (TDLib)"),
+            description = str(
+                R.string.tdlib_extension_description,
+                "支持多账号并行的官方 TDLib 独立进程扩展",
+            ),
+            capabilities = setOf(
+                ExtensionCapability.CAPABILITY_RECALL_MESSAGE,
+                ExtensionCapability.CAPABILITY_QUERY_HISTORY,
+                ExtensionCapability.CAPABILITY_STREAM_RESOURCE,
+                ExtensionCapability.CAPABILITY_SEARCH_MESSAGES,
+            ),
+        )
 
     override suspend fun onInitStep(
         wizardSessionId: String,
@@ -173,7 +185,10 @@ class TdExtensionProvider(
             return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "请输入包含国家区号的手机号（例如 +8613800138000）",
+                validationError = str(
+                    R.string.tdlib_error_invalid_phone,
+                    "请输入包含国家区号的手机号（例如 +8613800138000）",
+                ),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -185,7 +200,11 @@ class TdExtensionProvider(
             return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "启动 TDLib 客户端失败：${e.message}",
+                validationError = str(
+                    R.string.tdlib_error_start_client_failed,
+                    "启动 TDLib 客户端失败：%1\$s",
+                    e.message.orEmpty(),
+                ),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -200,7 +219,10 @@ class TdExtensionProvider(
             return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "TDLib 初始化超时，请检查网络或代理设置后重试",
+                validationError = str(
+                    R.string.tdlib_error_init_timeout,
+                    "TDLib 初始化超时，请检查网络或代理设置后重试",
+                ),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -216,14 +238,22 @@ class TdExtensionProvider(
                 return ParaboxInitStepResult(
                     steps = steps,
                     nextStepIndex = currentStepIndex,
-                    validationError = "手机号验证失败：${e.message}",
+                    validationError = str(
+                        R.string.tdlib_error_phone_verify_failed,
+                        "手机号验证失败：%1\$s",
+                        e.message,
+                    ),
                     updatedExtra = accumulatedExtra,
                 )
             } catch (e: Exception) {
                 return ParaboxInitStepResult(
                     steps = steps,
                     nextStepIndex = currentStepIndex,
-                    validationError = "发送验证码失败：${e.message}",
+                    validationError = str(
+                        R.string.tdlib_error_send_code_failed,
+                        "发送验证码失败：%1\$s",
+                        e.message.orEmpty(),
+                    ),
                     updatedExtra = accumulatedExtra,
                 )
             }
@@ -259,7 +289,10 @@ class TdExtensionProvider(
             else -> ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "等待 Telegram 返回验证码状态超时，请检查代理连通性",
+                validationError = str(
+                    R.string.tdlib_error_wait_code_timeout,
+                    "等待 Telegram 返回验证码状态超时，请检查代理连通性",
+                ),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -277,7 +310,7 @@ class TdExtensionProvider(
             return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "请输入正确的数字验证码",
+                validationError = str(R.string.tdlib_error_invalid_code, "请输入正确的数字验证码"),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -286,7 +319,10 @@ class TdExtensionProvider(
             ?: return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "登录会话已过期，请返回上一步重新发送验证码",
+                validationError = str(
+                    R.string.tdlib_error_login_session_expired_resend,
+                    "登录会话已过期，请返回上一步重新发送验证码",
+                ),
                 updatedExtra = accumulatedExtra,
             )
 
@@ -297,14 +333,22 @@ class TdExtensionProvider(
                 return ParaboxInitStepResult(
                     steps = steps,
                     nextStepIndex = currentStepIndex,
-                    validationError = "验证码错误：${e.message}",
+                    validationError = str(
+                        R.string.tdlib_error_code_incorrect,
+                        "验证码错误：%1\$s",
+                        e.message,
+                    ),
                     updatedExtra = accumulatedExtra,
                 )
             } catch (e: Exception) {
                 return ParaboxInitStepResult(
                     steps = steps,
                     nextStepIndex = currentStepIndex,
-                    validationError = "校验验证码失败：${e.message}",
+                    validationError = str(
+                        R.string.tdlib_error_verify_code_failed,
+                        "校验验证码失败：%1\$s",
+                        e.message.orEmpty(),
+                    ),
                     updatedExtra = accumulatedExtra,
                 )
             }
@@ -328,7 +372,7 @@ class TdExtensionProvider(
             else -> ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "验证码校验超时，请重试",
+                validationError = str(R.string.tdlib_error_verify_code_timeout, "验证码校验超时，请重试"),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -346,7 +390,7 @@ class TdExtensionProvider(
             return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "两步验证密码不能为空",
+                validationError = str(R.string.tdlib_error_2fa_empty, "两步验证密码不能为空"),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -354,7 +398,10 @@ class TdExtensionProvider(
             ?: return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "登录会话已过期，请返回重试",
+                validationError = str(
+                    R.string.tdlib_error_login_session_expired_retry,
+                    "登录会话已过期，请返回重试",
+                ),
                 updatedExtra = accumulatedExtra,
             )
 
@@ -364,14 +411,22 @@ class TdExtensionProvider(
             return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "两步验证密码错误：${e.message}",
+                validationError = str(
+                    R.string.tdlib_error_2fa_incorrect,
+                    "两步验证密码错误：%1\$s",
+                    e.message,
+                ),
                 updatedExtra = accumulatedExtra,
             )
         } catch (e: Exception) {
             return ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "校验两步验证失败：${e.message}",
+                validationError = str(
+                    R.string.tdlib_error_2fa_verify_failed,
+                    "校验两步验证失败：%1\$s",
+                    e.message.orEmpty(),
+                ),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -383,7 +438,10 @@ class TdExtensionProvider(
             ParaboxInitStepResult(
                 steps = steps,
                 nextStepIndex = currentStepIndex,
-                validationError = "等待 Telegram 授权完成超时，请重试",
+                validationError = str(
+                    R.string.tdlib_error_auth_complete_timeout,
+                    "等待 Telegram 授权完成超时，请重试",
+                ),
                 updatedExtra = accumulatedExtra,
             )
         }
@@ -444,8 +502,11 @@ class TdExtensionProvider(
         add(
             ParaboxInitAction.SwitchAction(
                 key = TdProxyConfig.KEY_ENABLED,
-                title = "启用网络代理",
-                description = "若所在网络无法直连 Telegram，请开启后配置 SOCKS5 / HTTP / MTProto 代理",
+                title = str(R.string.tdlib_init_proxy_enable_title, "启用网络代理"),
+                description = str(
+                    R.string.tdlib_init_proxy_enable_desc,
+                    "若所在网络无法直连 Telegram，请开启后配置 SOCKS5 / HTTP / MTProto 代理",
+                ),
                 defaultValue = proxyEnabled,
             )
         )
@@ -454,8 +515,11 @@ class TdExtensionProvider(
             add(
                 ParaboxInitAction.SelectAction(
                     key = TdProxyConfig.KEY_TYPE,
-                    title = "选择代理协议",
-                    description = "支持 SOCKS5、HTTP 与 MTProto 代理",
+                    title = str(R.string.tdlib_init_proxy_protocol_title, "选择代理协议"),
+                    description = str(
+                        R.string.tdlib_init_proxy_protocol_desc,
+                        "支持 SOCKS5、HTTP 与 MTProto 代理",
+                    ),
                     options = TdProxyProtocol.labels,
                     defaultValue = selectedProtocol.ordinal,
                 )
@@ -463,18 +527,18 @@ class TdExtensionProvider(
             add(
                 ParaboxInitAction.TextInputAction(
                     key = TdProxyConfig.KEY_HOST,
-                    title = "代理服务器地址",
-                    description = "输入代理服务器 IP 或域名",
-                    label = "服务器地址",
+                    title = str(R.string.tdlib_init_proxy_host_title, "代理服务器地址"),
+                    description = str(R.string.tdlib_init_proxy_host_desc, "输入代理服务器 IP 或域名"),
+                    label = str(R.string.tdlib_init_proxy_host_label, "服务器地址"),
                     defaultValue = extra.optString(TdProxyConfig.KEY_HOST, "127.0.0.1"),
                 )
             )
             add(
                 ParaboxInitAction.TextInputAction(
                     key = TdProxyConfig.KEY_PORT,
-                    title = "代理端口",
-                    description = "输入代理服务器端口（1-65535）",
-                    label = "端口",
+                    title = str(R.string.tdlib_init_proxy_port_title, "代理端口"),
+                    description = str(R.string.tdlib_init_proxy_port_desc, "输入代理服务器端口（1-65535）"),
+                    label = str(R.string.tdlib_init_proxy_port_label, "端口"),
                     type = ParaboxInitAction.KeyboardType.NUMBER,
                     defaultValue = extra.optString(TdProxyConfig.KEY_PORT, "7890"),
                 )
@@ -482,13 +546,21 @@ class TdExtensionProvider(
             add(
                 ParaboxInitAction.TextInputAction(
                     key = TdProxyConfig.KEY_USERNAME,
-                    title = if (selectedProtocol == TdProxyProtocol.MTPROTO) "MTProto Secret" else "代理用户名",
-                    description = if (selectedProtocol == TdProxyProtocol.MTPROTO) {
-                        "输入 MTProto 代理密钥（必填）"
+                    title = if (selectedProtocol == TdProxyProtocol.MTPROTO) {
+                        str(R.string.tdlib_init_proxy_mtproto_secret_title, "MTProto Secret")
                     } else {
-                        "无鉴权可留空"
+                        str(R.string.tdlib_init_proxy_username_title, "代理用户名")
                     },
-                    label = if (selectedProtocol == TdProxyProtocol.MTPROTO) "Secret" else "用户名",
+                    description = if (selectedProtocol == TdProxyProtocol.MTPROTO) {
+                        str(R.string.tdlib_init_proxy_mtproto_secret_desc, "输入 MTProto 代理密钥（必填）")
+                    } else {
+                        str(R.string.tdlib_init_proxy_optional_desc, "无鉴权可留空")
+                    },
+                    label = if (selectedProtocol == TdProxyProtocol.MTPROTO) {
+                        str(R.string.tdlib_init_proxy_mtproto_secret_label, "Secret")
+                    } else {
+                        str(R.string.tdlib_init_proxy_username_label, "用户名")
+                    },
                     defaultValue = extra.optString(TdProxyConfig.KEY_USERNAME, ""),
                 )
             )
@@ -496,9 +568,9 @@ class TdExtensionProvider(
                 add(
                     ParaboxInitAction.TextInputAction(
                         key = TdProxyConfig.KEY_PASSWORD,
-                        title = "代理密码",
-                        description = "无鉴权可留空",
-                        label = "密码",
+                        title = str(R.string.tdlib_init_proxy_password_title, "代理密码"),
+                        description = str(R.string.tdlib_init_proxy_optional_desc, "无鉴权可留空"),
+                        label = str(R.string.tdlib_init_proxy_password_label, "密码"),
                         type = ParaboxInitAction.KeyboardType.PASSWORD,
                         defaultValue = extra.optString(TdProxyConfig.KEY_PASSWORD, ""),
                     )
@@ -508,9 +580,12 @@ class TdExtensionProvider(
         add(
             ParaboxInitAction.TextInputAction(
                 key = KEY_PHONE_NUMBER,
-                title = "输入 Telegram 手机号",
-                description = "请输入带国际区号的手机号（例如 +8613800138000）；每个新连接对应独立账号会话",
-                label = "手机号",
+                title = str(R.string.tdlib_init_phone_title, "输入 Telegram 手机号"),
+                description = str(
+                    R.string.tdlib_init_phone_desc,
+                    "请输入带国际区号的手机号（例如 +8613800138000）；每个新连接对应独立账号会话",
+                ),
+                label = str(R.string.tdlib_init_phone_label, "手机号"),
                 type = ParaboxInitAction.KeyboardType.TEXT,
                 defaultValue = extra.optString(KEY_PHONE_NUMBER, "+"),
             )
@@ -518,24 +593,31 @@ class TdExtensionProvider(
         add(
             ParaboxInitAction.TextInputAction(
                 key = KEY_AUTH_CODE,
-                title = "输入验证码",
-                description = "请输入其他已登录 Telegram 客户端或短信收到的数字验证码",
-                label = "验证码",
+                title = str(R.string.tdlib_init_code_title, "输入验证码"),
+                description = str(
+                    R.string.tdlib_init_code_desc,
+                    "请输入其他已登录 Telegram 客户端或短信收到的数字验证码",
+                ),
+                label = str(R.string.tdlib_init_code_label, "验证码"),
                 type = ParaboxInitAction.KeyboardType.NUMBER,
             )
         )
         if (passwordHint != null) {
             val hintDesc = if (passwordHint.isNotBlank()) {
-                "该账号已开启两步验证（密码提示：$passwordHint）"
+                str(
+                    R.string.tdlib_init_2fa_desc_with_hint,
+                    "该账号已开启两步验证（密码提示：%1\$s）",
+                    passwordHint,
+                )
             } else {
-                "该账号已开启两步验证，请输入两步验证密码"
+                str(R.string.tdlib_init_2fa_desc, "该账号已开启两步验证，请输入两步验证密码")
             }
             add(
                 ParaboxInitAction.TextInputAction(
                     key = KEY_TWO_FA_PASSWORD,
-                    title = "输入两步验证密码",
+                    title = str(R.string.tdlib_init_2fa_title, "输入两步验证密码"),
                     description = hintDesc,
-                    label = "两步验证密码",
+                    label = str(R.string.tdlib_init_2fa_label, "两步验证密码"),
                     type = ParaboxInitAction.KeyboardType.PASSWORD,
                 )
             )
@@ -558,102 +640,144 @@ class TdExtensionProvider(
                 if (isNotEmpty()) append(" · ")
                 append(accountId)
             }
-        }.ifBlank { "Telegram TDLib 账号" }
+        }.ifBlank { str(R.string.tdlib_account_default_name, "Telegram TDLib 账号") }
 
         return listOf(
-            ParaboxConfigItem.Category("cat_account", "账号与媒体", accountSummary),
+            ParaboxConfigItem.Category(
+                "cat_account",
+                str(R.string.tdlib_config_cat_account, "账号与媒体"),
+                accountSummary,
+            ),
             ParaboxConfigItem.SwitchConfigItem(
                 key = KEY_AUTO_DOWNLOAD_MEDIA,
-                title = "自动下载消息媒体",
-                description = "接收图片、语音、视频和文件时自动下载并通过 FileProvider 共享给宿主",
+                title = str(R.string.tdlib_config_auto_download_title, "自动下载消息媒体"),
+                description = str(
+                    R.string.tdlib_config_auto_download_desc,
+                    "接收图片、语音、视频和文件时自动下载并通过 FileProvider 共享给宿主",
+                ),
                 defaultValue = true,
             ),
             ParaboxConfigItem.TextInputConfigItem(
                 key = KEY_MAX_DOWNLOAD_MB,
-                title = "自动下载大小上限 (MB)",
-                description = "超过该体积的媒体文件将跳过自动下载（1-500）",
-                label = "上限 (MB)",
+                title = str(R.string.tdlib_config_max_download_title, "自动下载大小上限 (MB)"),
+                description = str(
+                    R.string.tdlib_config_max_download_desc,
+                    "超过该体积的媒体文件将跳过自动下载（1-500）",
+                ),
+                label = str(R.string.tdlib_config_max_download_label, "上限 (MB)"),
                 type = ParaboxInitAction.KeyboardType.NUMBER,
                 defaultValue = DEFAULT_MAX_DOWNLOAD_MB.toString(),
             ),
-            ParaboxConfigItem.Category("cat_sync", "消息同步", "调整超级群与频道的增量同步策略"),
+            ParaboxConfigItem.Category(
+                "cat_sync",
+                str(R.string.tdlib_config_cat_sync, "消息同步"),
+                str(R.string.tdlib_config_cat_sync_desc, "调整超级群与频道的增量同步策略"),
+            ),
             ParaboxConfigItem.SwitchConfigItem(
                 key = KEY_SUPERGROUP_PERIODIC_SYNC,
-                title = "超级群与频道探测",
-                description = "定期低频探测超级群与频道以同步可能错过的信息",
+                title = str(R.string.tdlib_config_supergroup_sync_title, "超级群与频道探测"),
+                description = str(
+                    R.string.tdlib_config_supergroup_sync_desc,
+                    "定期低频探测超级群与频道以同步可能错过的信息",
+                ),
                 defaultValue = true,
             ),
             ParaboxConfigItem.SwitchConfigItem(
                 key = KEY_FCM_PUSH_ENABLED,
-                title = "FCM 推送模式",
-                description = "后台自动休眠长连接并经由 Firebase Cloud Messaging (FCM) 接收消息",
+                title = str(R.string.tdlib_config_fcm_push_title, "FCM 推送模式"),
+                description = str(
+                    R.string.tdlib_config_fcm_push_desc,
+                    "后台自动休眠长连接并经由 Firebase Cloud Messaging (FCM) 接收消息",
+                ),
                 defaultValue = true,
             ),
-            ParaboxConfigItem.Category("cat_proxy", "网络代理", "修改代理后保存将自动重启当前账号连接"),
+            ParaboxConfigItem.Category(
+                "cat_proxy",
+                str(R.string.tdlib_config_cat_proxy, "网络代理"),
+                str(R.string.tdlib_config_cat_proxy_desc, "修改代理后保存将自动重启当前账号连接"),
+            ),
             ParaboxConfigItem.SwitchConfigItem(
                 key = TdProxyConfig.KEY_ENABLED,
-                title = "启用代理",
-                description = "仅对当前 Telegram 账号连接生效",
+                title = str(R.string.tdlib_config_proxy_enable_title, "启用代理"),
+                description = str(R.string.tdlib_config_proxy_enable_desc, "仅对当前 Telegram 账号连接生效"),
                 defaultValue = false,
             ),
             ParaboxConfigItem.SelectConfigItem(
                 key = TdProxyConfig.KEY_TYPE,
-                title = "代理协议",
-                description = "SOCKS5 / HTTP / MTProto",
+                title = str(R.string.tdlib_config_proxy_protocol_title, "代理协议"),
+                description = str(R.string.tdlib_config_proxy_protocol_desc, "SOCKS5 / HTTP / MTProto"),
                 options = TdProxyProtocol.labels,
                 defaultValue = 0,
             ),
             ParaboxConfigItem.TextInputConfigItem(
                 key = TdProxyConfig.KEY_HOST,
-                title = "代理地址",
-                description = "代理服务器 IP 或域名",
-                label = "地址",
+                title = str(R.string.tdlib_config_proxy_host_title, "代理地址"),
+                description = str(R.string.tdlib_config_proxy_host_desc, "代理服务器 IP 或域名"),
+                label = str(R.string.tdlib_config_proxy_host_label, "地址"),
                 defaultValue = "127.0.0.1",
             ),
             ParaboxConfigItem.TextInputConfigItem(
                 key = TdProxyConfig.KEY_PORT,
-                title = "代理端口",
+                title = str(R.string.tdlib_init_proxy_port_title, "代理端口"),
                 description = "1-65535",
-                label = "端口",
+                label = str(R.string.tdlib_init_proxy_port_label, "端口"),
                 type = ParaboxInitAction.KeyboardType.NUMBER,
                 defaultValue = "7890",
             ),
             ParaboxConfigItem.TextInputConfigItem(
                 key = TdProxyConfig.KEY_USERNAME,
-                title = "代理用户名 / MTProto Secret",
-                description = "无鉴权可留空",
-                label = "用户名 / Secret",
+                title = str(R.string.tdlib_config_proxy_username_title, "代理用户名 / MTProto Secret"),
+                description = str(R.string.tdlib_init_proxy_optional_desc, "无鉴权可留空"),
+                label = str(R.string.tdlib_config_proxy_username_label, "用户名 / Secret"),
                 defaultValue = "",
             ),
             ParaboxConfigItem.TextInputConfigItem(
                 key = TdProxyConfig.KEY_PASSWORD,
-                title = "代理密码",
-                description = "无鉴权可留空",
-                label = "密码",
+                title = str(R.string.tdlib_init_proxy_password_title, "代理密码"),
+                description = str(R.string.tdlib_init_proxy_optional_desc, "无鉴权可留空"),
+                label = str(R.string.tdlib_init_proxy_password_label, "密码"),
                 type = ParaboxInitAction.KeyboardType.PASSWORD,
                 defaultValue = "",
             ),
-            ParaboxConfigItem.Category("cat_actions", "账号操作", accountSummary),
+            ParaboxConfigItem.Category(
+                "cat_actions",
+                str(R.string.tdlib_config_cat_actions, "账号操作"),
+                accountSummary,
+            ),
             ParaboxConfigItem.ActionConfigItem(
                 key = ACTION_CLEAR_CACHE,
-                title = "清理该账号媒体缓存",
-                description = "释放当前连接下载的图片与文件缓存，不影响登录状态及其他账号",
+                title = str(R.string.tdlib_config_clear_cache_title, "清理该账号媒体缓存"),
+                description = str(
+                    R.string.tdlib_config_clear_cache_desc,
+                    "释放当前连接下载的图片与文件缓存，不影响登录状态及其他账号",
+                ),
                 confirmModel = ParaboxConfigItem.ActionConfigItem.ConfirmModel(
-                    title = "清理媒体缓存",
-                    description = "确定要清理账号 $accountSummary 的本地媒体缓存吗？",
-                    confirmText = "清理",
-                    cancelText = "取消",
+                    title = str(R.string.tdlib_config_clear_cache_confirm_title, "清理媒体缓存"),
+                    description = str(
+                        R.string.tdlib_config_clear_cache_confirm_desc,
+                        "确定要清理账号 %1\$s 的本地媒体缓存吗？",
+                        accountSummary,
+                    ),
+                    confirmText = str(R.string.tdlib_action_clear_confirm, "清理"),
+                    cancelText = str(R.string.tdlib_action_cancel, "取消"),
                 ),
             ),
             ParaboxConfigItem.ActionConfigItem(
                 key = ACTION_LOGOUT,
-                title = "登出当前账号",
-                description = "仅登出当前连接对应的 Telegram 账号并删除本地数据库，不影响其他已登录账号",
+                title = str(R.string.tdlib_config_logout_title, "登出当前账号"),
+                description = str(
+                    R.string.tdlib_config_logout_desc,
+                    "仅登出当前连接对应的 Telegram 账号并删除本地数据库，不影响其他已登录账号",
+                ),
                 confirmModel = ParaboxConfigItem.ActionConfigItem.ConfirmModel(
-                    title = "登出 Telegram 账号",
-                    description = "确定要登出 $accountSummary 吗？登出后该连接需要删除并重新建立。",
-                    confirmText = "确定登出",
-                    cancelText = "取消",
+                    title = str(R.string.tdlib_logout_dialog_title, "登出 Telegram 账号"),
+                    description = str(
+                        R.string.tdlib_config_logout_confirm_desc,
+                        "确定要登出 %1\$s 吗？登出后该连接需要删除并重新建立。",
+                        accountSummary,
+                    ),
+                    confirmText = str(R.string.tdlib_action_logout_confirm, "确定登出"),
+                    cancelText = str(R.string.tdlib_action_cancel, "取消"),
                 ),
             ),
         )
@@ -664,33 +788,43 @@ class TdExtensionProvider(
         value: Any?,
         currentExtra: JSONObject,
     ): ParaboxInitActionResult {
-        val str = value?.toString().orEmpty().trim()
+        val strVal = value?.toString().orEmpty().trim()
         return when (configKey) {
             TdProxyConfig.KEY_HOST -> {
-                if (str.isBlank()) ParaboxInitActionResult.Error("代理地址不能为空") else ParaboxInitActionResult.Done
+                if (strVal.isBlank()) {
+                    ParaboxInitActionResult.Error(str(R.string.tdlib_error_proxy_host_empty, "代理地址不能为空"))
+                } else {
+                    ParaboxInitActionResult.Done
+                }
             }
             TdProxyConfig.KEY_PORT -> {
-                val port = str.toIntOrNull()
+                val port = strVal.toIntOrNull()
                 if (port != null && port in 1..65535) {
                     ParaboxInitActionResult.Done
                 } else {
-                    ParaboxInitActionResult.Error("请输入正确的代理端口（1-65535）")
+                    ParaboxInitActionResult.Error(
+                        str(R.string.tdlib_error_proxy_port_invalid, "请输入正确的代理端口（1-65535）")
+                    )
                 }
             }
             TdProxyConfig.KEY_USERNAME -> {
                 val proto = TdProxyProtocol.fromString(currentExtra.optString(TdProxyConfig.KEY_TYPE))
-                if (proto == TdProxyProtocol.MTPROTO && str.isBlank()) {
-                    ParaboxInitActionResult.Error("MTProto 代理必须填写 Secret")
+                if (proto == TdProxyProtocol.MTPROTO && strVal.isBlank()) {
+                    ParaboxInitActionResult.Error(
+                        str(R.string.tdlib_error_mtproto_secret_required, "MTProto 代理必须填写 Secret")
+                    )
                 } else {
                     ParaboxInitActionResult.Done
                 }
             }
             KEY_MAX_DOWNLOAD_MB -> {
-                val mb = str.toIntOrNull()
+                val mb = strVal.toIntOrNull()
                 if (mb != null && mb in 1..500) {
                     ParaboxInitActionResult.Done
                 } else {
-                    ParaboxInitActionResult.Error("请输入 1 到 500 之间的数字")
+                    ParaboxInitActionResult.Error(
+                        str(R.string.tdlib_error_max_download_invalid, "请输入 1 到 500 之间的数字")
+                    )
                 }
             }
             else -> ParaboxInitActionResult.Done
@@ -704,19 +838,31 @@ class TdExtensionProvider(
     ): ParaboxResult {
         val accountId = currentExtra.optString(KEY_ACCOUNT_ID)
         if (accountId.isBlank()) {
-            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "缺少账号标识 account_id")
+            return ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                str(R.string.tdlib_error_missing_account_id, "缺少账号标识 account_id"),
+            )
         }
         return when (actionKey) {
             ACTION_CLEAR_CACHE -> {
                 val freedBytes = coordinator.storage.clearMediaCache(accountId)
                 val mb = String.format("%.2f", freedBytes / (1024.0 * 1024.0))
-                ParaboxResult(ParaboxResult.SUCCESS, "已清理 $mb MB 媒体缓存")
+                ParaboxResult(
+                    ParaboxResult.SUCCESS,
+                    str(R.string.tdlib_result_cache_cleared, "已清理 %1\$s MB 媒体缓存", mb),
+                )
             }
             ACTION_LOGOUT -> {
                 coordinator.logoutAndPurgeAccount(accountId)
-                ParaboxResult(ParaboxResult.SUCCESS, "已登出当前 Telegram 账号")
+                ParaboxResult(
+                    ParaboxResult.SUCCESS,
+                    str(R.string.tdlib_result_logged_out, "已登出当前 Telegram 账号"),
+                )
             }
-            else -> ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "不支持的操作：$actionKey")
+            else -> ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                str(R.string.tdlib_error_unsupported_action, "不支持的操作：%1\$s", actionKey),
+            )
         }
     }
 
@@ -730,6 +876,7 @@ class TdExtensionProvider(
         hostPackageName = hostPackageName,
         coordinator = coordinator,
         mediaBridge = mediaBridge,
+        context = context,
     )
 
     companion object {

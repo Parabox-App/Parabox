@@ -94,7 +94,7 @@ fun EnabledChatFilterDialog(
                 )
             },
             title = {
-                Text(text = "编辑分组")
+                Text(text = stringResource(R.string.msg_edit_groups))
             },
             text = {
                 Column(
@@ -156,7 +156,7 @@ fun EnabledChatFilterDialog(
                             }
                         }
                     }
-                    Text(text = "选中标签将于主页顶部显示。")
+                    Text(text = stringResource(R.string.msg_enabled_filters_desc))
                 }
             },
             properties = DialogProperties(
@@ -213,7 +213,7 @@ fun NewChatFilterDialog(
                 )
             },
             title = {
-                Text(text = "新增标签筛选")
+                Text(text = stringResource(R.string.msg_add_tag_filter))
             },
             text = {
                 Column(
@@ -224,7 +224,7 @@ fun NewChatFilterDialog(
                         modifier = Modifier.clearFocusOnKeyboardDismiss(),
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text("自定义标签") },
+                        label = { Text(stringResource(R.string.msg_custom_tag_label)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(
@@ -239,7 +239,7 @@ fun NewChatFilterDialog(
                             }
                         )
                     )
-                    Text(text = "新建自定义标签筛选，启用后仅命中该标签的会话被展示。")
+                    Text(text = stringResource(R.string.msg_add_tag_filter_desc))
                 }
             },
             properties = DialogProperties(

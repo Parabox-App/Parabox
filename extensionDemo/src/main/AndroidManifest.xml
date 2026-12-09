@@ -22,10 +22,10 @@
                 android:value="2" />
             <meta-data
                 android:name="parabox.extension.preview_name"
-                android:value="Parabox Demo Extension (PEP v2)" />
+                android:value="@string/demo_preview_name" />
             <meta-data
                 android:name="parabox.extension.preview_desc"
-                android:value="独立进程 gRPC-Binder 示例扩展（回声与媒体测试）" />
+                android:value="@string/demo_preview_desc" />
         </service>
 
         <provider

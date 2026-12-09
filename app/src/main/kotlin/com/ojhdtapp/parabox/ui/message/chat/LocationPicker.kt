@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.animation.AnimatedVisibility
@@ -131,7 +134,7 @@ fun LocationPicker(
                 if (hasSelectedCoordinate) {
                     Marker(
                         state = markerState,
-                        title = pickerState.selectedLocationName.ifBlank { "选定的位置" },
+                        title = pickerState.selectedLocationName.ifBlank { stringResource(R.string.msg_selected_location) },
                         snippet = pickerState.selectedLocationAddress.ifBlank { null },
                     )
                 }
@@ -168,7 +171,7 @@ fun LocationPicker(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "正在搜索地点…",
+                                text = stringResource(R.string.msg_searching_places),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -176,7 +179,7 @@ fun LocationPicker(
                     }
                     pickerState.searchCandidates.isEmpty() -> {
                         Text(
-                            text = "未找到匹配的地点",
+                            text = stringResource(R.string.msg_no_matching_places),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
@@ -268,7 +271,7 @@ fun LocationPicker(
                         when {
                             !hasSelectedCoordinate -> {
                                 Text(
-                                    text = "点击地图选点，或在上方输入框搜索地点",
+                                    text = stringResource(R.string.msg_location_picker_hint),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -277,7 +280,7 @@ fun LocationPicker(
                             }
                             pickerState.selectedLocationAddressLoadState == LoadState.LOADING -> {
                                 Text(
-                                    text = "正在加载位置信息…",
+                                    text = stringResource(R.string.msg_loading_location),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,

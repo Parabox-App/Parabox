@@ -129,6 +129,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -206,7 +207,7 @@ fun FilePage(
             viewModel.onEvent(FilePageEvent.OnGoogleSignInResult(account))
         }.onFailure { err ->
             val msg = if (result.resultCode == Activity.RESULT_CANCELED && result.data == null) {
-                "已取消 Google Drive 登录"
+                context.getString(R.string.file_gdrive_sign_in_cancelled)
             } else {
                 com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager.formatSignInError(err)
             }
@@ -314,7 +315,7 @@ fun FilePage(
             onExpandedChange = { viewModel.onEvent(FilePageEvent.SetSearchActive(it)) },
             placeholder = {
                 Text(
-                    text = "搜索视频或文件",
+                    text = stringResource(R.string.file_search_placeholder),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -331,7 +332,7 @@ fun FilePage(
                 ) {
                     Image(
                         painter = menuPainter,
-                        contentDescription = "drawer",
+                        contentDescription = stringResource(R.string.file_cd_drawer),
                         contentScale = ContentScale.FillBounds,
                     )
                 }
@@ -343,7 +344,7 @@ fun FilePage(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Clear,
-                            contentDescription = "清除",
+                            contentDescription = stringResource(R.string.file_cd_clear),
                         )
                     }
                 } else {
@@ -580,7 +581,7 @@ private fun LazyListScope.workCloudSection(
 ) {
     item(key = "section_cloud_header") {
         WorkSectionHeader(
-            title = "云服务",
+            title = stringResource(R.string.file_cloud_section_title),
             horizontalPadding = horizontalPadding,
         )
     }
@@ -610,26 +611,26 @@ private fun LazyListScope.workCloudSection(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Cloud,
-                            contentDescription = "云服务",
+                            contentDescription = stringResource(R.string.file_cloud_section_title),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(24.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "尚未添加云服务",
+                            text = stringResource(R.string.file_cloud_not_added_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "前往云服务设置页连接云服务，解锁文件备份功能",
+                            text = stringResource(R.string.file_cloud_not_added_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     FilledTonalButton(onClick = onOpenCloudSettings) {
-                        Text("前往设置")
+                        Text(stringResource(R.string.file_cloud_go_to_settings))
                     }
                 }
             }
@@ -654,7 +655,7 @@ private fun LazyListScope.workCloudSection(
                         modifier = Modifier.padding(horizontal = horizontalPadding),
                         shape = cardShape,
                         containerColor = cardColor,
-                        serviceName = "Google Drive",
+                        serviceName = stringResource(R.string.file_cloud_provider_google_drive),
                         accountName = state.googleDrive.displayName,
                         accountEmail = state.googleDrive.email,
                         avatarUrl = state.googleDrive.avatarUrl,
@@ -674,7 +675,7 @@ private fun LazyListScope.workCloudSection(
                         modifier = Modifier.padding(horizontal = horizontalPadding),
                         shape = cardShape,
                         containerColor = cardColor,
-                        serviceName = "Microsoft OneDrive",
+                        serviceName = stringResource(R.string.file_cloud_provider_onedrive),
                         accountName = state.oneDrive.displayName,
                         accountEmail = state.oneDrive.email,
                         avatarUrl = null,
@@ -704,7 +705,7 @@ private fun LazyListScope.workCloudSection(
                         contentDescription = null,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "管理云服务")
+                    Text(text = stringResource(R.string.file_cloud_manage))
                 }
             }
         }
@@ -723,7 +724,11 @@ private fun LazyListScope.workTransferSection(
 ) {
     item(key = "section_transfer_header") {
         WorkSectionHeader(
-            title = if (state.activeTransferCount > 0) "传输管理 (${state.activeTransferCount})" else "传输管理",
+            title = if (state.activeTransferCount > 0) {
+                stringResource(R.string.file_transfer_header_count, state.activeTransferCount)
+            } else {
+                stringResource(R.string.file_transfer_header)
+            },
             horizontalPadding = horizontalPadding,
         )
     }
@@ -736,7 +741,7 @@ private fun LazyListScope.workTransferSection(
                 MyFilterChip(
                     modifier = Modifier.padding(end = 8.dp),
                     selected = state.transferFilter == tab,
-                    label = { Text(tab.label) },
+                    label = { Text(stringResource(tab.labelRes)) },
                     onClick = { onEvent(FilePageEvent.SelectTransferFilter(tab)) },
                 )
             }
@@ -752,7 +757,7 @@ private fun LazyListScope.workTransferSection(
                 color = cardColor,
             ) {
                 Text(
-                    text = "暂无传输任务",
+                    text = stringResource(R.string.file_transfer_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
@@ -827,7 +832,11 @@ private fun LazyListScope.workTransferSection(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (state.transferBlockExpanded) "收起" else "查看全部 (${transferTasks.size})",
+                            text = if (state.transferBlockExpanded) {
+                                stringResource(R.string.file_action_collapse)
+                            } else {
+                                stringResource(R.string.file_action_view_all_count, transferTasks.size)
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -851,7 +860,7 @@ private fun LazyListScope.workTransferSection(
                         contentDescription = null,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "清空已完成")
+                    Text(text = stringResource(R.string.file_transfer_clear_completed))
                 }
             }
         }
@@ -867,7 +876,7 @@ private fun LazyListScope.workRecentSection(
 ) {
     item(key = "section_recent_header") {
         WorkSectionHeader(
-            title = "最近接收",
+            title = stringResource(R.string.file_recent_section_title),
             horizontalPadding = horizontalPadding,
         )
     }
@@ -892,10 +901,10 @@ private fun LazyListScope.workRecentSection(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                Text("选择会话")
+                                Text(stringResource(R.string.file_select_chat))
                             } else {
                                 Text(
-                                    text = "会话: ${selectedChat.name}",
+                                    text = stringResource(R.string.file_selected_chat_chip, selectedChat.name),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -915,7 +924,7 @@ private fun LazyListScope.workRecentSection(
                 MyFilterChip(
                     modifier = Modifier.padding(end = 8.dp),
                     selected = state.recentCategory == category,
-                    label = { Text(category.label) },
+                    label = { Text(stringResource(category.labelRes)) },
                     onClick = { onEvent(FilePageEvent.SelectRecentCategory(category)) },
                 )
             }
@@ -932,7 +941,7 @@ private fun LazyListScope.workRecentSection(
                 color = cardColor,
             ) {
                 Text(
-                    text = "暂无最近接收的视频或文件",
+                    text = stringResource(R.string.file_recent_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
@@ -1009,7 +1018,7 @@ private fun WorkSearchContent(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item(key = "search_category_header") {
-            WorkSectionHeader(title = "类型", horizontalPadding = horizontalPadding)
+            WorkSectionHeader(title = stringResource(R.string.file_filter_type), horizontalPadding = horizontalPadding)
         }
         item(key = "search_category_chips") {
             LazyRow(
@@ -1019,7 +1028,7 @@ private fun WorkSearchContent(
                 items(WorkFileCategory.entries) { cat ->
                     MyFilterChip(
                         selected = state.searchCategory == cat,
-                        label = { Text(cat.label) },
+                        label = { Text(stringResource(cat.labelRes)) },
                         onClick = { onEvent(FilePageEvent.SelectSearchCategory(cat)) },
                     )
                 }
@@ -1027,7 +1036,7 @@ private fun WorkSearchContent(
         }
 
         item(key = "search_source_header") {
-            WorkSectionHeader(title = "来源", horizontalPadding = horizontalPadding)
+            WorkSectionHeader(title = stringResource(R.string.file_filter_source), horizontalPadding = horizontalPadding)
         }
         item(key = "search_source_chips") {
             LazyRow(
@@ -1050,10 +1059,10 @@ private fun WorkSearchContent(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Text("选择会话")
+                                    Text(stringResource(R.string.file_select_chat))
                                 } else {
                                     Text(
-                                        text = "会话: ${selectedChat.name}",
+                                        text = stringResource(R.string.file_selected_chat_chip, selectedChat.name),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1095,7 +1104,7 @@ private fun WorkSearchContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "未找到匹配的视频或文件",
+                        text = stringResource(R.string.file_search_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1234,7 +1243,7 @@ private fun WorkCloudStatusCard(
                     IconButton(onClick = onRefreshClick) {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "刷新空间",
+                            contentDescription = stringResource(R.string.file_cd_refresh_storage),
                         )
                     }
                 }
@@ -1256,16 +1265,26 @@ private fun WorkCloudStatusCard(
             ) {
                 Text(
                     text = if (totalSpace > 0L) {
-                        "剩余 ${FileUtil.formatFileSize(remainingSpace)} / 共 ${FileUtil.formatFileSize(totalSpace)}"
+                        stringResource(
+                            R.string.file_cloud_remaining_of_total,
+                            FileUtil.formatFileSize(remainingSpace),
+                            FileUtil.formatFileSize(totalSpace),
+                        )
                     } else {
-                        "已使用 ${FileUtil.formatFileSize(usedSpace)}"
+                        stringResource(
+                            R.string.file_cloud_used_space,
+                            FileUtil.formatFileSize(usedSpace),
+                        )
                     },
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (appUsedSpace > 0L) {
                     Text(
-                        text = "Parabox 占用 ${FileUtil.formatFileSize(appUsedSpace)}",
+                        text = stringResource(
+                            R.string.file_cloud_parabox_used_space,
+                            FileUtil.formatFileSize(appUsedSpace),
+                        ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1465,20 +1484,34 @@ private fun TransferTaskItem(
                                 }
                             }
                             TransferStatus.PAUSED -> {
-                                append("已暂停")
+                                append(context.getString(R.string.file_status_paused))
                                 if (task.totalBytes > 0L) {
                                     val pct = ((task.transferredBytes * 100L) / task.totalBytes).coerceIn(0, 100)
                                     append(" ($pct%)")
                                 }
                             }
                             TransferStatus.COMPLETED -> {
-                                append(if (task.totalBytes > 0L) FileUtil.formatFileSize(task.totalBytes) else "已完成")
-                                if (isGoogleDrive) append(" · Google Drive")
+                                append(if (task.totalBytes > 0L) FileUtil.formatFileSize(task.totalBytes) else context.getString(R.string.file_transfer_tab_completed))
+                                if (isGoogleDrive) {
+                                    val providerName = context.getString(
+                                        if (task.destination == TransferDestination.ONEDRIVE) {
+                                            R.string.file_cloud_provider_onedrive
+                                        } else {
+                                            R.string.file_cloud_provider_google_drive
+                                        }
+                                    )
+                                    append(" · $providerName")
+                                }
                             }
                             TransferStatus.FAILED -> {
-                                append("失败: ${task.errorMessage ?: "未知错误"}")
+                                append(
+                                    context.getString(
+                                        R.string.file_transfer_failed_reason,
+                                        task.errorMessage ?: context.getString(R.string.file_unknown_error),
+                                    )
+                                )
                             }
-                            TransferStatus.CANCELLED -> append("已取消")
+                            TransferStatus.CANCELLED -> append(context.getString(R.string.file_status_cancelled))
                         }
                     }
                     Text(
@@ -1505,18 +1538,18 @@ private fun TransferTaskItem(
                     TransferStatus.RUNNING, TransferStatus.PENDING -> {
                         if (!isUpload) {
                             FilledTonalIconButton(onClick = onPause, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Outlined.Pause, contentDescription = "暂停", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Pause, contentDescription = stringResource(R.string.file_action_pause), modifier = Modifier.size(18.dp))
                             }
                         }
                         FilledTonalIconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "取消", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.file_action_cancel), modifier = Modifier.size(18.dp))
                         }
                     }
                     TransferStatus.PAUSED, TransferStatus.FAILED, TransferStatus.CANCELLED -> {
                         FilledTonalIconButton(onClick = onResume, modifier = Modifier.size(34.dp)) {
                             Icon(
                                 imageVector = if (task.status == TransferStatus.PAUSED) Icons.Outlined.PlayArrow else Icons.Outlined.Refresh,
-                                contentDescription = "继续/重试",
+                                contentDescription = stringResource(R.string.file_cd_resume_or_retry),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -1531,7 +1564,7 @@ private fun TransferTaskItem(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.MoreVert,
-                            contentDescription = "更多操作",
+                            contentDescription = stringResource(R.string.file_cd_more_actions),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1543,7 +1576,7 @@ private fun TransferTaskItem(
                     ) {
                         if (isCompleted && hasLocalFile) {
                             DropdownMenuItem(
-                                text = { Text("分享") },
+                                text = { Text(stringResource(R.string.file_action_share)) },
                                 leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -1552,7 +1585,7 @@ private fun TransferTaskItem(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("删除") },
+                            text = { Text(stringResource(R.string.file_action_delete)) },
                             leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -1560,7 +1593,7 @@ private fun TransferTaskItem(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("详细信息") },
+                            text = { Text(stringResource(R.string.file_action_details)) },
                             leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -1584,36 +1617,45 @@ private fun TransferTaskDetailDialog(
     val isGoogleDrive = task.destination == TransferDestination.GOOGLE_DRIVE
     val isOneDrive = task.destination == TransferDestination.ONEDRIVE
     val rows = buildList<Pair<String, String>> {
-        add("文件名" to task.fileName)
-        add("MIME" to task.mimeType)
-        add("大小" to if (task.totalBytes > 0L) FileUtil.formatFileSize(task.totalBytes) else FileUtil.formatFileSize(task.transferredBytes))
+        add(context.getString(R.string.file_detail_file_name) to task.fileName)
+        add(context.getString(R.string.file_detail_mime) to task.mimeType)
+        add(context.getString(R.string.file_detail_size) to if (task.totalBytes > 0L) FileUtil.formatFileSize(task.totalBytes) else FileUtil.formatFileSize(task.transferredBytes))
         add(
-            "传输方向" to when {
-                isUpload && isGoogleDrive -> "上传至 Google Drive"
-                isUpload && isOneDrive -> "上传至 Microsoft OneDrive"
-                isUpload -> "发送至会话"
-                else -> "下载到本地"
+            context.getString(R.string.file_detail_direction) to when {
+                isUpload && isGoogleDrive -> context.getString(R.string.file_direction_upload_gdrive)
+                isUpload && isOneDrive -> context.getString(R.string.file_direction_upload_onedrive)
+                isUpload -> context.getString(R.string.file_direction_send_to_chat)
+                else -> context.getString(R.string.file_action_download_to_local)
             }
         )
         add(
-            "状态" to when (task.status) {
-                TransferStatus.RUNNING, TransferStatus.PENDING -> "进行中 (${FileUtil.formatFileSize(task.transferredBytes)})"
-                TransferStatus.PAUSED -> "已暂停 (${FileUtil.formatFileSize(task.transferredBytes)})"
-                TransferStatus.COMPLETED -> "已完成"
-                TransferStatus.FAILED -> "失败：${task.errorMessage ?: "未知错误"}"
-                TransferStatus.CANCELLED -> "已取消"
-                else -> "未知"
+            context.getString(R.string.file_detail_status) to when (task.status) {
+                TransferStatus.RUNNING, TransferStatus.PENDING -> context.getString(
+                    R.string.file_status_in_progress_bytes,
+                    FileUtil.formatFileSize(task.transferredBytes),
+                )
+                TransferStatus.PAUSED -> context.getString(
+                    R.string.file_status_paused_bytes,
+                    FileUtil.formatFileSize(task.transferredBytes),
+                )
+                TransferStatus.COMPLETED -> context.getString(R.string.file_transfer_tab_completed)
+                TransferStatus.FAILED -> context.getString(
+                    R.string.file_transfer_failed_reason,
+                    task.errorMessage ?: context.getString(R.string.file_unknown_error),
+                )
+                TransferStatus.CANCELLED -> context.getString(R.string.file_status_cancelled)
+                else -> context.getString(R.string.file_unknown)
             }
         )
-        task.connectionName?.takeIf { it.isNotBlank() }?.let { add("来源连接" to it) }
-        task.chatName?.takeIf { it.isNotBlank() }?.let { add("来源会话" to it) }
-        add("创建时间" to task.createdAt.toFormattedTime(context))
+        task.connectionName?.takeIf { it.isNotBlank() }?.let { add(context.getString(R.string.file_detail_source_connection) to it) }
+        task.chatName?.takeIf { it.isNotBlank() }?.let { add(context.getString(R.string.file_detail_source_chat) to it) }
+        add(context.getString(R.string.file_detail_created_at) to task.createdAt.toFormattedTime(context))
     }
 
     com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(imageVector = Icons.Outlined.Info, contentDescription = null) },
-        title = { Text("详细信息") },
+        title = { Text(stringResource(R.string.file_action_details)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 rows.forEach { (label, value) ->
@@ -1639,7 +1681,7 @@ private fun TransferTaskDetailDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("关闭")
+                Text(stringResource(R.string.file_action_close))
             }
         },
     )
@@ -1879,7 +1921,7 @@ internal fun WorkMediaItemRow(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.PlayArrow,
-                                contentDescription = "播放",
+                                contentDescription = stringResource(R.string.file_cd_play),
                                 tint = Color.White,
                                 modifier = Modifier.size(14.dp),
                             )
@@ -1895,7 +1937,7 @@ internal fun WorkMediaItemRow(
                     ) {
                         Icon(
                             imageVector = fileIconForExtension(item.extension),
-                            contentDescription = item.category.label,
+                            contentDescription = stringResource(item.category.labelRes),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(22.dp),
                         )
@@ -1938,7 +1980,7 @@ internal fun WorkMediaItemRow(
                     }
                     // Prioritize type & size so they are never truncated by long group names
                     val typeAndSize = buildString {
-                        append(item.category.label)
+                        append(context.getString(item.category.labelRes))
                         if (item.fileSize > 0L) {
                             append(" · ")
                             append(FileUtil.formatFileSize(item.fileSize))
@@ -1983,7 +2025,7 @@ internal fun WorkMediaItemRow(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.MoreVert,
-                            contentDescription = "更多操作",
+                            contentDescription = stringResource(R.string.file_cd_more_actions),
                             tint = secondaryTextColor,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1997,7 +2039,7 @@ internal fun WorkMediaItemRow(
                         when (dlStatus) {
                             TransferStatus.RUNNING, TransferStatus.PENDING -> {
                                 DropdownMenuItem(
-                                    text = { Text("暂停下载") },
+                                    text = { Text(stringResource(R.string.file_action_pause_download)) },
                                     leadingIcon = { Icon(Icons.Outlined.Pause, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -2007,7 +2049,7 @@ internal fun WorkMediaItemRow(
                             }
                             TransferStatus.PAUSED -> {
                                 DropdownMenuItem(
-                                    text = { Text("继续下载") },
+                                    text = { Text(stringResource(R.string.file_action_resume_download)) },
                                     leadingIcon = { Icon(Icons.Outlined.PlayArrow, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -2018,7 +2060,7 @@ internal fun WorkMediaItemRow(
                             TransferStatus.COMPLETED -> {
                                 if (!downloadTask?.localUri.isNullOrBlank()) {
                                     DropdownMenuItem(
-                                        text = { Text("分享") },
+                                        text = { Text(stringResource(R.string.file_action_share)) },
                                         leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
                                         onClick = {
                                             menuExpanded = false
@@ -2028,7 +2070,7 @@ internal fun WorkMediaItemRow(
                                 }
                                 downloadTask?.let { t ->
                                     DropdownMenuItem(
-                                        text = { Text("删除") },
+                                        text = { Text(stringResource(R.string.file_action_delete)) },
                                         leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
                                         onClick = {
                                             menuExpanded = false
@@ -2039,7 +2081,7 @@ internal fun WorkMediaItemRow(
                             }
                             else -> {
                                 DropdownMenuItem(
-                                    text = { Text("下载到本地") },
+                                    text = { Text(stringResource(R.string.file_action_download_to_local)) },
                                     leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -2053,8 +2095,11 @@ internal fun WorkMediaItemRow(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (driveStatus == TransferStatus.COMPLETED) "重新上传到 Google Drive"
-                                        else "上传到 Google Drive"
+                                        if (driveStatus == TransferStatus.COMPLETED) {
+                                            stringResource(R.string.file_action_reupload_gdrive)
+                                        } else {
+                                            stringResource(R.string.file_action_upload_gdrive)
+                                        }
                                     )
                                 },
                                 leadingIcon = {
@@ -2075,7 +2120,7 @@ internal fun WorkMediaItemRow(
                         }
 
                         DropdownMenuItem(
-                            text = { Text("详细信息") },
+                            text = { Text(stringResource(R.string.file_action_details)) },
                             leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -2098,39 +2143,51 @@ private fun WorkMediaItemDetailDialog(
 ) {
     val context = LocalContext.current
     val rows = buildList<Pair<String, String>> {
-        add("文件名" to item.fileName)
+        add(context.getString(R.string.file_detail_file_name) to item.fileName)
         val typeText = buildString {
-            append(item.category.label)
+            append(context.getString(item.category.labelRes))
             if (item.extension.isNotBlank()) append(" (${item.extension.uppercase()})")
         }
-        add("类型" to typeText)
-        add("MIME" to item.mimeType)
-        add("大小" to if (item.fileSize > 0L) FileUtil.formatFileSize(item.fileSize) else "未知")
+        add(context.getString(R.string.file_filter_type) to typeText)
+        add(context.getString(R.string.file_detail_mime) to item.mimeType)
+        add(context.getString(R.string.file_detail_size) to if (item.fileSize > 0L) FileUtil.formatFileSize(item.fileSize) else context.getString(R.string.file_unknown))
         if (item.isVideo && item.durationMs > 0L) {
-            add("时长" to com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.formatDuration(item.durationMs))
+            add(context.getString(R.string.file_detail_duration) to com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.formatDuration(item.durationMs))
         }
         if (item.isVideo && item.width > 0 && item.height > 0) {
-            add("分辨率" to "${item.width} × ${item.height}")
+            add(context.getString(R.string.file_detail_resolution) to "${item.width} × ${item.height}")
         }
-        add("来源连接" to item.connectionName)
-        add("来源会话" to item.chatName)
-        add("接收时间" to item.timestamp.toFormattedTime(context))
+        add(context.getString(R.string.file_detail_source_connection) to item.connectionName)
+        add(context.getString(R.string.file_detail_source_chat) to item.chatName)
+        add(context.getString(R.string.file_detail_received_at) to item.timestamp.toFormattedTime(context))
         val downloadStatusText = when (downloadTask?.status) {
-            TransferStatus.RUNNING, TransferStatus.PENDING -> "下载中 (${FileUtil.formatFileSize(downloadTask.transferredBytes)})"
-            TransferStatus.PAUSED -> "已暂停 (${FileUtil.formatFileSize(downloadTask.transferredBytes)})"
-            TransferStatus.COMPLETED -> "已下载到本地"
-            TransferStatus.FAILED -> "下载失败：${downloadTask.errorMessage ?: "未知错误"}"
-            else -> "未下载"
+            TransferStatus.RUNNING, TransferStatus.PENDING -> context.getString(
+                R.string.file_status_downloading_bytes,
+                FileUtil.formatFileSize(downloadTask.transferredBytes),
+            )
+            TransferStatus.PAUSED -> context.getString(
+                R.string.file_status_paused_bytes,
+                FileUtil.formatFileSize(downloadTask.transferredBytes),
+            )
+            TransferStatus.COMPLETED -> context.getString(R.string.file_status_downloaded_to_local)
+            TransferStatus.FAILED -> context.getString(
+                R.string.file_status_download_failed_reason,
+                downloadTask.errorMessage ?: context.getString(R.string.file_unknown_error),
+            )
+            else -> context.getString(R.string.file_status_not_downloaded)
         }
-        add("本地状态" to downloadStatusText)
+        add(context.getString(R.string.file_detail_local_status) to downloadStatusText)
         if (driveUploadTask != null) {
             val driveText = when (driveUploadTask.status) {
-                TransferStatus.RUNNING, TransferStatus.PENDING -> "上传中"
-                TransferStatus.COMPLETED -> "已备份至 Google Drive"
-                TransferStatus.FAILED -> "上传失败：${driveUploadTask.errorMessage ?: "未知错误"}"
-                else -> "未上传"
+                TransferStatus.RUNNING, TransferStatus.PENDING -> context.getString(R.string.file_status_uploading)
+                TransferStatus.COMPLETED -> context.getString(R.string.file_status_backed_up_gdrive)
+                TransferStatus.FAILED -> context.getString(
+                    R.string.file_status_upload_failed_reason,
+                    driveUploadTask.errorMessage ?: context.getString(R.string.file_unknown_error),
+                )
+                else -> context.getString(R.string.file_status_not_uploaded)
             }
-            add("云端状态" to driveText)
+            add(context.getString(R.string.file_detail_cloud_status) to driveText)
         }
     }
 
@@ -2142,7 +2199,7 @@ private fun WorkMediaItemDetailDialog(
                 contentDescription = null,
             )
         },
-        title = { Text("详细信息") },
+        title = { Text(stringResource(R.string.file_action_details)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 rows.forEach { (label, value) ->
@@ -2168,7 +2225,7 @@ private fun WorkMediaItemDetailDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("关闭")
+                Text(stringResource(R.string.file_action_close))
             }
         },
     )
