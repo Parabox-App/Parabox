@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdk_msg_at_all_bracket">[@全員]</string>
+    <string name="pdk_msg_at_all">@全員</string>
+    <string name="pdk_msg_audio">[音声]</string>
+    <string name="pdk_msg_video">[動画]</string>
+    <string name="pdk_msg_file">[ファイル]%1$s</string>
+    <string name="pdk_msg_image">[画像]</string>
+    <string name="pdk_msg_location">[位置情報]</string>
+    <string name="pdk_msg_quote_reply">[引用返信]</string>
+    <string name="pdk_msg_forward">[転送メッセージ]</string>
+    <string name="pdk_msg_forward_with_label">[転送メッセージ] %1$s</string>
+    <string name="pdk_msg_chat_history">チャット履歴</string>
+    <string name="pdk_msg_generic">[メッセージ]</string>
+    <string name="pdk_msg_unsupported">[未対応のタイプ]</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdk_msg_at_all_bracket">[@All]</string>
+    <string name="pdk_msg_at_all">@All</string>
+    <string name="pdk_msg_audio">[Audio]</string>
+    <string name="pdk_msg_video">[Video]</string>
+    <string name="pdk_msg_file">[File]%1$s</string>
+    <string name="pdk_msg_image">[Image]</string>
+    <string name="pdk_msg_location">[Location]</string>
+    <string name="pdk_msg_quote_reply">[Quote Reply]</string>
+    <string name="pdk_msg_forward">[Merged Forward]</string>
+    <string name="pdk_msg_forward_with_label">[Merged Forward] %1$s</string>
+    <string name="pdk_msg_chat_history">Chat History</string>
+    <string name="pdk_msg_generic">[Message]</string>
+    <string name="pdk_msg_unsupported">[Unsupported]</string>
+</resources>

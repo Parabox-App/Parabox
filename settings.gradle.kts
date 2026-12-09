@@ -31,3 +31,6 @@ include(":extensionTdlib")
 if (file("extensionQq").exists()) {
     include(":extensionQq")
 }
+if (file("extensionWechat").exists()) {
+    include(":extensionWechat")
+}

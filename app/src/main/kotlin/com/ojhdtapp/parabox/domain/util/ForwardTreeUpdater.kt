@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.domain.util
 
+import android.content.Context
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement
 
@@ -9,10 +11,16 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement
  */
 object ForwardTreeUpdater {
 
+    @Volatile
+    internal var appContext: Context? = null
+
+    private val GENERIC_TITLES = setOf("聊天记录", "對話記錄", "Chat History", "チャット履歴")
+
     fun buildPreviewLines(
         nodes: List<ParaboxForward.ForwardNode>,
         maxLines: Int = 4,
     ): List<String> {
+        val placeholder = appContext?.getString(R.string.core_forward_message_placeholder) ?: "[消息]"
         return nodes.take(maxLines).map { node ->
             val sender = node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
                 ?: node.sender?.uid?.takeIf { it.isNotBlank() }
@@ -20,7 +28,7 @@ object ForwardTreeUpdater {
                 .joinToString(" ") { it.contentToString() }
                 .replace('\n', ' ')
                 .trim()
-                .ifBlank { "[消息]" }
+                .ifBlank { placeholder }
             if (sender != null) "$sender: $body" else body
         }
     }
@@ -30,13 +38,16 @@ object ForwardTreeUpdater {
         targetForwardId: String,
         loaded: ParaboxForward,
     ): ParaboxForward {
-        val resolvedTitle = existing?.title?.takeIf { it.isNotBlank() && it != "聊天记录" }
+        val ctx = appContext
+        val defaultTitle = ctx?.getString(R.string.core_forward_default_title) ?: "聊天记录"
+        val resolvedTitle = existing?.title?.takeIf { it.isNotBlank() && it !in GENERIC_TITLES }
             ?: loaded.title?.takeIf { it.isNotBlank() }
             ?: existing?.title?.takeIf { it.isNotBlank() }
-            ?: "聊天记录"
+            ?: defaultTitle
         val resolvedPreview = loaded.preview.takeIf { it.isNotEmpty() }
             ?: buildPreviewLines(loaded.list)
         val resolvedSummary = loaded.summary?.takeIf { it.isNotBlank() }
+            ?: ctx?.getString(R.string.core_forward_total_count_summary, loaded.list.size)
             ?: "共 ${loaded.list.size} 条转发消息"
         return ParaboxForward(
             list = loaded.list,

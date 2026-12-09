@@ -34,8 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
@@ -86,7 +88,7 @@ fun LabelDetailSettingPage(
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = state.labelDetailState.selected?.label ?: "标签",
+                        text = state.labelDetailState.selected?.label ?: stringResource(R.string.setting_category_labels),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -110,7 +112,7 @@ fun LabelDetailSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = state.labelDetailState.selected?.label ?: "标签",
+                            text = state.labelDetailState.selected?.label ?: stringResource(R.string.setting_category_labels),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -148,7 +150,7 @@ private fun Content(
 ) =
     LazyColumn(modifier = modifier) {
         item {
-            SettingHeader(text = "包括的会话")
+            SettingHeader(text = stringResource(R.string.setting_label_included_chats_header))
         }
         when (state.labelDetailState.loadState) {
             LoadState.LOADING -> {
@@ -173,7 +175,7 @@ private fun Content(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "加载时发生错误",
+                            text = stringResource(R.string.setting_load_error),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -191,7 +193,7 @@ private fun Content(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "没有会话",
+                                text = stringResource(R.string.setting_no_chats),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -216,12 +218,12 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "操作")
+            SettingHeader(text = stringResource(R.string.setting_header_actions))
         }
         item {
-            SettingItem(title = "添加会话", selected = false, layoutType = layoutType,
+            SettingItem(title = stringResource(R.string.setting_add_chat), selected = false, layoutType = layoutType,
                 leadingIcon = {
-                    Icon(imageVector = Icons.Outlined.AddComment, contentDescription = "添加会话", tint = MaterialTheme.colorScheme.onSurface)
+                    Icon(imageVector = Icons.Outlined.AddComment, contentDescription = stringResource(R.string.setting_add_chat), tint = MaterialTheme.colorScheme.onSurface)
                 }) {
                 onMainSharedEvent(MainSharedEvent.PickChat(
                     onDone = { chat ->
@@ -242,9 +244,9 @@ private fun Content(
             }
         }
         item {
-            SettingItem(title = "移除该标签", selected = false, layoutType = layoutType,
+            SettingItem(title = stringResource(R.string.setting_label_remove), selected = false, layoutType = layoutType,
                 leadingIcon = {
-                    Icon(imageVector = Icons.Outlined.Delete, contentDescription = "移除该标签", tint = MaterialTheme.colorScheme.onSurface)
+                    Icon(imageVector = Icons.Outlined.Delete, contentDescription = stringResource(R.string.setting_label_remove), tint = MaterialTheme.colorScheme.onSurface)
                 }) {
                 if (state.labelDetailState.selected != null) {
                     onMainSharedEvent(MainSharedEvent.OnChatFilterRemoved(state.labelDetailState.selected))

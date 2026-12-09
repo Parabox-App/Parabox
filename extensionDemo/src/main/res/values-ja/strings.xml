@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parabox 拡張機能デモ</string>
+    <string name="greeting_hello">こんにちは、%1$s！</string>
+    <string name="demo_preview_name">Parabox デモ拡張機能 (PEP v2)</string>
+    <string name="demo_preview_desc">別プロセス gRPC-Binder サンプル拡張機能（エコー＆メディアテスト）</string>
+    <string name="demo_extension_name">Demo Echo (PEP v2)</string>
+    <string name="demo_extension_description">別プロセス gRPC-Binder エコー＆メディア転送テスト拡張機能</string>
+    <string name="demo_default_bot_name">PEP v2 Echo Bot</string>
+    <string name="demo_init_bot_name_title">エコーボット名を設定</string>
+    <string name="demo_init_bot_name_description">チャットに表示される送信者のニックネーム</string>
+    <string name="demo_init_bot_name_label">ボット名</string>
+    <string name="demo_init_echo_image_title">プロセス間テスト画像を添付</string>
+    <string name="demo_init_echo_image_description">有効にすると、返信時に FileProvider 経由でプロセスをまたいでテスト画像を1枚添付します</string>
+    <string name="demo_config_category_title">デモ設定</string>
+    <string name="demo_config_category_description">PEP v2 別プロセス拡張機能の設定</string>
+    <string name="demo_config_bot_name_title">ボット名</string>
+    <string name="demo_config_bot_name_description">エコーメッセージ送信者の表示名</string>
+    <string name="demo_config_bot_name_label">名前</string>
+    <string name="demo_config_echo_image_title">テスト画像を添付</string>
+    <string name="demo_config_echo_image_description">プロセス間での FileProvider URI 権限付与をテストします</string>
+    <string name="demo_error_bot_name_empty">ボット名は空にできません</string>
+    <string name="demo_welcome_message">別プロセスの gRPC-Binder 経由で接続しました（PID=%1$d）。任意のテキストを送信してエコーをテストしてください。</string>
+    <string name="demo_echo_reply">[%1$s | PID=%2$d] エコー：%3$s</string>
+</resources>

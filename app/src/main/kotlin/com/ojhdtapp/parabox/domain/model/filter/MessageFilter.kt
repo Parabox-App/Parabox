@@ -36,7 +36,9 @@ sealed class MessageFilter(
                 if (sentByMeOnly) message.sentByMe else message.senderId == senderId
             }
         ) {
-            override val label = if (sentByMeOnly) "来自我" else "来自${senderName}"
+            override fun getLabel(context: Context): String =
+                if (sentByMeOnly) context.getString(R.string.msg_filter_from_me)
+                else context.getString(R.string.msg_filter_from_sender, senderName)
         }
     }
 
@@ -58,7 +60,8 @@ sealed class MessageFilter(
                 message.chatId == chatId
             }
         ) {
-            override val label = "属于${chatName}"
+            override fun getLabel(context: Context): String =
+                context.getString(R.string.msg_filter_in_chat, chatName)
         }
     }
 

@@ -100,8 +100,13 @@ fun GuideWelcomePage(
             confirmButton = {},
             text = {
                 Column {
-                    NormalPreference(title = "中文（中国）") {
+                    NormalPreference(title = "简体中文") {
                         val appLocale: LocaleListCompat = LocaleListCompat.forLanguageTags("zh-CN")
+                        AppCompatDelegate.setApplicationLocales(appLocale)
+                        showLanguageDialog = false
+                    }
+                    NormalPreference(title = "繁體中文（香港）") {
+                        val appLocale: LocaleListCompat = LocaleListCompat.forLanguageTags("zh-HK")
                         AppCompatDelegate.setApplicationLocales(appLocale)
                         showLanguageDialog = false
                     }

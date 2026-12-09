@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat.video
 
+import com.ojhdtapp.parabox.R
+
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -48,6 +50,8 @@ import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityOptionsCompat
@@ -202,18 +206,18 @@ class VideoPlayerActivity : AppCompatActivity() {
                                     TransferStatus.RUNNING, TransferStatus.PENDING -> {
                                         transferManager.pauseTransfer(task.taskId)
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(this@VideoPlayerActivity, "已暂停下载", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(this@VideoPlayerActivity, getString(R.string.msg_download_paused), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                     TransferStatus.PAUSED -> {
                                         transferManager.resumeTransfer(task.taskId)
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(this@VideoPlayerActivity, "继续下载视频", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(this@VideoPlayerActivity, getString(R.string.msg_resume_video_download), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                     TransferStatus.COMPLETED -> {
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(this@VideoPlayerActivity, "视频已下载到本地", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(this@VideoPlayerActivity, getString(R.string.msg_video_downloaded_local), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                     else -> {
@@ -225,7 +229,7 @@ class VideoPlayerActivity : AppCompatActivity() {
                                             mediaType = TransferMediaType.VIDEO,
                                         )
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(this@VideoPlayerActivity, "已加入下载队列，可在「工作」页查看进度", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(this@VideoPlayerActivity, getString(R.string.msg_added_to_download_queue), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }
@@ -401,8 +405,8 @@ class VideoPlayerActivity : AppCompatActivity() {
         return listOf(
             RemoteAction(
                 Icon.createWithResource(this, android.R.drawable.ic_media_rew),
-                "快退 10 秒",
-                "快退 10 秒",
+                getString(R.string.msg_rewind_10s),
+                getString(R.string.msg_rewind_10s),
                 rewindIntent,
             ),
             RemoteAction(
@@ -410,14 +414,14 @@ class VideoPlayerActivity : AppCompatActivity() {
                     this,
                     if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                 ),
-                if (isPlaying) "暂停" else "播放",
-                if (isPlaying) "暂停" else "播放",
+                getString(if (isPlaying) R.string.msg_pause else R.string.msg_play),
+                getString(if (isPlaying) R.string.msg_pause else R.string.msg_play),
                 playPauseIntent,
             ),
             RemoteAction(
                 Icon.createWithResource(this, android.R.drawable.ic_media_ff),
-                "快进 10 秒",
-                "快进 10 秒",
+                getString(R.string.msg_forward_10s),
+                getString(R.string.msg_forward_10s),
                 forwardIntent,
             ),
         )
@@ -515,6 +519,7 @@ private fun VideoPlayerScreen(
     onVideoBoundsChanged: (Rect) -> Unit,
     onControlsVisibilityChanged: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     var controlsVisible by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
     var playbackState by remember { mutableIntStateOf(player.playbackState) }
@@ -554,9 +559,9 @@ private fun VideoPlayerScreen(
                     cause = cause.cause
                 }
                 playbackError = if (isPermissionDenied) {
-                    "本地视频文件权限已过期或已被移除"
+                    context.getString(R.string.msg_local_video_expired_or_removed)
                 } else {
-                    error.localizedMessage ?: "视频播放失败"
+                    error.localizedMessage ?: context.getString(R.string.msg_video_playback_failed)
                 }
             }
         }
@@ -697,7 +702,7 @@ private fun VideoPlayerScreen(
         // M3 Error card
         if (playbackError != null && !isInPipMode) {
             VideoErrorCard(
-                message = playbackError ?: "视频播放失败",
+                message = playbackError ?: stringResource(R.string.msg_video_playback_failed),
                 onRetry = {
                     playbackError = null
                     player.prepare()

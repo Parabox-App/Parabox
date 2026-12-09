@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import android.os.Build
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -73,6 +76,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,11 +87,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -108,10 +119,19 @@ import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.MessagePageViewModel
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
 import com.ojhdtapp.parabox.ui.message.chat.top_bar.NormalChatTopBar
+import com.ojhdtapp.parabox.ui.theme.LocalDarkTheme
+import com.ojhdtapp.parabox.ui.theme.MonetThemeGenerator
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.VerticalDragType
 import com.origeek.imageViewer.previewer.rememberPreviewerState
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -326,6 +346,7 @@ fun NormalChatPage(
     onEvent: (e: MessagePageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val systemUiController = LocalSystemUiController.current
@@ -545,13 +566,24 @@ fun NormalChatPage(
     var highlightedMessageUid by remember { mutableStateOf<String?>(null) }
     var highlightJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
+    fun matchesQuoteUid(messageUid: String, quoteUid: String): Boolean {
+        if (messageUid == quoteUid) return true
+        // QQ and similar protocols may encode quote target as "<chatUid>:<seq>:0" while the
+        // stored message uid includes a non-zero random suffix "<chatUid>:<seq>:<random>".
+        if (quoteUid.endsWith(":0")) {
+            val prefix = quoteUid.removeSuffix("0")
+            if (prefix.length > 2 && messageUid.startsWith(prefix)) return true
+        }
+        return messageUid.startsWith("$quoteUid:")
+    }
+
     val resolveQuoteFallback: (String) -> Pair<String?, String>? = remember(messageLazyPagingItems) {
         { quoteUid ->
             val snapshot = messageLazyPagingItems.itemSnapshotList
             var found: Pair<String?, String>? = null
             for (i in 0 until snapshot.size) {
                 val entry = snapshot[i] as? ChatPageUiModel.MessageWithSender ?: continue
-                if (entry.message.uid == quoteUid) {
+                if (matchesQuoteUid(entry.message.uid, quoteUid)) {
                     found = entry.sender.name to entry.message.contentString
                     break
                 }
@@ -560,24 +592,96 @@ fun NormalChatPage(
         }
     }
 
+    val itemSnapshot = messageLazyPagingItems.itemSnapshotList
+    val enableImageStack = mainSharedState.datastore.enableImageStack
+    val imageStackSlots = remember(itemSnapshot, enableImageStack) {
+        if (enableImageStack) {
+            MessageImageStackGrouper.computeCrossMessageStacks(itemSnapshot)
+        } else {
+            emptyMap()
+        }
+    }
+    val hapticFeedback = LocalHapticFeedback.current
+
+    fun handleAtClick(pkg: String, at: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAt) {
+        val hasValidUid = at.target.uid.isNotBlank() && at.target.uid != "0"
+        val cachedContact = if (hasValidUid) {
+            (state.chatDetail.atCache["$pkg${at.target.uid}"] as? com.ojhdtapp.parabox.core.util.Resource.Success)?.data
+        } else {
+            null
+        }
+        if (cachedContact != null) {
+            onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(cachedContact.contactId))
+        } else {
+            onMainSharedEvent(
+                MainSharedEvent.LoadContactDetailDialogByPlatformInfo(
+                    pkg = pkg,
+                    uid = at.target.uid,
+                    fallbackName = at.target.basicInfo.name?.removePrefix("@")?.trim()?.takeIf { it.isNotBlank() },
+                    chatId = state.chatDetail.chat?.chatId,
+                    onNotFound = {
+                        snackBarJob?.cancel()
+                        snackBarJob = coroutineScope.launch {
+                            snackBarHostState.showSnackbar(
+                                message = context.getString(R.string.msg_contact_info_not_found),
+                                withDismissAction = true,
+                            )
+                        }
+                    },
+                )
+            )
+        }
+    }
+
+    fun handleAvatarLongClick(contact: com.ojhdtapp.parabox.domain.model.Contact) {
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        onEvent(MessagePageEvent.InsertAtMention(contact))
+        runCatching { editorRequester.requestFocus() }
+    }
+    var activeEntitySheet by remember {
+        mutableStateOf<Pair<com.ojhdtapp.parabox.domain.service.entity_extraction.ExtractedEntity, String>?>(null)
+    }
+
+    activeEntitySheet?.let { (entity, msgText) ->
+        EntityActionBottomSheet(
+            entity = entity,
+            messageContextText = msgText,
+            onDismiss = { activeEntitySheet = null },
+            onCopyText = { text -> onEvent(MessagePageEvent.CopyTextToClipboard(text)) },
+            onOpenContact = { contactId ->
+                onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(contactId))
+            },
+            onSearchInApp = { query ->
+                onEvent(MessagePageEvent.ToggleChatSearch(true))
+                onEvent(MessagePageEvent.UpdateChatSearchQuery(query))
+                onEvent(MessagePageEvent.SubmitChatSearch)
+            },
+        )
+    }
+
     fun jumpToMessageByUid(targetUid: String) {
         coroutineScope.launch {
             val snapshot = messageLazyPagingItems.itemSnapshotList
             var targetIndex = -1
+            var matchedMessageUid = targetUid
             for (i in 0 until snapshot.size) {
                 val entry = snapshot[i] as? ChatPageUiModel.MessageWithSender ?: continue
-                if (entry.message.uid == targetUid) {
-                    targetIndex = i
+                if (matchesQuoteUid(entry.message.uid, targetUid)) {
+                    targetIndex = when (val slot = imageStackSlots[i]) {
+                        is ImageStackSlot.Member -> slot.headIndexInPaging
+                        else -> i
+                    }
+                    matchedMessageUid = entry.message.uid
                     break
                 }
             }
             if (targetIndex >= 0) {
                 lazyListState.animateScrollToItem(targetIndex)
                 highlightJob?.cancel()
-                highlightedMessageUid = targetUid
+                highlightedMessageUid = matchedMessageUid
                 highlightJob = launch {
                     delay(1500)
-                    if (highlightedMessageUid == targetUid) {
+                    if (highlightedMessageUid == matchedMessageUid) {
                         highlightedMessageUid = null
                     }
                 }
@@ -585,7 +689,7 @@ fun NormalChatPage(
                 snackBarJob?.cancel()
                 snackBarJob = launch {
                     snackBarHostState.showSnackbar(
-                        message = "原消息不在当前已加载记录中",
+                        message = context.getString(R.string.msg_original_msg_not_loaded),
                         withDismissAction = true,
                     )
                 }
@@ -642,7 +746,7 @@ fun NormalChatPage(
                 snackBarJob?.cancel()
                 snackBarJob = launch {
                     snackBarHostState.showSnackbar(
-                        message = "未能定位到目标消息",
+                        message = context.getString(R.string.msg_cannot_locate_target_msg),
                         withDismissAction = true,
                     )
                 }
@@ -703,16 +807,130 @@ fun NormalChatPage(
     }
 
     val composerBackground = MaterialTheme.colorScheme.surfaceContainer
-    Box(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
+    val isDarkTheme = LocalDarkTheme.current
+    val chatBackgroundUri = mainSharedState.datastore.chatBackgroundUri
+    val hasCustomBackground = chatBackgroundUri.isNotBlank()
+    val useTransparentBlur = hasCustomBackground && mainSharedState.datastore.enableChatBackgroundBlur
+    val barTintAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.32f else 0.62f
+    val topBarUseLightContent = remember(
+        useTransparentBlur,
+        mainSharedState.datastore.chatBackgroundTopLuminance,
+        isDarkTheme,
+        composerBackground,
+        barTintAlpha,
     ) {
+        val topLum = mainSharedState.datastore.chatBackgroundTopLuminance
+        if (!useTransparentBlur || topLum == null) {
+            null
+        } else {
+            MonetThemeGenerator.shouldUseLightContentOnBlurBar(
+                regionLuminance = topLum,
+                isDarkTheme = isDarkTheme,
+                barTintColor = composerBackground,
+                barTintAlpha = barTintAlpha,
+            )
+        }
+    }
+    val bottomBarUseLightContent = remember(
+        useTransparentBlur,
+        mainSharedState.datastore.chatBackgroundBottomLuminance,
+        isDarkTheme,
+        composerBackground,
+        barTintAlpha,
+    ) {
+        val bottomLum = mainSharedState.datastore.chatBackgroundBottomLuminance
+        if (!useTransparentBlur || bottomLum == null) {
+            null
+        } else {
+            MonetThemeGenerator.shouldUseLightContentOnBlurBar(
+                regionLuminance = bottomLum,
+                isDarkTheme = isDarkTheme,
+                barTintColor = composerBackground,
+                barTintAlpha = barTintAlpha,
+            )
+        }
+    }
+    DisposableEffect(useTransparentBlur, topBarUseLightContent, chatSearchState.isActive) {
+        val useLight = topBarUseLightContent
+        if (useTransparentBlur && !chatSearchState.isActive && useLight != null) {
+            systemUiController.setStatusBarColor(isLight = !useLight)
+        } else {
+            systemUiController.reset()
+        }
+        onDispose {
+            systemUiController.reset()
+        }
+    }
+    val chatHazeState = rememberHazeState()
+    val chatBarBlurStyle = remember(composerBackground) {
+        HazeStyle(
+            backgroundColor = composerBackground,
+            blurRadius = 20.dp,
+            noiseFactor = 0f,
+            tint = HazeTint(composerBackground.copy(alpha = 0.32f)),
+        )
+    }
+    @OptIn(ExperimentalHazeApi::class)
+    fun Modifier.chatBarBlurSurface(): Modifier {
+        return if (!useTransparentBlur) {
+            this.background(composerBackground)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            this.hazeEffect(state = chatHazeState, style = chatBarBlurStyle) {
+                this.inputScale = HazeInputScale.Fixed(0.5f)
+            }
+        } else {
+            this.background(composerBackground.copy(alpha = 0.62f))
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { size ->
+                if (size.width > 0 && size.height > 0) {
+                    onMainSharedEvent(
+                        MainSharedEvent.UpdateChatViewportAspectRatio(
+                            size.width.toFloat() / size.height.toFloat(),
+                        )
+                    )
+                }
+            }
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        if (hasCustomBackground) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (useTransparentBlur) Modifier.hazeSource(chatHazeState, zIndex = 0f)
+                        else Modifier,
+                    ),
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(chatBackgroundUri)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = "chat_background",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (isDarkTheme) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.25f)),
+                    )
+                }
+            }
+        }
         // Draw the composer surface behind the transparent system navigation bar.
         Spacer(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsBottomHeight(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .background(composerBackground),
+                .chatBarBlurSurface(),
         )
         BoxWithConstraints(
             modifier = Modifier
@@ -731,6 +949,9 @@ fun NormalChatPage(
                         chatDetail = state.chatDetail,
                         layoutType = layoutType,
                         shouldDisplayAvatar = mainSharedState.datastore.displayAvatarOnTopAppBar,
+                        useTransparentBlur = useTransparentBlur,
+                        useLightContentOnBlur = topBarUseLightContent,
+                        hazeState = chatHazeState,
                         onNavigateBack = {
                             if (state.chatDetail.selectedMessageList.isNotEmpty()) {
                                 onEvent(MessagePageEvent.ClearSelectedMessage)
@@ -748,13 +969,25 @@ fun NormalChatPage(
                         onEvent = onEvent,
                     )
                 },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
             ) { paddingValues ->
+                val topOverlayPadding = if (useTransparentBlur && showHeader) {
+                    paddingValues.calculateTopPadding()
+                } else {
+                    0.dp
+                }
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(paddingValues)
-                        .consumeWindowInsets(paddingValues)
+                        .then(
+                            if (useTransparentBlur) {
+                                Modifier.consumeWindowInsets(paddingValues)
+                            } else {
+                                Modifier
+                                    .padding(paddingValues)
+                                    .consumeWindowInsets(paddingValues)
+                            },
+                        )
                         .then(
                             if (showHeader) Modifier else Modifier.windowInsetsPadding(
                                 WindowInsets.statusBars.union(WindowInsets.displayCutout)
@@ -773,7 +1006,7 @@ fun NormalChatPage(
                         },
                         sheetContent = {
                             Crossfade(
-                                modifier = Modifier.background(composerBackground),
+                                modifier = Modifier.chatBarBlurSurface(),
                                 targetState = state.chatDetail.editAreaState.mode == EditAreaMode.LOCATION_PICKER,
                                 label = "location toolbar",
                             ) { isLocationPicker ->
@@ -797,22 +1030,22 @@ fun NormalChatPage(
                         predictiveBackEnabled = transientBackAction == null && !previewerState.canClose,
                         sheetHeight = sheetHeight,
                     ) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                val showLiveRecordingBubble = editState.mode == EditAreaMode.AUDIO_RECORDER &&
-                                    editState.audioRecorderState !is AudioRecorderState.Ready
-                                LaunchedEffect(showLiveRecordingBubble) {
-                                    if (showLiveRecordingBubble) {
-                                        lazyListState.animateScrollToItem(0)
-                                    }
-                                }
-                                SelectionContainer(modifier = Modifier.fillMaxSize()) {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize().then(imeScrollModifier),
-                                        state = lazyListState,
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        reverseLayout = true,
-                                    ) {
+                        val showLiveRecordingBubble = editState.mode == EditAreaMode.AUDIO_RECORDER &&
+                            editState.audioRecorderState !is AudioRecorderState.Ready
+                        LaunchedEffect(showLiveRecordingBubble) {
+                            if (showLiveRecordingBubble) {
+                                lazyListState.animateScrollToItem(0)
+                            }
+                        }
+
+                        val messageListContent: @Composable (Modifier, PaddingValues) -> Unit = { listContainerModifier, listPadding ->
+                            SelectionContainer(modifier = listContainerModifier) {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize().then(imeScrollModifier),
+                                    state = lazyListState,
+                                    contentPadding = listPadding,
+                                    reverseLayout = true,
+                                ) {
                                         if (showLiveRecordingBubble) {
                                             item(key = "live_recording_audio_bubble") {
                                                 com.ojhdtapp.parabox.ui.message.chat.contents_layout.LiveRecordingAudioBubble(
@@ -830,46 +1063,103 @@ fun NormalChatPage(
                                             val item = messageLazyPagingItems[it]
                                             when (item) {
                                                 is ChatPageUiModel.MessageWithSender -> {
-                                                    val before = messageLazyPagingItems.peek(it + 1)
-                                                    val after = if (it > 0) messageLazyPagingItems.peek(it - 1) else null
-                                                    MessageItem(
-                                                        state = state.chatDetail,
-                                                        messageWithSender = item,
-                                                        previewerState = previewerState,
-                                                        isFirst = !((before as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
-                                                            item.sender,
-                                                        ) ?: false),
-                                                        isLast = !((after as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
-                                                            item.sender,
-                                                        ) ?: false),
-                                                        isHighlighted = highlightedMessageUid != null &&
-                                                            (item.message.uid == highlightedMessageUid ||
-                                                                item.message.messageId.toString() == highlightedMessageUid),
-                                                        shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
-                                                        onImageClick = { elementId ->
-                                                            coroutineScope.launch {
-                                                                refreshImageSnapshotList(
-                                                                    elementId = elementId,
-                                                                    oldList = state.chatDetail.imagePreviewerState.imageSnapshotList,
-                                                                    messageLazyPagingItems = messageLazyPagingItems,
-                                                                    onEvent = onEvent,
-                                                                )
+                                                    when (val stackSlot = imageStackSlots[it]) {
+                                                        is ImageStackSlot.Member -> Unit
+                                                        is ImageStackSlot.Head -> {
+                                                            val before = messageLazyPagingItems.peek(stackSlot.oldestIndexInPaging + 1)
+                                                            val after = if (stackSlot.newestIndexInPaging > 0) {
+                                                                messageLazyPagingItems.peek(stackSlot.newestIndexInPaging - 1)
+                                                            } else null
+                                                            val stackHighlighted = highlightedMessageUid != null && stackSlot.messages.any { entry ->
+                                                                entry.message.uid == highlightedMessageUid ||
+                                                                    entry.message.messageId.toString() == highlightedMessageUid
                                                             }
-                                                        },
-                                                        onQuoteReplyClick = { quoteUid ->
-                                                            jumpToMessageByUid(quoteUid)
-                                                        },
-                                                        resolveQuoteFallback = resolveQuoteFallback,
-                                                        onAvatarClick = {
-                                                            onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(item.sender.contactId))
-                                                        },
-                                                        onAvatarLongClick = {},
-                                                        onEvent = onEvent,
-                                                    )
+                                                            MessageImageStackItem(
+                                                                state = state.chatDetail,
+                                                                head = stackSlot,
+                                                                previewerState = previewerState,
+                                                                isFirst = !((before as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
+                                                                    item.sender,
+                                                                ) ?: false),
+                                                                isLast = !((after as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
+                                                                    item.sender,
+                                                                ) ?: false),
+                                                                isHighlighted = stackHighlighted,
+                                                                shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
+                                                                onImageClick = { elementId ->
+                                                                    coroutineScope.launch {
+                                                                        refreshImageSnapshotList(
+                                                                            elementId = elementId,
+                                                                            oldList = state.chatDetail.imagePreviewerState.imageSnapshotList,
+                                                                            messageLazyPagingItems = messageLazyPagingItems,
+                                                                            onEvent = onEvent,
+                                                                        )
+                                                                    }
+                                                                },
+                                                                onAvatarClick = {
+                                                                    onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(item.sender.contactId))
+                                                                },
+                                                                onAvatarLongClick = {
+                                                                    handleAvatarLongClick(item.sender)
+                                                                },
+                                                                onEvent = onEvent,
+                                                            )
+                                                        }
+                                                        null -> {
+                                                            val before = messageLazyPagingItems.peek(it + 1)
+                                                            val after = if (it > 0) messageLazyPagingItems.peek(it - 1) else null
+                                                            MessageItem(
+                                                                state = state.chatDetail,
+                                                                messageWithSender = item,
+                                                                previewerState = previewerState,
+                                                                isFirst = !((before as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
+                                                                    item.sender,
+                                                                ) ?: false),
+                                                                isLast = !((after as? ChatPageUiModel.MessageWithSender)?.sender?.platformEqual(
+                                                                    item.sender,
+                                                                ) ?: false),
+                                                                isHighlighted = highlightedMessageUid != null &&
+                                                                    (item.message.uid == highlightedMessageUid ||
+                                                                        item.message.messageId.toString() == highlightedMessageUid),
+                                                                shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
+                                                                enableImageStack = enableImageStack,
+                                                                onImageClick = { elementId ->
+                                                                    coroutineScope.launch {
+                                                                        refreshImageSnapshotList(
+                                                                            elementId = elementId,
+                                                                            oldList = state.chatDetail.imagePreviewerState.imageSnapshotList,
+                                                                            messageLazyPagingItems = messageLazyPagingItems,
+                                                                            onEvent = onEvent,
+                                                                        )
+                                                                    }
+                                                                },
+                                                                onQuoteReplyClick = { quoteUid ->
+                                                                    jumpToMessageByUid(quoteUid)
+                                                                },
+                                                                resolveQuoteFallback = resolveQuoteFallback,
+                                                                onAvatarClick = {
+                                                                    onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(item.sender.contactId))
+                                                                },
+                                                                onAvatarLongClick = {
+                                                                    handleAvatarLongClick(item.sender)
+                                                                },
+                                                                enableEntityExtraction = mainSharedState.datastore.enableEntityExtraction,
+                                                                entityExtractionEngine = viewModel.entityExtractionEngine,
+                                                                onEntityClick = { entity, msgText ->
+                                                                    activeEntitySheet = entity to msgText
+                                                                },
+                                                                onAtClick = ::handleAtClick,
+                                                                onEvent = onEvent,
+                                                            )
+                                                        }
+                                                    }
                                                 }
 
                                                 is ChatPageUiModel.Divider -> {
-                                                    TimeDivider(timestamp = item.timestamp)
+                                                    TimeDivider(
+                                                        timestamp = item.timestamp,
+                                                        hasCustomBackground = hasCustomBackground,
+                                                    )
                                                 }
 
                                                 else -> Unit
@@ -907,7 +1197,7 @@ fun NormalChatPage(
                                                                 }
                                                             }
                                                         ) {
-                                                            Text(text = "历史消息加载失败，点击重试")
+                                                            Text(text = stringResource(R.string.msg_history_load_failed_retry))
                                                         }
                                                     }
                                                 }
@@ -919,6 +1209,23 @@ fun NormalChatPage(
                                         }
                                     }
                                 }
+                            }
+
+                        if (useTransparentBlur) {
+                            var editAreaHeightPx by remember { mutableIntStateOf(0) }
+                            val editAreaHeightDp = with(density) { editAreaHeightPx.toDp() }
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                messageListContent(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .hazeSource(chatHazeState, zIndex = 1f),
+                                    PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = topOverlayPadding,
+                                        bottom = editAreaHeightDp,
+                                    ),
+                                )
                                 androidx.compose.animation.AnimatedVisibility(
                                     modifier = Modifier.align(Alignment.BottomEnd),
                                     visible = fabExtended,
@@ -926,7 +1233,10 @@ fun NormalChatPage(
                                     exit = slideOutHorizontally { it * 2 },
                                 ) {
                                     FloatingActionButton(
-                                        modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
+                                        modifier = Modifier.padding(
+                                            end = 16.dp,
+                                            bottom = editAreaHeightDp + 16.dp,
+                                        ),
                                         onClick = {
                                             coroutineScope.launch {
                                                 lazyListState.animateScrollToItem(0)
@@ -936,22 +1246,69 @@ fun NormalChatPage(
                                         Icon(imageVector = Icons.Outlined.ArrowDownward, contentDescription = "to_latest")
                                     }
                                 }
+                                EditArea(
+                                    containerModifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .onSizeChanged { editAreaHeightPx = it.height },
+                                    useTransparentBlur = true,
+                                    useLightContentOnBlur = bottomBarUseLightContent,
+                                    hazeState = chatHazeState,
+                                    compact = compact,
+                                    editorRequester = editorRequester,
+                                    previewerState = previewerState,
+                                    reversePreviewLayout = !state.chatDetail.infoAreaState.expanded,
+                                    onEditorFocusChanged = { editorFocused = it },
+                                    state = editState,
+                                    onQuoteReplyClick = { quoteUid ->
+                                        jumpToMessageByUid(quoteUid)
+                                    },
+                                    onEvent = onEvent,
+                                )
                             }
+                        } else {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    messageListContent(
+                                        Modifier.fillMaxSize(),
+                                        PaddingValues(horizontal = 16.dp),
+                                    )
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        modifier = Modifier.align(Alignment.BottomEnd),
+                                        visible = fabExtended,
+                                        enter = slideInHorizontally { it * 2 },
+                                        exit = slideOutHorizontally { it * 2 },
+                                    ) {
+                                        FloatingActionButton(
+                                            modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
+                                            onClick = {
+                                                coroutineScope.launch {
+                                                    lazyListState.animateScrollToItem(0)
+                                                }
+                                            },
+                                        ) {
+                                            Icon(imageVector = Icons.Outlined.ArrowDownward, contentDescription = "to_latest")
+                                        }
+                                    }
+                                }
 
-                            EditArea(
-                                modifier = Modifier.background(composerBackground),
-                                compact = compact,
-                                editorRequester = editorRequester,
-                                onEditorFocusChanged = { editorFocused = it },
-                                state = editState,
-                                onQuoteReplyClick = { quoteUid ->
-                                    jumpToMessageByUid(quoteUid)
-                                },
-                                onEvent = onEvent,
-                            )
+                                EditArea(
+                                    modifier = Modifier.background(composerBackground),
+                                    compact = compact,
+                                    editorRequester = editorRequester,
+                                    previewerState = previewerState,
+                                    reversePreviewLayout = !state.chatDetail.infoAreaState.expanded,
+                                    onEditorFocusChanged = { editorFocused = it },
+                                    state = editState,
+                                    onQuoteReplyClick = { quoteUid ->
+                                        jumpToMessageByUid(quoteUid)
+                                    },
+                                    onEvent = onEvent,
+                                )
+                            }
                         }
                     }
                     AnimatedVisibility(
+                        modifier = Modifier.padding(top = topOverlayPadding),
                         visible = chatSearchState.isActive,
                         enter = expandVertically(
                             animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
@@ -1017,7 +1374,7 @@ fun NormalChatPage(
         if (forwardState.showModeDialog) {
             AlertDialog(
                 onDismissRequest = { onEvent(MessagePageEvent.DismissForwardFlow) },
-                title = { Text(text = "选择转发方式") },
+                title = { Text(text = stringResource(R.string.msg_select_forward_mode)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         ListItem(
@@ -1027,8 +1384,8 @@ fun NormalChatPage(
                                 .clickable {
                                     onEvent(MessagePageEvent.SelectForwardMode(MessagePageState.ForwardMode.INDIVIDUAL))
                                 },
-                            headlineContent = { Text(text = "逐条转发") },
-                            supportingContent = { Text(text = "将选中的 ${forwardState.pendingMessages.size} 条消息依次发送") },
+                            headlineContent = { Text(text = stringResource(R.string.msg_forward_one_by_one)) },
+                            supportingContent = { Text(text = stringResource(R.string.msg_forward_one_by_one_desc, forwardState.pendingMessages.size)) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                         ListItem(
@@ -1038,8 +1395,8 @@ fun NormalChatPage(
                                 .clickable {
                                     onEvent(MessagePageEvent.SelectForwardMode(MessagePageState.ForwardMode.MERGED))
                                 },
-                            headlineContent = { Text(text = "合并转发") },
-                            supportingContent = { Text(text = "合并为一条聊天记录转发") },
+                            headlineContent = { Text(text = stringResource(R.string.msg_forward_merged)) },
+                            supportingContent = { Text(text = stringResource(R.string.msg_forward_merged_desc)) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                     }
@@ -1047,7 +1404,7 @@ fun NormalChatPage(
                 confirmButton = {},
                 dismissButton = {
                     TextButton(onClick = { onEvent(MessagePageEvent.DismissForwardFlow) }) {
-                        Text(text = "取消")
+                        Text(text = stringResource(R.string.cancel))
                     }
                 },
             )
@@ -1110,7 +1467,8 @@ fun ChatImagePreviewerEffectHost(
             )
             if (previewerState.currentPage == state.chatDetail.imagePreviewerState.imageSnapshotList.lastIndex &&
                 state.chatDetail.imagePreviewerState.imageSnapshotList.isNotEmpty() &&
-                !state.chatDetail.forwardViewerState.visible
+                !state.chatDetail.forwardViewerState.visible &&
+                state.chatDetail.imagePreviewerState.imageSnapshotList.last().indexInPaging >= 0
             ) {
                 val imagePreviewerItem = state.chatDetail.imagePreviewerState.imageSnapshotList.last()
                 if (imagePreviewerItem.indexInPaging < messageLazyPagingItems.itemCount) {
@@ -1138,6 +1496,9 @@ fun ChatImagePreviewerEffectHost(
             when (it) {
                 is MessagePageEffect.ImagePreviewerOpenTransform -> {
                     if (it.index > -1) {
+                        if (!previewerState.canOpen && previewerState.visible && previewerState.visibleTarget == false) {
+                            previewerState.closeTransform()
+                        }
                         if (previewerState.canOpen) {
                             previewerState.openTransform(it.index)
                             if (layoutType == LayoutType.NORMAL) {

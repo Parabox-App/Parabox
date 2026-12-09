@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.FirebaseUtil
 import com.ojhdtapp.parabox.core.util.LoadState
@@ -365,10 +366,10 @@ class MainSharedViewModel @Inject constructor(
             is MainSharedEvent.SubmitStartChat -> {
                 val distinctExts = event.contacts.map { it.pkg to it.connectionId }.distinct()
                 if (event.contacts.isEmpty()) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "请至少选择一个联系人"))
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_select_at_least_one_contact)))
                 }
                 if (distinctExts.size > 1) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "所选联系人必须来自同一个扩展连接"))
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_contacts_same_connection)))
                 }
                 val (pkg, connectionId) = distinctExts.first()
                 viewModelScope.launch(Dispatchers.IO) {
@@ -379,7 +380,7 @@ class MainSharedViewModel @Inject constructor(
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = "对应扩展连接未运行或已断开",
+                                errorMessage = context.getString(R.string.msg_error_connection_offline),
                             )
                         )
                         return@launch
@@ -391,8 +392,8 @@ class MainSharedViewModel @Inject constructor(
                     if (result.code != com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.SUCCESS || createdParaboxChat == null) {
                         val errMsg = when (result.code) {
                             com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult.ERROR_UNSUPPORTED ->
-                                result.message.ifBlank { "当前扩展不支持新建私聊或群组" }
-                            else -> result.message.ifBlank { "创建会话失败 (${result.code})" }
+                                result.message.ifBlank { context.getString(R.string.msg_error_extension_no_create_chat) }
+                            else -> result.message.ifBlank { context.getString(R.string.msg_error_create_chat_failed, result.code) }
                         }
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
@@ -422,7 +423,7 @@ class MainSharedViewModel @Inject constructor(
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = "本地写入会话失败",
+                                errorMessage = context.getString(R.string.msg_error_local_save_chat_failed),
                             )
                         )
                     }
@@ -437,7 +438,7 @@ class MainSharedViewModel @Inject constructor(
 
             is MainSharedEvent.SubmitCompiledChat -> {
                 if (event.subChatIds.isEmpty()) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = "请至少选择一个子会话"))
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_select_at_least_one_sub_chat)))
                 }
                 viewModelScope.launch(Dispatchers.IO) {
                     val avatarInfo = when {
@@ -473,7 +474,7 @@ class MainSharedViewModel @Inject constructor(
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = "保存编集会话失败",
+                                errorMessage = context.getString(R.string.msg_error_save_compiled_chat_failed),
                             )
                         )
                     }
@@ -717,11 +718,92 @@ class MainSharedViewModel @Inject constructor(
                 return state
             }
 
+            is MainSharedEvent.SaveChatBackground -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val savedUri = persistChatBackground(event.sourceUri)
+                    if (savedUri != null) {
+                        val analysis = com.ojhdtapp.parabox.ui.theme.MonetThemeGenerator.analyzeBackground(
+                            context = context,
+                            uri = savedUri,
+                        )
+                        context.dataStore.edit { prefs ->
+                            prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_URI] = savedUri.toString()
+                            if (analysis?.seedColor != null) {
+                                prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR] = analysis.seedColor
+                            } else {
+                                prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR)
+                            }
+                            if (analysis != null) {
+                                prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE] = analysis.topLuminance
+                                prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE] = analysis.bottomLuminance
+                            } else {
+                                prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE)
+                                prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE)
+                            }
+                        }
+                    }
+                }
+                return state
+            }
+
+            is MainSharedEvent.ClearChatBackground -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    clearChatBackgroundFiles()
+                    context.dataStore.edit { prefs ->
+                        prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_URI)
+                        prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR)
+                        prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE)
+                        prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE)
+                    }
+                }
+                return state
+            }
+
+            is MainSharedEvent.UpdateChatViewportAspectRatio -> {
+                val ratio = event.aspectRatio
+                if (ratio <= 0f) return state
+                val prev = state.chatViewportAspectRatio
+                if (prev != null && kotlin.math.abs(prev - ratio) < 0.005f) return state
+                return state.copy(chatViewportAspectRatio = ratio)
+            }
+
             is MainSharedEvent.LoadContactDetailDialog -> {
                 viewModelScope.launch {
                     getContact.withExtensionInfoById(event.contactId).collectLatest {
                         if (it is Resource.Success) {
                             sendEvent(MainSharedEvent.ShowContactDetailDialog(it.data!!))
+                        }
+                    }
+                }
+                return state
+            }
+
+            is MainSharedEvent.LoadContactDetailDialogByPlatformInfo -> {
+                viewModelScope.launch {
+                    var resolved = false
+                    getContact.byPlatformInfo(
+                        pkg = event.pkg,
+                        uid = event.uid,
+                        fallbackName = event.fallbackName,
+                        chatId = event.chatId,
+                    ).collect { res ->
+                        if (resolved) return@collect
+                        when (res) {
+                            is Resource.Success -> {
+                                val contactId = res.data?.contactId
+                                if (contactId != null) {
+                                    resolved = true
+                                    sendEvent(MainSharedEvent.LoadContactDetailDialog(contactId))
+                                } else {
+                                    resolved = true
+                                    event.onNotFound()
+                                }
+                            }
+                            is Resource.Error -> {
+                                resolved = true
+                                event.onNotFound()
+                            }
+                            is Resource.Loading -> Unit
                         }
                     }
                 }
@@ -1105,19 +1187,19 @@ class MainSharedViewModel @Inject constructor(
     private fun mapConnectionToAccountItem(conn: Connection): MainSharedState.ConnectionAccountItem {
         val (statusKind, statusMsg) = when (conn) {
             is Connection.ConnectionSuccess -> when (val s = conn.getStatus().value) {
-                is ParaboxConnectionStatus.Active -> MainSharedState.ConnectionStatusKind.ACTIVE to "已连接"
+                is ParaboxConnectionStatus.Active -> MainSharedState.ConnectionStatusKind.ACTIVE to context.getString(R.string.msg_connection_status_connected)
                 is ParaboxConnectionStatus.Standby -> MainSharedState.ConnectionStatusKind.STANDBY to
-                    (s.message.ifBlank { "低功耗休眠" })
-                is ParaboxConnectionStatus.Initializing -> MainSharedState.ConnectionStatusKind.CONNECTING to "初始化中"
-                is ParaboxConnectionStatus.Pending -> MainSharedState.ConnectionStatusKind.CONNECTING to "连接中"
+                    (s.message.ifBlank { context.getString(R.string.notification_service_state_status_standby) })
+                is ParaboxConnectionStatus.Initializing -> MainSharedState.ConnectionStatusKind.CONNECTING to context.getString(R.string.msg_connection_status_initializing)
+                is ParaboxConnectionStatus.Pending -> MainSharedState.ConnectionStatusKind.CONNECTING to context.getString(R.string.notification_service_state_status_connecting)
                 is ParaboxConnectionStatus.Reconnecting -> MainSharedState.ConnectionStatusKind.RECONNECTING to
-                    (s.message.ifBlank { "重连中 (#${s.attempt})" })
+                    (s.message.ifBlank { context.getString(R.string.msg_connection_status_reconnecting, s.attempt) })
                 is ParaboxConnectionStatus.Error -> MainSharedState.ConnectionStatusKind.ERROR to
-                    (s.message.ifBlank { "连接异常" })
+                    (s.message.ifBlank { context.getString(R.string.msg_connection_status_error) })
             }
-            is Connection.ConnectionPending -> MainSharedState.ConnectionStatusKind.CONNECTING to "连接中"
+            is Connection.ConnectionPending -> MainSharedState.ConnectionStatusKind.CONNECTING to context.getString(R.string.notification_service_state_status_connecting)
             is Connection.ConnectionFail -> MainSharedState.ConnectionStatusKind.ERROR to
-                conn.reason.ifBlank { "连接失败" }
+                conn.reason.ifBlank { context.getString(R.string.msg_connection_status_failed) }
         }
         val cached = selfProfileCache[conn.connectionId]
         val pkg = (conn as? ExternalConnection)?.pkg ?: context.packageName
@@ -1202,6 +1284,39 @@ class MainSharedViewModel @Inject constructor(
         }.getOrNull()
     }
 
+    private fun persistChatBackground(sourceUri: Uri): Uri? {
+        return runCatching {
+            val bgDir = File(context.filesDir, "chat_background").apply { mkdirs() }
+            val destFile = File(bgDir, "chat_bg_${System.currentTimeMillis()}.jpg")
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            if (destFile.length() <= 0L) {
+                destFile.delete()
+                return null
+            }
+            bgDir.listFiles()?.forEach { old ->
+                if (old.absolutePath != destFile.absolutePath) {
+                    runCatching { old.delete() }
+                }
+            }
+            destFile.toUri()
+        }.onFailure {
+            Log.e("parabox", "Failed to persist chat background", it)
+        }.getOrNull()
+    }
+
+    private fun clearChatBackgroundFiles() {
+        runCatching {
+            val bgDir = File(context.filesDir, "chat_background")
+            bgDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
+        }.onFailure {
+            Log.e("parabox", "Failed to clear chat background files", it)
+        }
+    }
+
     private fun <T> editDataStore(key: Preferences.Key<T>, value: T) {
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.edit {
@@ -1262,7 +1377,12 @@ class MainSharedViewModel @Inject constructor(
                         Array<String>::class.java
                     )
                         ?.mapNotNull { key ->
-                            ChatFilter.fromKey(key) { connId ->
+                            ChatFilter.fromKey(
+                                key = key,
+                                fallbackLabel = { connId ->
+                                    context.getString(R.string.msg_connection_fallback_label, connId)
+                                },
+                            ) { connId ->
                                 connectionMap[connId]?.let { conn ->
                                     conn.alias.ifBlank { conn.name } to conn.name
                                 }
@@ -1287,11 +1407,19 @@ class MainSharedViewModel @Inject constructor(
                     displayAvatarOnTopAppBar = it[DataStoreKeys.SETTINGS_DISPLAY_AVATAR_ON_TOP_APPBAR] ?: true,
                     displayTimeOnEachMsg = it[DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG] ?: false,
                     enableInnerBrowser = it[DataStoreKeys.SETTINGS_ENABLE_INNER_BROWSER] ?: true,
+                    enableEntityExtraction = it[DataStoreKeys.SETTINGS_ML_KIT_ENTITY_EXTRACTION] ?: true,
                     sendViaEnter = it[DataStoreKeys.SETTINGS_SEND_VIA_ENTER] ?: false,
                     enableHistoryGapHeal = it[DataStoreKeys.SETTINGS_ENABLE_HISTORY_GAP_HEAL] ?: true,
+                    enableImageStack = it[DataStoreKeys.SETTINGS_ENABLE_IMAGE_STACK] ?: true,
                     enableDynamicColor = it[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true,
                     useFloatingNavigation = it[DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION] ?: true,
                     enableStatusBarBlur = it[DataStoreKeys.SETTINGS_ENABLE_STATUS_BAR_BLUR] ?: true,
+                    chatBackgroundUri = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_URI] ?: "",
+                    chatBackgroundSeedColor = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR],
+                    chatBackgroundTopLuminance = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE],
+                    chatBackgroundBottomLuminance = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE],
+                    enableChatBackgroundMonet = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_MONET] ?: false,
+                    enableChatBackgroundBlur = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_BLUR] ?: true,
                     enableForegroundNotification = it[DataStoreKeys.SETTINGS_ALLOW_FOREGROUND_NOTIFICATION]
                         ?: false,
                     theme = it[DataStoreKeys.SETTINGS_THEME]?.let { ord -> Theme.fromOrdinal(ord) }
@@ -1303,6 +1431,22 @@ class MainSharedViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collectLatest { snapshot ->
                     sendEvent(MainSharedEvent.UpdateDataStore(snapshot))
+                    if (snapshot.chatBackgroundUri.isNotBlank() &&
+                        (snapshot.chatBackgroundTopLuminance == null || snapshot.chatBackgroundBottomLuminance == null)
+                    ) {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val analysis = com.ojhdtapp.parabox.ui.theme.MonetThemeGenerator.analyzeBackground(
+                                context = context,
+                                uri = Uri.parse(snapshot.chatBackgroundUri),
+                            )
+                            if (analysis != null) {
+                                context.dataStore.edit { prefs ->
+                                    prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE] = analysis.topLuminance
+                                    prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE] = analysis.bottomLuminance
+                                }
+                            }
+                        }
+                    }
                 }
         }
     }

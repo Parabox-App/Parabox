@@ -46,8 +46,8 @@ sealed interface ParaboxConfigItem {
         data class ConfirmModel(
             val title: String,
             val description: String,
-            val confirmText: String = "确定",
-            val cancelText: String = "取消",
+            val confirmText: String = "",
+            val cancelText: String = "",
         )
     }
 }

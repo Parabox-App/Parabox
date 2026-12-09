@@ -73,7 +73,7 @@ sealed interface ParaboxInitAction {
         val activityAction: String = "",
         val targetPackage: String = "",
         val authUrl: String = "",
-        val buttonLabel: String = "前往授权",
+        val buttonLabel: String = "",
     ) : ParaboxInitAction {
         override fun withError(message: String) = copy(errMsg = message)
     }

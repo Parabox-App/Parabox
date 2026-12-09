@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat.contents_layout
 
+import androidx.compose.ui.res.stringResource
+
 import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -68,6 +70,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +91,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import androidx.compose.ui.viewinterop.AndroidView
@@ -125,6 +129,8 @@ import com.ojhdtapp.parabox.domain.cloud.LocalCloudService
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.TransformImageView
+import com.origeek.imageViewer.previewer.rememberTransformItemState
+import com.origeek.imageViewer.viewer.ComposeModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -230,6 +236,11 @@ fun TgsStickerLayout(
     model: Any?,
     widthPx: Int = 0,
     heightPx: Int = 0,
+    elementId: Long = 0L,
+    previewerState: ImagePreviewerState? = null,
+    transformKey: Any = elementId,
+    onClick: ((elementId: Long) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val (boxWidth, boxHeight) = remember(widthPx, heightPx) {
@@ -255,38 +266,183 @@ fun TgsStickerLayout(
         }
     }
 
-    Box(
-        modifier = modifier.size(boxWidth, boxHeight),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            lottieJson != null -> {
-                val composition by rememberLottieComposition(
-                    spec = LottieCompositionSpec.JsonString(lottieJson!!),
-                    cacheKey = model?.toString(),
-                )
-                LottieAnimation(
-                    composition = composition,
-                    iterations = LottieConstants.IterateForever,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            loadFailed -> {
-                Image(
-                    painter = painterResource(id = R.drawable.image_lost),
-                    contentDescription = "sticker_error",
-                    modifier = Modifier.size(64.dp),
-                )
-            }
-            else -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
-                )
+    val composition by rememberLottieComposition(
+        spec = LottieCompositionSpec.JsonString(lottieJson ?: ""),
+        cacheKey = if (lottieJson != null) model?.toString() else null,
+    )
+
+    val content: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                lottieJson != null -> {
+                    LottieAnimation(
+                        composition = composition,
+                        iterations = LottieConstants.IterateForever,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                loadFailed -> {
+                    Image(
+                        painter = painterResource(id = R.drawable.image_lost),
+                        contentDescription = "sticker_error",
+                        modifier = Modifier.size(64.dp),
+                    )
+                }
+                else -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
             }
         }
     }
+
+    val interactiveModifier = modifier
+        .size(boxWidth, boxHeight)
+        .then(
+            if (onClick != null || onLongClick != null) {
+                Modifier.pointerInput(elementId, onClick, onLongClick) {
+                    detectTapGestures(
+                        onTap = { onClick?.invoke(elementId) },
+                        onLongPress = { onLongClick?.invoke() },
+                    )
+                }
+            } else {
+                Modifier
+            }
+        )
+
+    if (previewerState != null && elementId != 0L) {
+        val itemState = rememberTransformItemState()
+        val resolvedW = composition?.bounds?.width()?.takeIf { it > 0 } ?: widthPx.takeIf { it > 0 } ?: 512
+        val resolvedH = composition?.bounds?.height()?.takeIf { it > 0 } ?: heightPx.takeIf { it > 0 } ?: 512
+        LaunchedEffect(resolvedW, resolvedH) {
+            itemState.intrinsicSize = androidx.compose.ui.geometry.Size(resolvedW.toFloat(), resolvedH.toFloat())
+        }
+        TransformImageView(
+            modifier = interactiveModifier,
+            key = transformKey,
+            itemState = itemState,
+            previewerState = previewerState,
+        ) {
+            content()
+        }
+    } else {
+        Box(
+            modifier = interactiveModifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun LoopingVideoTextureView(
+    file: java.io.File,
+    active: Boolean,
+    onVideoSizeChanged: (Int, Int) -> Unit,
+    onError: () -> Unit,
+) {
+    val playerRef = remember(file.absolutePath) { arrayOfNulls<MediaPlayer>(1) }
+    val surfaceRef = remember(file.absolutePath) { arrayOfNulls<Surface>(1) }
+    val preparedRef = remember(file.absolutePath) { booleanArrayOf(false) }
+    val activeState = rememberUpdatedState(active)
+
+    LaunchedEffect(active) {
+        val mp = playerRef[0] ?: return@LaunchedEffect
+        if (!preparedRef[0]) return@LaunchedEffect
+        runCatching {
+            if (active && !mp.isPlaying) {
+                mp.start()
+            } else if (!active && mp.isPlaying) {
+                mp.pause()
+            }
+        }
+    }
+
+    DisposableEffect(file.absolutePath) {
+        onDispose {
+            preparedRef[0] = false
+            runCatching { playerRef[0]?.stop() }
+            runCatching { playerRef[0]?.release() }
+            playerRef[0] = null
+            runCatching { surfaceRef[0]?.release() }
+            surfaceRef[0] = null
+        }
+    }
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx ->
+            TextureView(ctx).apply {
+                isOpaque = false
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(
+                        surfaceTexture: SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) {
+                        runCatching {
+                            preparedRef[0] = false
+                            playerRef[0]?.release()
+                            surfaceRef[0]?.release()
+                            val surface = Surface(surfaceTexture)
+                            surfaceRef[0] = surface
+                            val mp = MediaPlayer().apply {
+                                setDataSource(file.absolutePath)
+                                setSurface(surface)
+                                setVolume(0f, 0f)
+                                isLooping = true
+                                setOnVideoSizeChangedListener { _, vw, vh ->
+                                    if (vw > 0 && vh > 0) {
+                                        onVideoSizeChanged(vw, vh)
+                                    }
+                                }
+                                setOnPreparedListener { player ->
+                                    preparedRef[0] = true
+                                    if (activeState.value) {
+                                        player.start()
+                                    }
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    onError()
+                                    true
+                                }
+                                prepareAsync()
+                            }
+                            playerRef[0] = mp
+                        }.onFailure {
+                            onError()
+                        }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(
+                        surface: SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) = Unit
+
+                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                        preparedRef[0] = false
+                        runCatching { playerRef[0]?.stop() }
+                        runCatching { playerRef[0]?.release() }
+                        playerRef[0] = null
+                        runCatching { surfaceRef[0]?.release() }
+                        surfaceRef[0] = null
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -295,6 +451,11 @@ fun LoopingVideoLayout(
     model: Any?,
     widthPx: Int = 0,
     heightPx: Int = 0,
+    elementId: Long = 0L,
+    previewerState: ImagePreviewerState? = null,
+    transformKey: Any = elementId,
+    onClick: ((elementId: Long) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var resolvedWidthPx by remember(model, widthPx) { mutableStateOf(widthPx) }
@@ -329,108 +490,244 @@ fun LoopingVideoLayout(
         }
     }
 
+    val posterPainter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(context)
+            .data(cachedHandle?.file ?: model)
+            .crossfade(false)
+            .build(),
+        contentScale = ContentScale.Crop,
+    )
+
+    val isPreviewerCovering = previewerState?.let { it.visible || it.animating } == true
+
+    val content: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val file = cachedHandle?.file
+            when {
+                file != null -> {
+                    Image(
+                        painter = posterPainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (!isPreviewerCovering) {
+                        LoopingVideoTextureView(
+                            file = file,
+                            active = true,
+                            onVideoSizeChanged = { vw, vh ->
+                                resolvedWidthPx = vw
+                                resolvedHeightPx = vh
+                            },
+                            onError = { loadFailed = true },
+                        )
+                    }
+                }
+                loadFailed -> {
+                    Image(
+                        painter = painterResource(id = R.drawable.image_lost),
+                        contentDescription = "animation_error",
+                        modifier = Modifier.size(64.dp),
+                    )
+                }
+                else -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    val interactiveModifier = modifier
+        .size(boxWidth, boxHeight)
+        .then(
+            if (onClick != null || onLongClick != null) {
+                Modifier.pointerInput(elementId, onClick, onLongClick) {
+                    detectTapGestures(
+                        onTap = { onClick?.invoke(elementId) },
+                        onLongPress = { onLongClick?.invoke() },
+                    )
+                }
+            } else {
+                Modifier
+            }
+        )
+
+    if (previewerState != null && elementId != 0L) {
+        val itemState = rememberTransformItemState()
+        val intrinsicW = resolvedWidthPx.takeIf { it > 0 } ?: 512
+        val intrinsicH = resolvedHeightPx.takeIf { it > 0 } ?: 512
+        LaunchedEffect(intrinsicW, intrinsicH) {
+            itemState.intrinsicSize = androidx.compose.ui.geometry.Size(intrinsicW.toFloat(), intrinsicH.toFloat())
+        }
+        TransformImageView(
+            modifier = interactiveModifier,
+            key = transformKey,
+            itemState = itemState,
+            previewerState = previewerState,
+        ) {
+            content()
+        }
+    } else {
+        Box(
+            modifier = interactiveModifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun ComposeModel.PreviewerLoopingVideoContent(
+    model: Any?,
+    widthPx: Int,
+    heightPx: Int,
+    active: Boolean,
+) {
+    val context = LocalContext.current
+    var resolvedWidthPx by remember(model, widthPx) { mutableStateOf(widthPx.takeIf { it > 0 } ?: 512) }
+    var resolvedHeightPx by remember(model, heightPx) { mutableStateOf(heightPx.takeIf { it > 0 } ?: 512) }
+
+    LaunchedEffect(resolvedWidthPx, resolvedHeightPx) {
+        updateIntrinsicSize(IntSize(resolvedWidthPx, resolvedHeightPx))
+    }
+
+    var cachedHandle by remember(model) { mutableStateOf<CachedMediaHandle?>(null) }
+    var loadFailed by remember(model) { mutableStateOf(false) }
+
+    LaunchedEffect(model) {
+        loadFailed = false
+        val handle = ExtensionMediaLoader.openCachedMedia(context, model)
+        if (handle != null) {
+            cachedHandle = handle
+        } else {
+            loadFailed = true
+        }
+    }
+
+    DisposableEffect(cachedHandle) {
+        val handle = cachedHandle
+        onDispose {
+            handle?.close()
+        }
+    }
+
+    val posterPainter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(context)
+            .data(cachedHandle?.file ?: model)
+            .crossfade(false)
+            .build(),
+        contentScale = ContentScale.Fit,
+    )
+
     Box(
-        modifier = modifier
-            .size(boxWidth, boxHeight)
-            .clip(RoundedCornerShape(16.dp)),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         val file = cachedHandle?.file
         when {
             file != null -> {
-                val playerRef = remember(file.absolutePath) { arrayOfNulls<MediaPlayer>(1) }
-                val surfaceRef = remember(file.absolutePath) { arrayOfNulls<Surface>(1) }
-
-                DisposableEffect(file.absolutePath) {
-                    onDispose {
-                        runCatching {
-                            playerRef[0]?.stop()
-                        }
-                        runCatching {
-                            playerRef[0]?.release()
-                        }
-                        playerRef[0] = null
-                        runCatching {
-                            surfaceRef[0]?.release()
-                        }
-                        surfaceRef[0] = null
-                    }
-                }
-
-                AndroidView(
+                Image(
+                    painter = posterPainter,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        TextureView(ctx).apply {
-                            isOpaque = false
-                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                                override fun onSurfaceTextureAvailable(
-                                    surfaceTexture: SurfaceTexture,
-                                    width: Int,
-                                    height: Int,
-                                ) {
-                                    runCatching {
-                                        playerRef[0]?.release()
-                                        surfaceRef[0]?.release()
-                                        val surface = Surface(surfaceTexture)
-                                        surfaceRef[0] = surface
-                                        val mp = MediaPlayer().apply {
-                                            setDataSource(file.absolutePath)
-                                            setSurface(surface)
-                                            setVolume(0f, 0f)
-                                            isLooping = true
-                                            setOnVideoSizeChangedListener { _, vw, vh ->
-                                                if (vw > 0 && vh > 0) {
-                                                    resolvedWidthPx = vw
-                                                    resolvedHeightPx = vh
-                                                }
-                                            }
-                                            setOnPreparedListener { player ->
-                                                player.start()
-                                            }
-                                            setOnErrorListener { _, _, _ ->
-                                                loadFailed = true
-                                                true
-                                            }
-                                            prepareAsync()
-                                        }
-                                        playerRef[0] = mp
-                                    }.onFailure {
-                                        loadFailed = true
-                                    }
-                                }
-
-                                override fun onSurfaceTextureSizeChanged(
-                                    surface: SurfaceTexture,
-                                    width: Int,
-                                    height: Int,
-                                ) = Unit
-
-                                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                                    runCatching { playerRef[0]?.stop() }
-                                    runCatching { playerRef[0]?.release() }
-                                    playerRef[0] = null
-                                    runCatching { surfaceRef[0]?.release() }
-                                    surfaceRef[0] = null
-                                    return true
-                                }
-
-                                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-                            }
-                        }
-                    },
                 )
+                if (active) {
+                    LoopingVideoTextureView(
+                        file = file,
+                        active = true,
+                        onVideoSizeChanged = { vw, vh ->
+                            resolvedWidthPx = vw
+                            resolvedHeightPx = vh
+                        },
+                        onError = { loadFailed = true },
+                    )
+                }
             }
             loadFailed -> {
                 Image(
                     painter = painterResource(id = R.drawable.image_lost),
                     contentDescription = "animation_error",
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(96.dp),
                 )
             }
             else -> {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(32.dp),
+                    strokeWidth = 2.5.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ComposeModel.PreviewerTgsStickerContent(
+    model: Any?,
+    widthPx: Int,
+    heightPx: Int,
+    active: Boolean,
+) {
+    val context = LocalContext.current
+    var lottieJson by remember(model) { mutableStateOf<String?>(null) }
+    var loadFailed by remember(model) { mutableStateOf(false) }
+
+    LaunchedEffect(model) {
+        loadFailed = false
+        lottieJson = null
+        val json = ExtensionMediaLoader.loadTgsJson(context, model)
+        if (json != null) {
+            lottieJson = json
+        } else {
+            loadFailed = true
+        }
+    }
+
+    val composition by rememberLottieComposition(
+        spec = LottieCompositionSpec.JsonString(lottieJson ?: ""),
+        cacheKey = if (lottieJson != null) model?.toString() else null,
+    )
+
+    val resolvedW = composition?.bounds?.width()?.takeIf { it > 0 } ?: widthPx.takeIf { it > 0 } ?: 512
+    val resolvedH = composition?.bounds?.height()?.takeIf { it > 0 } ?: heightPx.takeIf { it > 0 } ?: 512
+    LaunchedEffect(resolvedW, resolvedH) {
+        updateIntrinsicSize(IntSize(resolvedW, resolvedH))
+    }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            lottieJson != null -> {
+                LottieAnimation(
+                    composition = composition,
+                    isPlaying = active,
+                    iterations = LottieConstants.IterateForever,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            loadFailed -> {
+                Image(
+                    painter = painterResource(id = R.drawable.image_lost),
+                    contentDescription = "sticker_error",
+                    modifier = Modifier.size(96.dp),
+                )
+            }
+            else -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(32.dp),
+                    strokeWidth = 2.5.dp,
                 )
             }
         }
@@ -697,9 +994,9 @@ fun AudioLayout(
             ) {
                 val timeLabel = when {
                     status == AudioPlayer.PlayStatus.Error ->
-                        globalState.errorMessage ?: "播放失败，点击重试"
+                        globalState.errorMessage ?: stringResource(R.string.msg_audio_play_failed_retry)
                     status == AudioPlayer.PlayStatus.Loading && effectiveDurationMs <= 0 ->
-                        "加载中..."
+                        stringResource(R.string.msg_loading)
                     isScrubbing || status == AudioPlayer.PlayStatus.Playing || status == AudioPlayer.PlayStatus.Paused -> {
                         if (effectiveDurationMs > 0) {
                             "${displayedPositionMs.formatAudioTimeMs()} / ${effectiveDurationMs.formatAudioTimeMs()}"
@@ -979,7 +1276,7 @@ fun LiveRecordingAudioBubble(
                         }
                         if (isConfirmed) {
                             Text(
-                                text = "松开发送",
+                                text = stringResource(R.string.msg_release_to_send),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -1001,7 +1298,7 @@ fun FileLayout(
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
 ) {
-    val safeName = file.name.ifBlank { "未知文件" }
+    val safeName = file.name.ifBlank { stringResource(R.string.msg_unknown_file) }
     val ext = file.extension.ifBlank { safeName.substringAfterLast('.', "") }
     val status = transferTask?.status
     val isActive = status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING ||
@@ -1059,12 +1356,12 @@ fun FileLayout(
                         append(com.ojhdtapp.parabox.core.util.FileUtil.formatFileSize(file.size))
                     }
                     val suffix = when {
-                        isActive && progress >= 0f -> "下载中 ${(progress * 100).toInt()}%"
-                        isActive -> "下载中..."
-                        isPaused -> "已暂停 · 点击继续"
-                        isCompleted -> "已下载 · 点击打开"
-                        status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.FAILED -> "下载失败 · 点击重试"
-                        else -> "点击下载"
+                        isActive && progress >= 0f -> stringResource(R.string.msg_downloading_percent, (progress * 100).toInt())
+                        isActive -> stringResource(R.string.msg_downloading_dots)
+                        isPaused -> stringResource(R.string.msg_paused_tap_resume)
+                        isCompleted -> stringResource(R.string.msg_downloaded_tap_open)
+                        status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.FAILED -> stringResource(R.string.msg_download_failed_tap_retry)
+                        else -> stringResource(R.string.msg_tap_to_download)
                     }
                     if (isNotEmpty()) append(" · ")
                     append(suffix)
@@ -1167,7 +1464,7 @@ fun VideoLayout(
                     .crossfade(true)
                     .memoryCacheKey("video_thumb_$elementId")
                     .build(),
-                contentDescription = video.fileName ?: "视频缩略图",
+                contentDescription = video.fileName ?: stringResource(R.string.msg_video_thumbnail),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -1197,7 +1494,7 @@ fun VideoLayout(
         ) {
             Icon(
                 imageVector = Icons.Outlined.PlayArrow,
-                contentDescription = "播放视频",
+                contentDescription = stringResource(R.string.msg_play_video),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp),
             )
@@ -1246,7 +1543,7 @@ fun LocationLayout(
     }
     var mapLoadFailed by remember(staticMapUrl) { mutableStateOf(false) }
 
-    val titleText = name?.trim()?.takeIf { it.isNotEmpty() } ?: "位置信息"
+    val titleText = name?.trim()?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.msg_location_info)
     val coordText = remember(latitude, longitude) {
         String.format(java.util.Locale.US, "%.5f, %.5f", latitude, longitude)
     }
@@ -1383,8 +1680,8 @@ fun QuoteReplyLayout(
             Text(
                 text = when {
                     cleanSummary.isNotEmpty() -> cleanSummary
-                    cleanSender.isNotEmpty() -> "[消息]"
-                    else -> "回复了一条消息"
+                    cleanSender.isNotEmpty() -> stringResource(R.string.msg_message_placeholder)
+                    else -> stringResource(R.string.msg_replied_to_message)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = textColor.copy(alpha = 0.78f),
@@ -1407,7 +1704,7 @@ fun ForwardLayout(
 ) {
     val isLoaded = forward.hasLoadedNodes()
     val forwardId = forward.resolveForwardId()
-    val title = forward.title?.takeIf { it.isNotBlank() } ?: "聊天记录"
+    val title = forward.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.msg_chat_history_title)
     val previewLines = remember(forward) {
         when {
             !isLoaded -> emptyList()
@@ -1415,13 +1712,11 @@ fun ForwardLayout(
             else -> com.ojhdtapp.parabox.domain.util.ForwardTreeUpdater.buildPreviewLines(forward.list, maxLines = 4)
         }
     }
-    val footerText = remember(forward, isLoaded) {
-        if (isLoaded) {
-            val count = forward.list.size
-            if (count > 0) "共 $count 条转发消息 · 点击查看" else "点击查看转发内容"
-        } else {
-            forward.summary?.takeIf { it.isNotBlank() } ?: "合并转发消息"
-        }
+    val footerText = if (isLoaded) {
+        val count = forward.list.size
+        if (count > 0) stringResource(R.string.msg_forwarded_count_tap_view, count) else stringResource(R.string.msg_tap_to_view_forward)
+    } else {
+        forward.summary?.takeIf { it.isNotBlank() } ?: stringResource(R.string.msg_merged_forward_message)
     }
 
     Surface(
@@ -1530,7 +1825,7 @@ fun ForwardLayout(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "正在加载...",
+                                text = stringResource(R.string.msg_loading_now),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         } else {
@@ -1541,7 +1836,7 @@ fun ForwardLayout(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (errorMessage != null) "重试加载" else "加载转发内容",
+                                text = stringResource(if (errorMessage != null) R.string.msg_retry_load else R.string.msg_load_forward_content),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -1558,7 +1853,7 @@ fun UnsupportedLayout(
 ) {
     Text(
         modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-        text = "不支持的消息类型",
+        text = stringResource(R.string.msg_unsupported_message_type),
         color = MaterialTheme.colorScheme.primary
     )
 }

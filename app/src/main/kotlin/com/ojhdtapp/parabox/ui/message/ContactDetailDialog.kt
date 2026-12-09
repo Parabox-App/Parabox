@@ -40,11 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
@@ -151,7 +153,7 @@ fun ContactDetailDialog(
                                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                                     tooltip = {
                                         PlainTooltip {
-                                            Text("发起会话")
+                                            Text(stringResource(R.string.new_contact))
                                         }
                                     },
                                     state = rememberTooltipState()
@@ -187,7 +189,7 @@ fun ContactDetailDialog(
                                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                                     tooltip = {
                                         PlainTooltip {
-                                            Text("添加至联系人")
+                                            Text(stringResource(R.string.msg_add_to_contacts))
                                         }
                                     },
                                     state = rememberTooltipState()
@@ -208,50 +210,52 @@ fun ContactDetailDialog(
                             }
                             Spacer(modifier = Modifier.height(24.dp))
 
-                            Card(
-                                onClick = {},
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        modifier = Modifier.padding(16.dp),
-                                        imageVector = Icons.Outlined.LibraryAdd,
-                                        contentDescription = "extension source"
-                                    )
-                                    Text(text = "源信息", style = MaterialTheme.typography.titleMedium)
-                                }
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                            contactDetailDialogState.contactWithExtensionInfo.connectionInfo?.let { connectionInfo ->
+                                Card(
+                                    onClick = {},
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
                                 ) {
-                                    Column {
-                                        Text(
-                                            text = contactDetailDialogState.contactWithExtensionInfo.connectionInfo.name,
-                                            maxLines = 1
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            modifier = Modifier.padding(16.dp),
+                                            imageVector = Icons.Outlined.LibraryAdd,
+                                            contentDescription = "extension source"
                                         )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = contactDetailDialogState.contactWithExtensionInfo.connectionInfo.pkg,
-                                            maxLines = 1,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Text(text = stringResource(R.string.msg_source_info), style = MaterialTheme.typography.titleMedium)
                                     }
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
-                                        Text(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            text = contactDetailDialogState.contactWithExtensionInfo.connectionInfo.alias,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1
-                                        )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = connectionInfo.name,
+                                                maxLines = 1
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = connectionInfo.pkg,
+                                                maxLines = 1,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.weight(1f))
+                                        Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
+                                            Text(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                text = connectionInfo.alias,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(8.dp))
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
                             Card(
                                 onClick = {},
                                 modifier = Modifier
@@ -264,7 +268,7 @@ fun ContactDetailDialog(
                                         imageVector = Icons.Outlined.Groups,
                                         contentDescription = "extension source"
                                     )
-                                    Text(text = "加入的群组", style = MaterialTheme.typography.titleMedium)
+                                    Text(text = stringResource(R.string.msg_joined_groups), style = MaterialTheme.typography.titleMedium)
                                 }
 
                                 when (contactDetailDialogState.loadState) {
@@ -280,7 +284,7 @@ fun ContactDetailDialog(
                                                 .fillMaxWidth()
                                                 .height(48.dp), contentAlignment = Alignment.Center
                                         ) {
-                                            Text(text = "加载出错，请稍后再试")
+                                            Text(text = stringResource(R.string.msg_load_error_retry))
                                         }
                                     }
 

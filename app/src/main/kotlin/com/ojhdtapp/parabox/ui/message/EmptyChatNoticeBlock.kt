@@ -74,7 +74,7 @@ fun EmptyChatNoticeBlock(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             TextButton(onClick = onClick) {
-                Text(text = "新增连接")
+                Text(text = stringResource(R.string.msg_add_connection))
             }
         }
     }

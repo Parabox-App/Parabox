@@ -3,6 +3,7 @@ package com.ojhdtapp.parabox.ui.setting
 import android.content.Context
 import android.util.Log
 import androidx.lifecycle.viewModelScope
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.deepCopy
@@ -218,7 +219,7 @@ class SettingPageViewModel @Inject constructor(
                 val original = state.configState.originalConnection
                 val extra = state.configState.cacheExtra ?: original?.extra ?: JSONObject()
                 if (original == null) {
-                    event.onResult(ParaboxInitActionResult.Error("连接信息不存在"))
+                    event.onResult(ParaboxInitActionResult.Error(context.getString(R.string.setting_connection_not_found)))
                 } else {
                     viewModelScope.launch(Dispatchers.IO) {
                         val res = extensionManager.validateConnectionConfig(
@@ -239,7 +240,7 @@ class SettingPageViewModel @Inject constructor(
                 val original = state.configState.originalConnection
                 val extra = state.configState.cacheExtra ?: original?.extra ?: JSONObject()
                 if (original == null) {
-                    event.onResult(ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, "连接信息不存在"))
+                    event.onResult(ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, context.getString(R.string.setting_connection_not_found)))
                 } else {
                     viewModelScope.launch(Dispatchers.IO) {
                         val res = extensionManager.executeConnectionConfigAction(

@@ -145,7 +145,7 @@ fun RecentSearchContent(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "搜索 Parabox",
+                        text = stringResource(R.string.msg_search_parabox),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -163,7 +163,7 @@ fun RecentSearchContent(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "近期搜索",
+                        text = stringResource(R.string.msg_recent_searches),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -252,7 +252,7 @@ fun RecentSearchContent(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "近期会话",
+                        text = stringResource(R.string.msg_recent_chats),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -321,7 +321,7 @@ fun RecentSearchContent(
                             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
                     ) {
                         Text(
-                            text = "近期联系人",
+                            text = stringResource(R.string.msg_recent_contacts),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -375,7 +375,7 @@ fun RecentSearchContent(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "最新消息",
+                        text = stringResource(R.string.msg_latest_messages),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -509,7 +509,7 @@ fun TypingSearchContent(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "无搜索结果",
+                        text = stringResource(R.string.no_search_result),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -527,7 +527,7 @@ fun TypingSearchContent(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "会话",
+                        text = stringResource(R.string.contact),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -586,7 +586,7 @@ fun TypingSearchContent(
                             modifier = Modifier
                                 .fillMaxWidth(),
                             avatarModel = null,
-                            title = buildAnnotatedString { append("查看完整结果") },
+                            title = androidx.compose.ui.text.AnnotatedString(stringResource(R.string.msg_view_full_results)),
                             subTitle = null,
                             leadingIcon = {
                                 Icon(
@@ -612,7 +612,7 @@ fun TypingSearchContent(
                         .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
                 ) {
                     Text(
-                        text = "联系人",
+                        text = stringResource(R.string.contact_person),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -665,7 +665,7 @@ fun TypingSearchContent(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = "消息",
+                        text = stringResource(R.string.message),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -735,7 +735,7 @@ fun TypingSearchContent(
                         modifier = Modifier
                             .fillMaxWidth(),
                         avatarModel = null,
-                        title = buildAnnotatedString { append("查看完整结果") },
+                        title = androidx.compose.ui.text.AnnotatedString(stringResource(R.string.msg_view_full_results)),
                         subTitle = null,
                         leadingIcon = {
                             Icon(
@@ -771,9 +771,9 @@ fun DoneSearchContent(
     val coroutineScope = rememberCoroutineScope()
     Column() {
         val tabList = listOf<String>(
-            "消息",
-            "联系人",
-            "会话"
+            stringResource(R.string.message),
+            stringResource(R.string.contact_person),
+            stringResource(R.string.contact)
         )
         val pagerState = rememberPagerState() { tabList.size }
         androidx.compose.material3.PrimaryTabRow(
@@ -925,7 +925,7 @@ fun DoneSearchMessageContent(
                                     })
                                 }
                                 androidx.compose.material3.DropdownMenuItem(text = {
-                                    Text(text = "自定义")
+                                    Text(text = stringResource(R.string.msg_custom))
                                 }, onClick = {
                                     isMenuVisible = false
                                     onEvent(MainSharedEvent.PickDateRange {
@@ -1043,7 +1043,7 @@ fun DoneSearchMessageContent(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "无搜索结果",
+                        text = stringResource(R.string.no_search_result),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1136,7 +1136,7 @@ fun DoneSearchContactContent(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "无搜索结果",
+                        text = stringResource(R.string.no_search_result),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1247,7 +1247,7 @@ fun DoneSearchChatContent(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "无搜索结果",
+                        text = stringResource(R.string.no_search_result),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )

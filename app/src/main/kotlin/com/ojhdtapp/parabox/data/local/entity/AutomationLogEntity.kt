@@ -1,8 +1,11 @@
 package com.ojhdtapp.parabox.data.local.entity
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.ojhdtapp.parabox.R
 
 @Entity(
     tableName = "automation_log_entity",
@@ -42,11 +45,14 @@ object AutomationLogStatus {
     const val FAILED = 2
     const val SKIPPED = 3
 
-    fun label(status: Int): String = when (status) {
-        RUNNING -> "执行中"
-        SUCCESS -> "成功"
-        FAILED -> "失败"
-        SKIPPED -> "已跳过"
-        else -> "未知"
+    @StringRes
+    fun labelRes(status: Int): Int = when (status) {
+        RUNNING -> R.string.file_automation_status_running
+        SUCCESS -> R.string.file_automation_status_success
+        FAILED -> R.string.file_automation_status_failed
+        SKIPPED -> R.string.file_automation_status_skipped
+        else -> R.string.file_unknown
     }
+
+    fun label(context: Context, status: Int): String = context.getString(labelRes(status))
 }

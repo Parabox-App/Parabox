@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.data.local.entity.ContactEntity
 import com.ojhdtapp.parabox.data.local.entity.ContactFriendStatusUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactFriendSyncUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactWithExtensionInfoEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ContactDao {
@@ -22,6 +23,15 @@ interface ContactDao {
     @Query("SELECT * FROM contact_entity " +
             "WHERE pkg = :pkg AND uid = :uid LIMIT 1")
     fun getContactByPlatformInfo(pkg: String, uid: String) : ContactEntity?
+
+    @Query("SELECT c.* FROM contact_entity c " +
+            "INNER JOIN contact_chat_cross_ref r ON c.contactId = r.contactId " +
+            "WHERE r.chatId = :chatId AND c.pkg = :pkg AND c.name = :name LIMIT 1")
+    fun getContactByChatAndName(chatId: Long, pkg: String, name: String): ContactEntity?
+
+    @Query("SELECT * FROM contact_entity " +
+            "WHERE pkg = :pkg AND name = :name LIMIT 1")
+    fun getContactByPkgAndName(pkg: String, name: String): ContactEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertContact(contact: ContactEntity): Long
@@ -70,13 +80,30 @@ interface ContactDao {
     fun getContactPagingSource(): PagingSource<Int, ContactEntity>
 
     @Transaction
-    @Query("SELECT * FROM contact_entity " +
-            "ORDER BY name collate localized")
+    @Query(
+        "SELECT contact_entity.* FROM contact_entity " +
+            "INNER JOIN connection_info_entity ON contact_entity.connectionId = connection_info_entity.connectionId " +
+            "WHERE contact_entity.uid != '__parabox_self__' " +
+            "ORDER BY contact_entity.name collate localized"
+    )
+    fun observeAllContactsWithExtensionInfo(): Flow<List<ContactWithExtensionInfoEntity>>
+
+    @Transaction
+    @Query(
+        "SELECT contact_entity.* FROM contact_entity " +
+            "INNER JOIN connection_info_entity ON contact_entity.connectionId = connection_info_entity.connectionId " +
+            "WHERE contact_entity.uid != '__parabox_self__' " +
+            "ORDER BY contact_entity.name collate localized"
+    )
     fun getContactWithExtensionInfoPagingSource(): PagingSource<Int, ContactWithExtensionInfoEntity>
 
     @Transaction
-    @Query("SELECT * FROM contact_entity WHERE isFriend " +
-            "ORDER BY name collate localized")
+    @Query(
+        "SELECT contact_entity.* FROM contact_entity " +
+            "INNER JOIN connection_info_entity ON contact_entity.connectionId = connection_info_entity.connectionId " +
+            "WHERE contact_entity.isFriend AND contact_entity.uid != '__parabox_self__' " +
+            "ORDER BY contact_entity.name collate localized"
+    )
     fun getFriendWithExtensionInfoPagingSource(): PagingSource<Int, ContactWithExtensionInfoEntity>
 
     @Transaction

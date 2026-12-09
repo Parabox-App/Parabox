@@ -100,7 +100,7 @@ fun ExtensionAddSettingPage(
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = state.initActionState.name ?: "Extension",
+                        text = state.initActionState.name ?: stringResource(R.string.extension),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -128,7 +128,7 @@ fun ExtensionAddSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = state.initActionState.name ?: "Extension",
+                            text = state.initActionState.name ?: stringResource(R.string.extension),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -349,7 +349,7 @@ private fun Content(
                                             ) {
                                                 Switch(checked = checked, onCheckedChange = { checked = it })
                                                 Text(
-                                                    text = if (checked) "已开启" else "已关闭",
+                                                    text = if (checked) stringResource(R.string.setting_switch_on) else stringResource(R.string.setting_switch_off),
                                                     style = MaterialTheme.typography.bodyMedium,
                                                 )
                                             }
@@ -403,7 +403,7 @@ private fun Content(
                                                     }
                                                 }
                                             ) {
-                                                Text(text = paraboxInitAction.buttonLabel)
+                                                Text(text = paraboxInitAction.buttonLabel.ifBlank { stringResource(R.string.setting_go_to_auth) })
                                             }
                                             if (paraboxInitAction.errMsg.isNotEmpty()) {
                                                 Text(
@@ -447,7 +447,7 @@ private fun Content(
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Text(
-                                text = "完成",
+                                text = stringResource(R.string.finish),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -458,7 +458,7 @@ private fun Content(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "已完成新增扩展连接的配置工作",
+                                    text = stringResource(R.string.setting_extension_add_completed_des),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -472,7 +472,7 @@ private fun Content(
                                         Spacer(modifier = Modifier.width(8.dp))
                                     }
                                     Button(onClick = onFinish) {
-                                        Text(text = "完成")
+                                        Text(text = stringResource(R.string.finish))
                                     }
                                 }
                             }

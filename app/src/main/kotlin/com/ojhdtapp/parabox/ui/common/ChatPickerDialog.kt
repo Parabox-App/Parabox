@@ -124,7 +124,7 @@ fun ChatPickerDialog(
                                 decorationBox = { innerTextField ->
                                     if (query.isEmpty()) {
                                         Text(
-                                            text = "搜索会话",
+                                            text = stringResource(R.string.contact_search_bar_placeholder),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -163,7 +163,7 @@ fun ChatPickerDialog(
                                             .height(176.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(text = "发生错误")
+                                        Text(text = stringResource(R.string.msg_error_occurred))
                                     }
                                 }
                             }

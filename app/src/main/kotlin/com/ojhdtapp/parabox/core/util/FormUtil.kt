@@ -15,25 +15,69 @@ import com.google.gson.Gson
 import net.sourceforge.pinyin4j.PinyinHelper
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object FormUtil {
+    private val firstLetterCache = ConcurrentHashMap<Char, String>()
+    private val pinyinSortCache = ConcurrentHashMap<Char, String>()
+
     fun splitPerSpaceOrNewLine(str: String): List<String> = str.split("\\s|([\\r\\n]+)".toRegex())
     fun splitTwoSpacesOrNewLine(str: String): List<String> = str.split("\\s{2}|([\\r\\n]+)".toRegex())
     fun splitNewLine(str: String): List<String> = str.split("[\\r\\n]+".toRegex())
     fun checkTagMinimumCharacter(str: String): Boolean = str.length >= 2
     fun checkTagMaximumCharacter(str: String): Boolean = str.length < 50
+
     fun getFirstLetter(name: String?): String {
-        if (name == null) return "#"
-        val firstLetter = name.firstOrNull()?.toString() ?: "#"
-        return if (firstLetter.matches(Regex("[a-zA-Z]"))) {
-            firstLetter.uppercase(Locale.ROOT)
-        } else if (firstLetter.matches(Regex("[\\u4E00-\\u9FA5]"))) {
-            val char = firstLetter.toCharArray()
-            val pinyinArray = PinyinHelper.toHanyuPinyinStringArray(char[0])
-            pinyinArray?.get(0)?.substring(0, 1)?.uppercase(Locale.ROOT) ?: "#"
-        } else {
-            "#"
+        val trimmed = name?.trimStart()
+        if (trimmed.isNullOrEmpty()) return "#"
+        val ch = trimmed[0]
+        return when {
+            ch in 'A'..'Z' -> ch.toString()
+            ch in 'a'..'z' -> (ch - ('a' - 'A')).toString()
+            ch in '\u4E00'..'\u9FA5' -> firstLetterCache.computeIfAbsent(ch) { c ->
+                val pinyinArray = runCatching { PinyinHelper.toHanyuPinyinStringArray(c) }.getOrNull()
+                val first = pinyinArray?.firstOrNull()?.firstOrNull()
+                if (first != null && (first in 'a'..'z' || first in 'A'..'Z')) {
+                    first.uppercaseChar().toString()
+                } else {
+                    "#"
+                }
+            }
+            else -> "#"
         }
+    }
+
+    /**
+     * Produces a locale-independent Pinyin-aware sort key so contacts group strictly
+     * under A-Z (then #) regardless of device locale.
+     */
+    fun getPinyinSortKey(name: String?): String {
+        val trimmed = name?.trim().orEmpty()
+        if (trimmed.isEmpty()) return ""
+        val sb = StringBuilder(trimmed.length * 2)
+        for (ch in trimmed) {
+            when {
+                ch in 'A'..'Z' -> sb.append(ch)
+                ch in 'a'..'z' -> sb.append(ch - ('a' - 'A'))
+                ch in '\u4E00'..'\u9FA5' -> {
+                    val pinyin = pinyinSortCache.computeIfAbsent(ch) { c ->
+                        val raw = runCatching { PinyinHelper.toHanyuPinyinStringArray(c) }
+                            .getOrNull()
+                            ?.firstOrNull()
+                        if (!raw.isNullOrEmpty()) {
+                            // Strip trailing tone digit if present
+                            val withoutTone = if (raw.last().isDigit()) raw.dropLast(1) else raw
+                            withoutTone.uppercase(Locale.ROOT)
+                        } else {
+                            c.toString()
+                        }
+                    }
+                    sb.append(pinyin)
+                }
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
     }
 }
 

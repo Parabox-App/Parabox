@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults.topAppBarColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -50,15 +51,22 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Size
 import com.ojhdtapp.parabox.R
+import com.ojhdtapp.parabox.core.util.AnimatedMediaKind
+import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
 import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.LocalSystemUiController
 import com.ojhdtapp.parabox.ui.common.PredictiveBackDefaults
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.PreviewerLoopingVideoContent
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.PreviewerTgsStickerContent
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import com.origeek.imageViewer.previewer.ImagePreviewer
 import com.origeek.imageViewer.previewer.ImagePreviewerState
+import com.origeek.imageViewer.viewer.ComposeModel
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.saket.cascade.CascadeDropdownMenu
 
@@ -76,6 +84,21 @@ fun MyImagePreviewer(
     val systemUiController = LocalSystemUiController.current
     val backProgress = remember { Animatable(0f) }
     var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+
+    // Work around imageViewer.aar's viewerContainerShrinkDown() bug: when a vertical drag
+    // dismisses a page that has no mounted TransformImageView, viewerContainerShrinkDown()
+    // hides AnimatedVisibility (cancelling ViewerContainerState's composition scope) before
+    // calling viewerContainerState.reset(), throwing CancellationException and skipping
+    // stateCloseEnd() so previewerState stays stuck with canOpen == false.
+    LaunchedEffect(previewerState.visible, previewerState.animating, previewerState.visibleTarget) {
+        if (previewerState.visible && previewerState.animating && previewerState.visibleTarget == false) {
+            delay(650)
+            if (previewerState.visible && previewerState.animating && previewerState.visibleTarget == false) {
+                previewerState.closeTransform()
+                systemUiController.reset()
+            }
+        }
+    }
 
     PredictiveBackHandler(enabled = previewerState.canClose) { backEvents ->
         try {
@@ -120,16 +143,47 @@ fun MyImagePreviewer(
         imageLoader = { index ->
             if (index < state.imagePreviewerState.imageSnapshotList.size) {
                 val imageItem = state.imagePreviewerState.imageSnapshotList[index]
-                if (index == state.imagePreviewerState.imageSnapshotList.lastIndex) {
+                val mediaKind = ExtensionMediaLoader.detectAnimatedMediaKind(imageItem.image.fileName)
+                when (mediaKind) {
+                    AnimatedMediaKind.LOOPING_VIDEO -> {
+                        remember(imageItem.elementId) {
+                            ComposeModel {
+                                val isActive = previewerState.visible && abs(previewerState.currentPage - index) <= 1
+                                PreviewerLoopingVideoContent(
+                                    model = imageItem.image.resourceInfo.getModel(),
+                                    widthPx = imageItem.image.width,
+                                    heightPx = imageItem.image.height,
+                                    active = isActive,
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedMediaKind.TGS_LOTTIE -> {
+                        remember(imageItem.elementId) {
+                            ComposeModel {
+                                val isActive = previewerState.visible && abs(previewerState.currentPage - index) <= 1
+                                PreviewerTgsStickerContent(
+                                    model = imageItem.image.resourceInfo.getModel(),
+                                    widthPx = imageItem.image.width,
+                                    heightPx = imageItem.image.height,
+                                    active = isActive,
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedMediaKind.IMAGE -> {
+                        rememberAsyncImagePainter(
+                            model = ImageRequest.Builder(context)
+                                .data(imageItem.image.resourceInfo.getModel())
+                                .size(Size.ORIGINAL)
+                                .build(),
+                            error = painterResource(id = R.drawable.image_lost),
+                            fallback = painterResource(id = R.drawable.image_lost),
+                        )
+                    }
                 }
-                rememberAsyncImagePainter(
-                    model = ImageRequest.Builder(context)
-                        .data(imageItem.image.resourceInfo.getModel())
-                        .size(Size.ORIGINAL)
-                        .build(),
-                    error = painterResource(id = R.drawable.image_lost),
-                    fallback = painterResource(id = R.drawable.image_lost),
-                )
             } else {
                 painterResource(R.drawable.image_lost)
             }
@@ -161,105 +215,117 @@ fun MyImagePreviewer(
                             }
                         },
                         actions = {
-                            Box(
-                                modifier = Modifier
-                                    .wrapContentSize(Alignment.TopStart)
-                            ) {
-                                IconButton(onClick = {
-                                    onEvent(MessagePageEvent.ExpandImagePreviewerMenu(!state.imagePreviewerState.expandMenu))
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.MoreVert,
-                                        contentDescription = "more"
-                                    )
-                                }
-                                CascadeDropdownMenu(
-                                    expanded = state.imagePreviewerState.expandMenu,
-                                    onDismissRequest = {
-                                        onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))
-                                    },
-                                    properties = PopupProperties(
-                                        dismissOnBackPress = true,
-                                        dismissOnClickOutside = true,
-                                        focusable = true
-                                    ),
-                                    shape = MaterialTheme.shapes.medium
+                            val currentMediaKind = state.imagePreviewerState.imageSnapshotList
+                                .getOrNull(current)
+                                ?.image
+                                ?.fileName
+                                ?.let(ExtensionMediaLoader::detectAnimatedMediaKind)
+                                ?: AnimatedMediaKind.IMAGE
+                            if (currentMediaKind != AnimatedMediaKind.TGS_LOTTIE) {
+                                Box(
+                                    modifier = Modifier
+                                        .wrapContentSize(Alignment.TopStart)
                                 ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(stringResource(R.string.add_meme))
-                                        },
-                                        onClick = {
+                                    IconButton(onClick = {
+                                        onEvent(MessagePageEvent.ExpandImagePreviewerMenu(!state.imagePreviewerState.expandMenu))
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.MoreVert,
+                                            contentDescription = "more"
+                                        )
+                                    }
+                                    CascadeDropdownMenu(
+                                        expanded = state.imagePreviewerState.expandMenu,
+                                        onDismissRequest = {
                                             onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))
-                                            try {
-                                                val image =
-                                                    state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
-                                                        ?: throw NoSuchElementException("id lost")
-                                                onEvent(MessagePageEvent.AddImagesToMeme(listOf(image)))
-                                            } catch (e: NoSuchElementException) {
-                                                Toast.makeText(
-                                                    context,
-                                                    context.getString(R.string.cannot_locate_img),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
                                         },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.FavoriteBorder,
-                                                contentDescription = "favorite"
-                                            )
-                                        })
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(stringResource(R.string.save_to_local))
-                                        },
-                                        onClick = {
-                                            onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))
-                                            try {
-                                                val image =
-                                                    state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
-                                                        ?: throw NoSuchElementException("id lost")
-                                                onEvent(MessagePageEvent.SaveImageToLocal(image))
-                                            } catch (e: NoSuchElementException) {
-                                                Toast.makeText(
-                                                    context,
-                                                    context.getString(R.string.cannot_locate_img),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.FileDownload,
-                                                contentDescription = "download"
-                                            )
-                                        })
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text("复制图片")
-                                        },
-                                        onClick = {
-                                            onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))
-                                            try {
-                                                val image =
-                                                    state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
-                                                        ?: throw NoSuchElementException("id lost")
-                                                onEvent(MessagePageEvent.CopyImageToClipboard(image))
-                                            } catch (e: NoSuchElementException) {
-                                                Toast.makeText(
-                                                    context,
-                                                    context.getString(R.string.cannot_locate_img),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.ContentCopy,
-                                                contentDescription = "copy"
-                                            )
-                                        })
+                                        properties = PopupProperties(
+                                            dismissOnBackPress = true,
+                                            dismissOnClickOutside = true,
+                                            focusable = true
+                                        ),
+                                        shape = MaterialTheme.shapes.medium
+                                    ) {
+                                        if (currentMediaKind == AnimatedMediaKind.IMAGE) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(stringResource(R.string.add_meme))
+                                                },
+                                                onClick = {
+                                                    onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))
+                                                    try {
+                                                        val image =
+                                                            state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
+                                                                ?: throw NoSuchElementException("id lost")
+                                                        onEvent(MessagePageEvent.AddImagesToMeme(listOf(image)))
+                                                    } catch (e: NoSuchElementException) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            context.getString(R.string.cannot_locate_img),
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.FavoriteBorder,
+                                                        contentDescription = "favorite"
+                                                    )
+                                                })
+                                        }
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(R.string.save_to_local))
+                                            },
+                                            onClick = {
+                                                onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))
+                                                try {
+                                                    val image =
+                                                        state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
+                                                            ?: throw NoSuchElementException("id lost")
+                                                    onEvent(MessagePageEvent.SaveImageToLocal(image))
+                                                } catch (e: NoSuchElementException) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        context.getString(R.string.cannot_locate_img),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.FileDownload,
+                                                    contentDescription = "download"
+                                                )
+                                            })
+                                        if (currentMediaKind == AnimatedMediaKind.IMAGE) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(stringResource(R.string.msg_copy_image))
+                                                },
+                                                onClick = {
+                                                    onEvent(MessagePageEvent.ExpandImagePreviewerMenu(false))
+                                                    try {
+                                                        val image =
+                                                            state.imagePreviewerState.imageSnapshotList.getOrNull(current)?.image
+                                                                ?: throw NoSuchElementException("id lost")
+                                                        onEvent(MessagePageEvent.CopyImageToClipboard(image))
+                                                    } catch (e: NoSuchElementException) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            context.getString(R.string.cannot_locate_img),
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.ContentCopy,
+                                                        contentDescription = "copy"
+                                                    )
+                                                })
+                                        }
+                                    }
                                 }
                             }
                         },

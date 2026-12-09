@@ -1,3 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Parabox Extension Demo</string>
+    <string name="greeting_hello">Hello %1$s!</string>
+    <string name="demo_preview_name">Parabox Demo Extension (PEP v2)</string>
+    <string name="demo_preview_desc">Out-of-process gRPC-Binder sample extension (echo &amp; media test)</string>
+    <string name="demo_extension_name">Demo Echo (PEP v2)</string>
+    <string name="demo_extension_description">Out-of-process gRPC-Binder echo &amp; media transfer test extension</string>
+    <string name="demo_default_bot_name">PEP v2 Echo Bot</string>
+    <string name="demo_init_bot_name_title">Set echo bot name</string>
+    <string name="demo_init_bot_name_description">Display nickname of the sender shown in chats</string>
+    <string name="demo_init_bot_name_label">Bot name</string>
+    <string name="demo_init_echo_image_title">Attach cross-process test image</string>
+    <string name="demo_init_echo_image_description">When enabled, attaches a test image across processes via FileProvider when replying</string>
+    <string name="demo_config_category_title">Demo Settings</string>
+    <string name="demo_config_category_description">PEP v2 out-of-process extension configuration</string>
+    <string name="demo_config_bot_name_title">Bot name</string>
+    <string name="demo_config_bot_name_description">Display name of the echo message sender</string>
+    <string name="demo_config_bot_name_label">Name</string>
+    <string name="demo_config_echo_image_title">Attach test image</string>
+    <string name="demo_config_echo_image_description">Test cross-process FileProvider URI permission granting</string>
+    <string name="demo_error_bot_name_empty">Bot name cannot be empty</string>
+    <string name="demo_welcome_message">Connected via out-of-process gRPC-Binder (PID=%1$d). Send any text to test echo.</string>
+    <string name="demo_echo_reply">[%1$s | PID=%2$d] Echo: %3$s</string>
 </resources>

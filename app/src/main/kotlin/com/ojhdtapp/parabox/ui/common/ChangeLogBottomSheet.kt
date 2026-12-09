@@ -20,9 +20,11 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.halilibo.richtext.commonmark.Markdown
 import com.halilibo.richtext.ui.BasicRichText
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.domain.model.ChangeLog
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -64,7 +66,7 @@ fun ChangeLogBottomSheet(
                             .height(176.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        androidx.compose.material3.Text(text = "发生错误")
+                        androidx.compose.material3.Text(text = stringResource(R.string.msg_error_occurred))
                     }
                 }
                 LoadState.SUCCESS -> {
@@ -92,7 +94,7 @@ fun ChangeLogBottomSheet(
                                 BasicRichText(modifier = Modifier.fillMaxWidth()) {
                                     Markdown(
                                         content = (AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag() ?: Locale.getDefault().language).let { tag ->
-                                            if (tag.contains("zh")) {
+                                            if (tag.contains("zh", ignoreCase = true)) {
                                                 it.contentMdCn
                                             } else {
                                                 it.contentMdEn

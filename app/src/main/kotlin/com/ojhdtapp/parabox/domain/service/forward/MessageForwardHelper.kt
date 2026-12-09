@@ -1,7 +1,9 @@
 package com.ojhdtapp.parabox.domain.service.forward
 
+import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.MediaResourceResolver
 import com.ojhdtapp.parabox.data.local.AppDatabase
@@ -24,6 +26,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxQuoteReply
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxUnsupported
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -37,11 +40,15 @@ import javax.inject.Singleton
  */
 @Singleton
 class MessageForwardHelper @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val database: AppDatabase,
     private val fileUtil: FileUtil,
     private val mediaResourceResolver: MediaResourceResolver,
     private val extensionManager: ExtensionManager,
 ) {
+    init {
+        appContext = context.applicationContext
+    }
 
     suspend fun prepareElementsForForward(
         elements: List<ParaboxMessageElement>,
@@ -141,7 +148,7 @@ class MessageForwardHelper @Inject constructor(
             if (!senderMap.containsKey(msg.senderId)) {
                 val contactEntity = database.contactDao.getContactById(msg.senderId)
                 val senderName = contactEntity?.name?.takeIf { it.isNotBlank() }
-                    ?: if (msg.sentByMe) "我" else "用户"
+                    ?: if (msg.sentByMe) context.getString(R.string.core_self_name) else context.getString(R.string.core_user_fallback_name)
                 senderMap[msg.senderId] = ParaboxContact(
                     basicInfo = ParaboxBasicInfo(
                         name = senderName,
@@ -215,6 +222,9 @@ class MessageForwardHelper @Inject constructor(
     companion object {
         private const val TAG = "MessageForwardHelper"
 
+        @Volatile
+        internal var appContext: Context? = null
+
         fun transformMentionElement(
             element: ParaboxMessageElement,
             isCrossExtension: Boolean,
@@ -222,7 +232,7 @@ class MessageForwardHelper @Inject constructor(
             if (!isCrossExtension) return element
             return when (element) {
                 is ParaboxAt -> ParaboxPlainText("@${element.target.basicInfo.name?.ifBlank { null } ?: element.target.uid}")
-                is ParaboxAtAll -> ParaboxPlainText("@全体成员")
+                is ParaboxAtAll -> ParaboxPlainText(appContext?.getString(R.string.core_at_all) ?: "@全体成员")
                 else -> element
             }
         }
@@ -232,11 +242,14 @@ class MessageForwardHelper @Inject constructor(
             senderLookup: Map<Long, ParaboxContact>,
             sourceChatName: String,
         ): ParaboxForward {
+            val ctx = appContext
+            val selfName = ctx?.getString(R.string.core_self_name) ?: "我"
+            val userFallback = ctx?.getString(R.string.core_user_fallback_name) ?: "用户"
             val sorted = messages.sortedWith(compareBy<Message> { it.timestamp }.thenBy { it.messageId })
             val nodes = sorted.map { msg ->
                 val sender = senderLookup[msg.senderId] ?: ParaboxContact(
                     basicInfo = ParaboxBasicInfo(
-                        name = if (msg.sentByMe) "我" else "用户",
+                        name = if (msg.sentByMe) selfName else userFallback,
                         avatar = ParaboxResourceInfo.ParaboxEmptyInfo,
                     ),
                     uid = "",
@@ -248,13 +261,14 @@ class MessageForwardHelper @Inject constructor(
                     messages = msg.contents.filter { it !is ParaboxQuoteReply && it !is ParaboxUnsupported },
                 )
             }
-            val safeChatName = sourceChatName.ifBlank { "会话" }
-            val title = "${safeChatName}的聊天记录"
-            val summary = "查看${nodes.size}条转发消息"
+            val safeChatName = sourceChatName.ifBlank { ctx?.getString(R.string.core_forward_chat_fallback) ?: "会话" }
+            val title = ctx?.getString(R.string.core_forward_chat_history_title, safeChatName) ?: "${safeChatName}的聊天记录"
+            val summary = ctx?.getString(R.string.core_forward_view_count_summary, nodes.size) ?: "查看${nodes.size}条转发消息"
+            val msgPlaceholder = ctx?.getString(R.string.core_forward_message_placeholder) ?: "[消息]"
             val previews = nodes.take(4).map { node ->
-                val senderLabel = node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() } ?: "用户"
+                val senderLabel = node.sender?.basicInfo?.name?.takeIf { it.isNotBlank() } ?: userFallback
                 val contentPreview = node.messages.joinToString(" ") { it.contentToString() }.trim()
-                    .ifBlank { "[消息]" }
+                    .ifBlank { msgPlaceholder }
                 "$senderLabel: $contentPreview"
             }
             return ParaboxForward(

@@ -1,6 +1,8 @@
 package com.ojhdt.parabox.extension.tdlib
 
+import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
 import com.google.protobuf.ByteString
 import com.ojhdt.parabox.extension.tdlib.core.TdAccountMeta
 import com.ojhdt.parabox.extension.tdlib.core.TdClientApi
@@ -62,7 +64,13 @@ class TdSession(
     private val periodicSyncProbePacingMs: Long = DEFAULT_PERIODIC_SYNC_PROBE_PACING_MS,
     private val backgroundHibernateGraceMs: Long = DEFAULT_BACKGROUND_HIBERNATE_GRACE_MS,
     private val pushWakeWindowMs: Long = DEFAULT_PUSH_WAKE_WINDOW_MS,
+    private val context: Context? = null,
 ) : ParaboxSession(sessionId, extra, hostPackageName) {
+
+    private fun str(@StringRes resId: Int, fallback: String, vararg args: Any): String {
+        return context?.getString(resId, *args)
+            ?: if (args.isEmpty()) fallback else String.format(fallback, *args)
+    }
 
     private sealed interface SendAck {
         data class Succeeded(val finalMessageId: Long) : SendAck
@@ -139,7 +147,11 @@ class TdSession(
 
     override suspend fun onInitialize(): Boolean {
         if (accountId.isBlank()) {
-            updateStatus(ParaboxConnectionStatus.Error("缺少账号标识 account_id，请删除后重新新建连接"))
+            updateStatus(
+                ParaboxConnectionStatus.Error(
+                    str(R.string.tdlib_status_missing_account_id, "缺少账号标识 account_id，请删除后重新新建连接")
+                )
+            )
             return false
         }
 
@@ -147,7 +159,11 @@ class TdSession(
         val tdClient = try {
             coordinator.openSessionClient(accountId, proxyConfig)
         } catch (e: Exception) {
-            updateStatus(ParaboxConnectionStatus.Error("打开 TDLib 账号失败：${e.message}"))
+            updateStatus(
+                ParaboxConnectionStatus.Error(
+                    str(R.string.tdlib_status_open_account_failed, "打开 TDLib 账号失败：%1\$s", e.message.orEmpty())
+                )
+            )
             return false
         }
         client = tdClient
@@ -159,12 +175,21 @@ class TdSession(
         }
 
         if (authState == null) {
-            updateStatus(ParaboxConnectionStatus.Reconnecting(1, "TDLib 启动超时，正在重试"))
+            updateStatus(
+                ParaboxConnectionStatus.Reconnecting(
+                    1,
+                    str(R.string.tdlib_status_startup_timeout, "TDLib 启动超时，正在重试"),
+                )
+            )
             return false
         }
         if (authState !is TdApi.AuthorizationStateReady) {
             val detail = authState.javaClass.simpleName
-            updateStatus(ParaboxConnectionStatus.Error("Telegram 登录态失效（$detail），请重新新建连接登录"))
+            updateStatus(
+                ParaboxConnectionStatus.Error(
+                    str(R.string.tdlib_status_auth_invalid, "Telegram 登录态失效（%1\$s），请重新新建连接登录", detail)
+                )
+            )
             return false
         }
 
@@ -266,7 +291,10 @@ class TdSession(
                             is TdApi.UpdateDeleteMessages -> {
                                 update.messageIds.forEach { msgId ->
                                     pendingSends[update.chatId to msgId]?.complete(
-                                        SendAck.Failed(-1, "消息在发送过程中被 Telegram 丢弃或删除")
+                                        SendAck.Failed(
+                                            -1,
+                                            str(R.string.tdlib_error_message_dropped, "消息在发送过程中被 Telegram 丢弃或删除"),
+                                        )
                                     )
                                 }
                                 if (update.isPermanent && !update.fromCache) {
@@ -300,7 +328,11 @@ class TdSession(
             is TdApi.AuthorizationStateLoggingOut,
             is TdApi.AuthorizationStateClosed,
             is TdApi.AuthorizationStateWaitPhoneNumber -> {
-                updateStatus(ParaboxConnectionStatus.Error("Telegram 账号已登出或登录态失效"))
+                updateStatus(
+                    ParaboxConnectionStatus.Error(
+                        str(R.string.tdlib_status_logged_out, "Telegram 账号已登出或登录态失效")
+                    )
+                )
             }
             else -> Unit
         }
@@ -354,7 +386,12 @@ class TdSession(
                 if (lastDisconnectedAtMs == 0L) {
                     lastDisconnectedAtMs = System.currentTimeMillis()
                 }
-                updateStatus(ParaboxConnectionStatus.Reconnecting(1, "等待网络恢复"))
+                updateStatus(
+                    ParaboxConnectionStatus.Reconnecting(
+                        1,
+                        str(R.string.tdlib_status_waiting_network, "等待网络恢复"),
+                    )
+                )
             }
         }
     }
@@ -915,6 +952,7 @@ class TdSession(
             maxDownloadBytes = maxDownloadBytes,
             resolvedQuoteReply = resolvedQuoteReply,
             sessionId = sessionId,
+            context = context,
         )
 
         val chatAvatar = if (chat?.photo?.small != null) {
@@ -962,7 +1000,7 @@ class TdSession(
             val previewElements = if (quoteText != null) {
                 listOf(ParaboxPlainText(quoteText))
             } else {
-                TdMessageMapper.mapContentToQuotePreviewElements(repliedMsg.content, repliedMsg.date)
+                TdMessageMapper.mapContentToQuotePreviewElements(repliedMsg.content, repliedMsg.date, context)
             }
             return ParaboxQuoteReply(
                 sender = sender,
@@ -982,7 +1020,7 @@ class TdSession(
         val fallbackMessages = if (quoteText != null) {
             listOf(ParaboxPlainText(quoteText))
         } else {
-            TdMessageMapper.mapContentToQuotePreviewElements(reply.content, reply.originSendDate)
+            TdMessageMapper.mapContentToQuotePreviewElements(reply.content, reply.originSendDate, context)
         }
         return ParaboxQuoteReply(
             sender = fallbackSender,
@@ -1096,7 +1134,10 @@ class TdSession(
                     avatar = avatar,
                 )
             }
-            else -> TdMessageMapper.buildContact(uid = "0", name = "Unknown")
+            else -> TdMessageMapper.buildContact(
+                uid = "0",
+                name = str(R.string.tdlib_unknown_sender, "Unknown"),
+            )
         }
     }
 
@@ -1104,12 +1145,16 @@ class TdSession(
         val tdClient = client
             ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG)
         val chatId = message.chat.uid.toLongOrNull()
-            ?: return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "无效的 Telegram Chat ID: ${message.chat.uid}")
+            ?: return ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                str(R.string.tdlib_error_invalid_chat_id, "无效的 Telegram Chat ID: %1\$s", message.chat.uid),
+            )
 
         val outbound = TdMessageMapper.mapSendMessageToOutbound(
             sendMessage = message,
             accountId = accountId,
             mediaBridge = mediaBridge,
+            context = context,
         )
         if (outbound.contents.isEmpty()) {
             cleanupStagedFiles(outbound.stagedFiles)
@@ -1118,7 +1163,10 @@ class TdSession(
             } else {
                 ParaboxResult.ERROR_UNKNOWN
             }
-            return ParaboxResult(code, outbound.errorReason ?: "消息内容为空或媒体不可读")
+            return ParaboxResult(
+                code,
+                outbound.errorReason ?: str(R.string.tdlib_error_empty_or_unreadable, "消息内容为空或媒体不可读"),
+            )
         }
 
         val replyTo = outbound.replyToMessageId?.let { TdApi.InputMessageReplyToMessage(it, null) }
@@ -1151,7 +1199,10 @@ class TdSession(
             }
 
             if (queuedMessages.isEmpty()) {
-                return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "Telegram 未返回发送任务")
+                return ParaboxResult(
+                    ParaboxResult.ERROR_UNKNOWN,
+                    str(R.string.tdlib_error_no_send_task, "Telegram 未返回发送任务"),
+                )
             }
 
             var lastConfirmedId: Long? = null
@@ -1188,7 +1239,10 @@ class TdSession(
                                 preserveStagedForResume = true
                                 return ParaboxResult(
                                     ParaboxResult.ERROR_TIMEOUT,
-                                    "等待 Telegram 服务端确认超时，后台将继续尝试上传",
+                                    str(
+                                        R.string.tdlib_error_send_timeout,
+                                        "等待 Telegram 服务端确认超时，后台将继续尝试上传",
+                                    ),
                                 )
                             }
                         }
@@ -1226,15 +1280,18 @@ class TdSession(
     private fun formatTdError(code: Int, rawMessage: String): String {
         val upper = rawMessage.uppercase()
         return when {
-            code == 429 || upper.contains("TOO_MANY_REQUESTS") -> "发送过于频繁，请稍后再试 ($rawMessage)"
+            code == 429 || upper.contains("TOO_MANY_REQUESTS") ->
+                str(R.string.tdlib_error_rate_limited, "发送过于频繁，请稍后再试 (%1\$s)", rawMessage)
             code == 403 || upper.contains("FORBIDDEN") || upper.contains("CHAT_WRITE_FORBIDDEN") ->
-                "无权在此会话发送消息 ($rawMessage)"
+                str(R.string.tdlib_error_write_forbidden, "无权在此会话发送消息 (%1\$s)", rawMessage)
             upper.contains("CHAT_NOT_FOUND") || upper.contains("PEER_ID_INVALID") ->
-                "目标会话不存在或已失效 ($rawMessage)"
+                str(R.string.tdlib_error_chat_not_found, "目标会话不存在或已失效 (%1\$s)", rawMessage)
             upper.contains("MEDIA_EMPTY") || upper.contains("FILE_") ->
-                "媒体文件上传失败 ($rawMessage)"
-            rawMessage.isNotBlank() -> "Telegram 错误 ($code): $rawMessage"
-            else -> "Telegram 发送失败 (code=$code)"
+                str(R.string.tdlib_error_media_upload_failed, "媒体文件上传失败 (%1\$s)", rawMessage)
+            rawMessage.isNotBlank() ->
+                str(R.string.tdlib_error_generic, "Telegram 错误 (%1\$d): %2\$s", code, rawMessage)
+            else ->
+                str(R.string.tdlib_error_send_failed, "Telegram 发送失败 (code=%1\$d)", code)
         }
     }
 
@@ -1259,12 +1316,21 @@ class TdSession(
         val tdClient = client
             ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG)
         if (asMergedForward) {
-            return ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "Telegram 不支持原生合并转发卡片")
+            return ParaboxResult(
+                ParaboxResult.ERROR_UNSUPPORTED,
+                str(R.string.tdlib_error_merged_forward_unsupported, "Telegram 不支持原生合并转发卡片"),
+            )
         }
         val targetChatId = targetChat.uid.toLongOrNull()
-            ?: return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "无效的目标 Telegram Chat ID: ${targetChat.uid}")
+            ?: return ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                str(R.string.tdlib_error_invalid_target_chat_id, "无效的目标 Telegram Chat ID: %1\$s", targetChat.uid),
+            )
         if (messageUids.isEmpty()) {
-            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "待转发消息列表为空")
+            return ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                str(R.string.tdlib_error_forward_empty, "待转发消息列表为空"),
+            )
         }
 
         val parsedPairs = messageUids.mapNotNull { uid ->
@@ -1274,7 +1340,10 @@ class TdSession(
                 }
         }
         if (parsedPairs.size != messageUids.size) {
-            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "无法解析部分 Telegram 消息 ID")
+            return ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                str(R.string.tdlib_error_parse_forward_ids, "无法解析部分 Telegram 消息 ID"),
+            )
         }
         val groupedBySource = parsedPairs.groupBy({ it.first }, { it.second })
 
@@ -1294,7 +1363,10 @@ class TdSession(
                 )
                 val forwarded = result.messages?.filterNotNull().orEmpty()
                 if (forwarded.isEmpty()) {
-                    return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "Telegram 转发未返回消息")
+                    return ParaboxResult(
+                        ParaboxResult.ERROR_UNKNOWN,
+                        str(R.string.tdlib_error_forward_no_result, "Telegram 转发未返回消息"),
+                    )
                 }
                 for (msg in forwarded) {
                     recordLocallySent(targetChatId, msg.id)
@@ -1319,7 +1391,10 @@ class TdSession(
                                     )
                                 }
                                 null -> {
-                                    return ParaboxResult(ParaboxResult.ERROR_TIMEOUT, "Telegram 转发超时")
+                                    return ParaboxResult(
+                                        ParaboxResult.ERROR_TIMEOUT,
+                                        str(R.string.tdlib_error_forward_timeout, "Telegram 转发超时"),
+                                    )
                                 }
                             }
                         }
@@ -1338,7 +1413,10 @@ class TdSession(
         val tdClient = client
             ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG)
         val (chatId, msgId) = TdMessageMapper.parseMessageUuid(messageUuid)
-            ?: return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "无法解析消息 ID: $messageUuid")
+            ?: return ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                str(R.string.tdlib_error_parse_message_id, "无法解析消息 ID: %1\$s", messageUuid),
+            )
         return try {
             tdClient.send<TdApi.Ok>(TdApi.DeleteMessages(chatId, longArrayOf(msgId), true))
             ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG)
@@ -1627,7 +1705,7 @@ class TdSession(
             val fallbackPreview = buildPushPreviewJson(
                 chatUid = "",
                 title = "Telegram",
-                body = "收到一条新消息，点击打开查看",
+                body = str(R.string.tdlib_push_fallback_body, "收到一条新消息，点击打开查看"),
                 timestamp = System.currentTimeMillis(),
             )
             return ParaboxResult(ParaboxResult.SUCCESS, fallbackPreview)
@@ -1728,20 +1806,38 @@ class TdSession(
     }
 
     private fun formatPushContentPreview(content: TdApi.PushMessageContent?): String = when (content) {
-        is TdApi.PushMessageContentText -> content.text.ifBlank { "收到一条新消息" }
-        is TdApi.PushMessageContentPhoto -> if (content.caption.isNullOrBlank()) "[图片]" else "[图片] ${content.caption}"
-        is TdApi.PushMessageContentVideo -> if (content.caption.isNullOrBlank()) "[视频]" else "[视频] ${content.caption}"
-        is TdApi.PushMessageContentVoiceNote -> "[语音]"
-        is TdApi.PushMessageContentVideoNote -> "[视频消息]"
-        is TdApi.PushMessageContentAudio -> "[音频]"
-        is TdApi.PushMessageContentAnimation -> if (content.caption.isNullOrBlank()) "[动图]" else "[动图] ${content.caption}"
-        is TdApi.PushMessageContentSticker -> if (content.emoji.isNullOrBlank()) "[贴纸]" else "[贴纸] ${content.emoji}"
-        is TdApi.PushMessageContentDocument -> "[文件]"
-        is TdApi.PushMessageContentLocation -> "[位置]"
-        is TdApi.PushMessageContentContact -> "[联系人]"
-        is TdApi.PushMessageContentPoll -> "[投票]"
-        is TdApi.PushMessageContentHidden -> "收到一条新消息"
-        else -> "收到一条新消息"
+        is TdApi.PushMessageContentText -> content.text.ifBlank {
+            str(R.string.tdlib_push_new_message, "收到一条新消息")
+        }
+        is TdApi.PushMessageContentPhoto -> if (content.caption.isNullOrBlank()) {
+            str(R.string.tdlib_placeholder_photo, "[图片]")
+        } else {
+            str(R.string.tdlib_placeholder_photo_caption, "[图片] %1\$s", content.caption)
+        }
+        is TdApi.PushMessageContentVideo -> if (content.caption.isNullOrBlank()) {
+            str(R.string.tdlib_placeholder_video, "[视频]")
+        } else {
+            str(R.string.tdlib_placeholder_video_caption, "[视频] %1\$s", content.caption)
+        }
+        is TdApi.PushMessageContentVoiceNote -> str(R.string.tdlib_placeholder_voice, "[语音]")
+        is TdApi.PushMessageContentVideoNote -> str(R.string.tdlib_placeholder_video_note, "[视频消息]")
+        is TdApi.PushMessageContentAudio -> str(R.string.tdlib_placeholder_audio, "[音频]")
+        is TdApi.PushMessageContentAnimation -> if (content.caption.isNullOrBlank()) {
+            str(R.string.tdlib_placeholder_animation, "[动图]")
+        } else {
+            str(R.string.tdlib_placeholder_animation_caption, "[动图] %1\$s", content.caption)
+        }
+        is TdApi.PushMessageContentSticker -> if (content.emoji.isNullOrBlank()) {
+            str(R.string.tdlib_placeholder_sticker, "[贴纸]")
+        } else {
+            str(R.string.tdlib_placeholder_push_sticker_emoji, "[贴纸] %1\$s", content.emoji)
+        }
+        is TdApi.PushMessageContentDocument -> str(R.string.tdlib_placeholder_file, "[文件]")
+        is TdApi.PushMessageContentLocation -> str(R.string.tdlib_placeholder_location, "[位置]")
+        is TdApi.PushMessageContentContact -> str(R.string.tdlib_placeholder_contact, "[联系人]")
+        is TdApi.PushMessageContentPoll -> str(R.string.tdlib_placeholder_poll, "[投票]")
+        is TdApi.PushMessageContentHidden -> str(R.string.tdlib_push_new_message, "收到一条新消息")
+        else -> str(R.string.tdlib_push_new_message, "收到一条新消息")
     }
 
     private fun buildPushPreviewJson(
@@ -1879,13 +1975,17 @@ class TdSession(
             ?: return ParaboxResult(ParaboxResult.ERROR_UNINITIALIZED, ParaboxResult.ERROR_UNINITIALIZED_MSG) to null
         val userIds = memberUids.mapNotNull { it.trim().toLongOrNull() }.distinct()
         if (userIds.isEmpty()) {
-            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "请选择有效的联系人") to null
+            return ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                str(R.string.tdlib_error_select_valid_contact, "请选择有效的联系人"),
+            ) to null
         }
         return try {
             val createdChat: TdApi.Chat = if (userIds.size == 1) {
                 tdClient.send(TdApi.CreatePrivateChat(userIds.first(), false))
             } else {
-                val title = groupName?.trim().takeIf { !it.isNullOrBlank() } ?: "新建群组"
+                val title = groupName?.trim().takeIf { !it.isNullOrBlank() }
+                    ?: str(R.string.tdlib_default_new_group_name, "新建群组")
                 val created = tdClient.send<TdApi.CreatedBasicGroupChat>(
                     TdApi.CreateNewBasicGroupChat(userIds.toLongArray(), title, 0)
                 )
@@ -1907,7 +2007,10 @@ class TdSession(
             )
             ParaboxResult(ParaboxResult.SUCCESS, ParaboxResult.SUCCESS_MSG) to paraboxChat
         } catch (e: Exception) {
-            ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "新建会话失败") to null
+            ParaboxResult(
+                ParaboxResult.ERROR_UNKNOWN,
+                e.message ?: str(R.string.tdlib_error_create_chat_failed, "新建会话失败"),
+            ) to null
         }
     }
 
@@ -2129,7 +2232,9 @@ class TdSession(
         userCache.clear()
         chatCache.clear()
         pendingSends.values.forEach { deferred ->
-            deferred.complete(SendAck.Failed(-2, "Telegram 会话已关闭"))
+            deferred.complete(
+                SendAck.Failed(-2, str(R.string.tdlib_error_session_closed, "Telegram 会话已关闭"))
+            )
         }
         pendingSends.clear()
         locallySentMessageIds.clear()

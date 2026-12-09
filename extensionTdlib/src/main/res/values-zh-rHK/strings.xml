@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parabox TDLib</string>
+    <string name="tdlib_extension_name">Telegram (TDLib)</string>
+    <string name="tdlib_extension_description">支援多帳號並行的官方 TDLib 獨立程序擴充功能</string>
+
+    <!-- Account Manager UI -->
+    <string name="tdlib_manager_title">Parabox TDLib 多帳號管理</string>
+    <string name="tdlib_action_refresh">重新整理</string>
+    <string name="tdlib_action_cancel">取消</string>
+    <string name="tdlib_action_clear_cache">清理快取</string>
+    <string name="tdlib_action_clear_confirm">清理</string>
+    <string name="tdlib_action_logout">登出帳號</string>
+    <string name="tdlib_action_logout_confirm">確定登出</string>
+    <string name="tdlib_logout_dialog_title">登出 Telegram 帳號</string>
+    <string name="tdlib_logout_dialog_message">確定要登出 %1$s 並清除其本機資料庫與快取嗎？其他帳號不受影響。</string>
+    <string name="tdlib_toast_logged_out">已登出帳號</string>
+    <string name="tdlib_toast_cache_cleared">已清理 %1$s 快取</string>
+    <string name="tdlib_empty_accounts_title">暫無已登入的 Telegram 帳號</string>
+    <string name="tdlib_empty_accounts_desc">請在 Parabox 主應用程式的「設定 → 連線與擴充功能」中授權並新增 Telegram (TDLib) 連線，可多次新增以同時登入多個帳號。</string>
+    <string name="tdlib_account_status_active">執行中</string>
+    <string name="tdlib_account_status_unbound">未綁定</string>
+    <string name="tdlib_account_phone">電話號碼：%1$s</string>
+    <string name="tdlib_account_id_and_storage">帳號 ID：%1$s · 本機佔用：%2$s</string>
+
+    <!-- Init Wizard Errors -->
+    <string name="tdlib_error_invalid_phone">請輸入包含國家／地區代碼的電話號碼（例如 +85291234567）</string>
+    <string name="tdlib_error_start_client_failed">啟動 TDLib 用戶端失敗：%1$s</string>
+    <string name="tdlib_error_init_timeout">TDLib 初始化逾時，請檢查網絡或代理設定後重試</string>
+    <string name="tdlib_error_phone_verify_failed">電話號碼驗證失敗：%1$s</string>
+    <string name="tdlib_error_send_code_failed">傳送驗證碼失敗：%1$s</string>
+    <string name="tdlib_error_wait_code_timeout">等待 Telegram 回傳驗證碼狀態逾時，請檢查代理連線狀態</string>
+    <string name="tdlib_error_invalid_code">請輸入正確的數字驗證碼</string>
+    <string name="tdlib_error_login_session_expired_resend">登入工作階段已過期，請返回上一步重新傳送驗證碼</string>
+    <string name="tdlib_error_code_incorrect">驗證碼錯誤：%1$s</string>
+    <string name="tdlib_error_verify_code_failed">驗證碼校驗失敗：%1$s</string>
+    <string name="tdlib_error_verify_code_timeout">驗證碼校驗逾時，請重試</string>
+    <string name="tdlib_error_2fa_empty">兩步驗證密碼不能為空</string>
+    <string name="tdlib_error_login_session_expired_retry">登入工作階段已過期，請返回重試</string>
+    <string name="tdlib_error_2fa_incorrect">兩步驗證密碼錯誤：%1$s</string>
+    <string name="tdlib_error_2fa_verify_failed">兩步驗證失敗：%1$s</string>
+    <string name="tdlib_error_auth_complete_timeout">等待 Telegram 授權完成逾時，請重試</string>
+
+    <!-- Init Wizard Steps -->
+    <string name="tdlib_init_proxy_enable_title">啟用網絡代理</string>
+    <string name="tdlib_init_proxy_enable_desc">如所在網絡無法直接連線至 Telegram，請開啟並設定 SOCKS5 / HTTP / MTProto 代理</string>
+    <string name="tdlib_init_proxy_protocol_title">選擇代理協定</string>
+    <string name="tdlib_init_proxy_protocol_desc">支援 SOCKS5、HTTP 及 MTProto 代理</string>
+    <string name="tdlib_init_proxy_host_title">代理伺服器位址</string>
+    <string name="tdlib_init_proxy_host_desc">輸入代理伺服器 IP 或網域名稱</string>
+    <string name="tdlib_init_proxy_host_label">伺服器位址</string>
+    <string name="tdlib_init_proxy_port_title">代理連接埠</string>
+    <string name="tdlib_init_proxy_port_desc">輸入代理伺服器連接埠（1–65535）</string>
+    <string name="tdlib_init_proxy_port_label">連接埠</string>
+    <string name="tdlib_init_proxy_mtproto_secret_title">MTProto Secret</string>
+    <string name="tdlib_init_proxy_mtproto_secret_desc">輸入 MTProto 代理密鑰（必填）</string>
+    <string name="tdlib_init_proxy_mtproto_secret_label">Secret</string>
+    <string name="tdlib_init_proxy_username_title">代理用戶名稱</string>
+    <string name="tdlib_init_proxy_optional_desc">無需驗證可留空</string>
+    <string name="tdlib_init_proxy_username_label">用戶名稱</string>
+    <string name="tdlib_init_proxy_password_title">代理密碼</string>
+    <string name="tdlib_init_proxy_password_label">密碼</string>
+    <string name="tdlib_init_phone_title">輸入 Telegram 電話號碼</string>
+    <string name="tdlib_init_phone_desc">請輸入附帶國際區號的電話號碼（例如 +85291234567）；每個新連線均對應獨立帳號工作階段</string>
+    <string name="tdlib_init_phone_label">電話號碼</string>
+    <string name="tdlib_init_code_title">輸入驗證碼</string>
+    <string name="tdlib_init_code_desc">請輸入其他已登入 Telegram 用戶端或短訊收到的數字驗證碼</string>
+    <string name="tdlib_init_code_label">驗證碼</string>
+    <string name="tdlib_init_2fa_title">輸入兩步驗證密碼</string>
+    <string name="tdlib_init_2fa_desc_with_hint">此帳號已開啟兩步驗證（密碼提示：%1$s）</string>
+    <string name="tdlib_init_2fa_desc">此帳號已開啟兩步驗證，請輸入兩步驗證密碼</string>
+    <string name="tdlib_init_2fa_label">兩步驗證密碼</string>
+
+    <!-- Config Items -->
+    <string name="tdlib_account_default_name">Telegram TDLib 帳號</string>
+    <string name="tdlib_config_cat_account">帳號與媒體</string>
+    <string name="tdlib_config_auto_download_title">自動下載訊息媒體</string>
+    <string name="tdlib_config_auto_download_desc">接收相片、語音、影片及檔案時自動下載，並透過 FileProvider 共享給主應用程式</string>
+    <string name="tdlib_config_max_download_title">自動下載大小上限 (MB)</string>
+    <string name="tdlib_config_max_download_desc">超過此大小的媒體檔案將略過自動下載（1–500）</string>
+    <string name="tdlib_config_max_download_label">上限 (MB)</string>
+    <string name="tdlib_config_cat_sync">訊息同步</string>
+    <string name="tdlib_config_cat_sync_desc">調整超級群組與頻道的增量同步策略</string>
+    <string name="tdlib_config_supergroup_sync_title">超級群組與頻道探測</string>
+    <string name="tdlib_config_supergroup_sync_desc">定期低頻探測超級群組與頻道，以同步可能錯過的訊息</string>
+    <string name="tdlib_config_fcm_push_title">FCM 推送模式</string>
+    <string name="tdlib_config_fcm_push_desc">於背景自動休眠長連線，並經由 Firebase Cloud Messaging (FCM) 接收訊息</string>
+    <string name="tdlib_config_cat_proxy">網絡代理</string>
+    <string name="tdlib_config_cat_proxy_desc">修改代理並儲存後將自動重新啟動目前帳號連線</string>
+    <string name="tdlib_config_proxy_enable_title">啟用代理</string>
+    <string name="tdlib_config_proxy_enable_desc">僅對目前 Telegram 帳號連線生效</string>
+    <string name="tdlib_config_proxy_protocol_title">代理協定</string>
+    <string name="tdlib_config_proxy_protocol_desc">SOCKS5 / HTTP / MTProto</string>
+    <string name="tdlib_config_proxy_host_title">代理位址</string>
+    <string name="tdlib_config_proxy_host_desc">代理伺服器 IP 或網域名稱</string>
+    <string name="tdlib_config_proxy_host_label">位址</string>
+    <string name="tdlib_config_proxy_username_title">代理用戶名稱 / MTProto Secret</string>
+    <string name="tdlib_config_proxy_username_label">用戶名稱 / Secret</string>
+    <string name="tdlib_config_cat_actions">帳號操作</string>
+    <string name="tdlib_config_clear_cache_title">清理此帳號媒體快取</string>
+    <string name="tdlib_config_clear_cache_desc">釋放目前連線下載的相片及檔案快取，不影響登入狀態及其他帳號</string>
+    <string name="tdlib_config_clear_cache_confirm_title">清理媒體快取</string>
+    <string name="tdlib_config_clear_cache_confirm_desc">確定要清理帳號 %1$s 的本機媒體快取嗎？</string>
+    <string name="tdlib_config_logout_title">登出目前帳號</string>
+    <string name="tdlib_config_logout_desc">僅登出目前連線對應的 Telegram 帳號並刪除本機資料庫，不影響其他已登入帳號</string>
+    <string name="tdlib_config_logout_confirm_desc">確定要登出 %1$s 嗎？登出後需要刪除並重新建立此連線。</string>
+
+    <!-- Config Validation & Action Results -->
+    <string name="tdlib_error_proxy_host_empty">代理位址不能為空</string>
+    <string name="tdlib_error_proxy_port_invalid">請輸入正確的代理連接埠（1–65535）</string>
+    <string name="tdlib_error_mtproto_secret_required">MTProto 代理必須填寫 Secret</string>
+    <string name="tdlib_error_max_download_invalid">請輸入 1 至 500 之間的數字</string>
+    <string name="tdlib_error_missing_account_id">缺少帳號識別碼 account_id</string>
+    <string name="tdlib_result_cache_cleared">已清理 %1$s MB 媒體快取</string>
+    <string name="tdlib_result_logged_out">已登出目前 Telegram 帳號</string>
+    <string name="tdlib_error_unsupported_action">不支援的操作：%1$s</string>
+
+    <!-- Session Status & Errors -->
+    <string name="tdlib_status_missing_account_id">缺少帳號識別碼 account_id，請刪除後重新建立連線</string>
+    <string name="tdlib_status_open_account_failed">開啟 TDLib 帳號失敗：%1$s</string>
+    <string name="tdlib_status_startup_timeout">TDLib 啟動逾時，正在重試</string>
+    <string name="tdlib_status_auth_invalid">Telegram 登入狀態已失效（%1$s），請重新建立連線並登入</string>
+    <string name="tdlib_error_message_dropped">訊息在傳送過程中被 Telegram 捨棄或刪除</string>
+    <string name="tdlib_status_logged_out">Telegram 帳號已登出或登入狀態已失效</string>
+    <string name="tdlib_status_waiting_network">等待網絡恢復</string>
+    <string name="tdlib_unknown_sender">未知用戶</string>
+    <string name="tdlib_error_invalid_chat_id">無效的 Telegram 對話 ID：%1$s</string>
+    <string name="tdlib_error_empty_or_unreadable">訊息內容為空或媒體無法讀取</string>
+    <string name="tdlib_error_no_send_task">Telegram 未回傳傳送工作</string>
+    <string name="tdlib_error_send_timeout">等待 Telegram 伺服器確認逾時，系統將於背景繼續嘗試上載</string>
+    <string name="tdlib_error_rate_limited">傳送過於頻繁，請稍後再試 (%1$s)</string>
+    <string name="tdlib_error_write_forbidden">無權在此對話傳送訊息 (%1$s)</string>
+    <string name="tdlib_error_chat_not_found">目標對話不存在或已失效 (%1$s)</string>
+    <string name="tdlib_error_media_upload_failed">媒體檔案上載失敗 (%1$s)</string>
+    <string name="tdlib_error_generic">Telegram 錯誤 (%1$d)：%2$s</string>
+    <string name="tdlib_error_send_failed">Telegram 傳送失敗 (code=%1$d)</string>
+    <string name="tdlib_error_merged_forward_unsupported">Telegram 不支援原生合併轉發卡片</string>
+    <string name="tdlib_error_invalid_target_chat_id">無效的目標 Telegram 對話 ID：%1$s</string>
+    <string name="tdlib_error_forward_empty">待轉發訊息清單為空</string>
+    <string name="tdlib_error_parse_forward_ids">無法解析部分 Telegram 訊息 ID</string>
+    <string name="tdlib_error_forward_no_result">Telegram 轉發未回傳訊息</string>
+    <string name="tdlib_error_forward_timeout">Telegram 轉發逾時</string>
+    <string name="tdlib_error_parse_message_id">無法解析訊息 ID：%1$s</string>
+    <string name="tdlib_error_select_valid_contact">請選擇有效的聯絡人</string>
+    <string name="tdlib_default_new_group_name">新群組</string>
+    <string name="tdlib_error_create_chat_failed">建立對話失敗</string>
+    <string name="tdlib_error_session_closed">Telegram 工作階段已關閉</string>
+
+    <!-- Message & Push Placeholders -->
+    <string name="tdlib_push_fallback_body">收到一條新訊息，點擊開啟查看</string>
+    <string name="tdlib_push_new_message">收到一條新訊息</string>
+    <string name="tdlib_placeholder_photo">[相片]</string>
+    <string name="tdlib_placeholder_photo_caption">[相片] %1$s</string>
+    <string name="tdlib_placeholder_video">[影片]</string>
+    <string name="tdlib_placeholder_video_caption">[影片] %1$s</string>
+    <string name="tdlib_placeholder_voice">[語音]</string>
+    <string name="tdlib_placeholder_video_note">[影片訊息]</string>
+    <string name="tdlib_placeholder_audio">[音訊]</string>
+    <string name="tdlib_placeholder_animation">[動圖]</string>
+    <string name="tdlib_placeholder_animation_caption">[動圖] %1$s</string>
+    <string name="tdlib_placeholder_sticker">[貼圖]</string>
+    <string name="tdlib_placeholder_sticker_emoji">[貼圖 %1$s]</string>
+    <string name="tdlib_placeholder_push_sticker_emoji">[貼圖] %1$s</string>
+    <string name="tdlib_placeholder_file">[檔案]</string>
+    <string name="tdlib_placeholder_location">[位置]</string>
+    <string name="tdlib_placeholder_contact">[聯絡人]</string>
+    <string name="tdlib_placeholder_poll">[投票]</string>
+    <string name="tdlib_error_media_unreadable">媒體檔案無法讀取或已被刪除</string>
+    <string name="tdlib_error_message_empty">訊息內容為空</string>
+</resources>

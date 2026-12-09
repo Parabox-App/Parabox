@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
+import com.ojhdtapp.parabox.R
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -87,7 +88,7 @@ object MapExternalLauncher {
         val mapIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val chooser = Intent.createChooser(mapIntent, "选择地图应用").apply {
+        val chooser = Intent.createChooser(mapIntent, context.getString(R.string.core_map_choose_app)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         val launched = if (mapIntent.resolveActivity(context.packageManager) != null) {
@@ -100,7 +101,7 @@ object MapExternalLauncher {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             runCatching { context.startActivity(webIntent) }.onFailure {
-                Toast.makeText(context, "未找到可用的地图或浏览器应用", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.core_map_no_app_found), Toast.LENGTH_SHORT).show()
             }
         }
     }

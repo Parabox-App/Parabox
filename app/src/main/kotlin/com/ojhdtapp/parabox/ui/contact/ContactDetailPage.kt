@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.PersonAddAlt
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -61,11 +63,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.cash.molecule.launchMolecule
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ImageUtil
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.domain.model.Chat
@@ -103,7 +107,10 @@ fun ContactDetailPage(
         ) {
             Crossfade(targetState = state.contactDetail.contactWithExtensionInfo == null, label = "") {
                 if (it) {
-                    ContactDetailPlaceholder(modifier = modifier)
+                    ContactDetailPlaceholder(
+                        modifier = modifier,
+                        withStatusBarPadding = false,
+                    )
                 } else {
                     ContactDetailPageContent(
                         state = state,
@@ -131,23 +138,47 @@ fun ContactDetailPage(
 @Composable
 fun ContactDetailPlaceholder(
     modifier: Modifier = Modifier,
+    withStatusBarPadding: Boolean = true,
 ) {
     Surface(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .then(if (withStatusBarPadding) Modifier.statusBarsPadding() else Modifier),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            Surface(
+                modifier = Modifier.size(64.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.PersonOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "选择联系人",
-                style = MaterialTheme.typography.bodyLarge,
+                text = stringResource(R.string.msg_select_contact),
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.msg_select_contact_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -303,7 +334,7 @@ private fun ContactDetailPageContent(
                             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                             tooltip = {
                                 PlainTooltip {
-                                    Text("发起会话")
+                                    Text(stringResource(R.string.new_contact))
                                 }
                             },
                             state = rememberTooltipState()
@@ -326,7 +357,7 @@ private fun ContactDetailPageContent(
                             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                             tooltip = {
                                 PlainTooltip {
-                                    Text("添加至联系人")
+                                    Text(stringResource(R.string.msg_add_to_contacts))
                                 }
                             },
                             state = rememberTooltipState()
@@ -359,7 +390,7 @@ private fun ContactDetailPageContent(
                                 imageVector = Icons.Outlined.LibraryAdd,
                                 contentDescription = "extension source"
                             )
-                            Text(text = "源信息", style = MaterialTheme.typography.titleMedium)
+                            Text(text = stringResource(R.string.msg_source_info), style = MaterialTheme.typography.titleMedium)
                         }
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -403,7 +434,7 @@ private fun ContactDetailPageContent(
                                 imageVector = Icons.Outlined.Groups,
                                 contentDescription = "extension source"
                             )
-                            Text(text = "加入的群组", style = MaterialTheme.typography.titleMedium)
+                            Text(text = stringResource(R.string.msg_joined_groups), style = MaterialTheme.typography.titleMedium)
                         }
 
                         when (state.contactDetail.relativeChatState.loadState) {
@@ -419,7 +450,7 @@ private fun ContactDetailPageContent(
                                         .fillMaxWidth()
                                         .height(48.dp), contentAlignment = Alignment.Center
                                 ) {
-                                    Text(text = "加载出错，请稍后再试")
+                                    Text(text = stringResource(R.string.msg_load_error_retry))
                                 }
                             }
 
@@ -427,7 +458,7 @@ private fun ContactDetailPageContent(
                                 Column {
                                     state.contactDetail.relativeChatState.chatList.forEach {
                                         RelativeChatItem(chat = it) {
-
+                                            onMainSharedEvent(MainSharedEvent.LoadMessage(it))
                                         }
                                     }
                                 }
@@ -435,7 +466,11 @@ private fun ContactDetailPageContent(
                         }
 
                     }
-                    Spacer(modifier = Modifier.height(560.dp))
+                    Spacer(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .height(32.dp)
+                    )
                 }
             }
         }

@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
 import com.ojhdtapp.parabox.core.util.NotificationUtil
 import com.ojhdtapp.parabox.data.local.AppDatabase
@@ -49,11 +50,11 @@ class DriveUploadWorker(
 
         if (isOneDrive) {
             if (!oneDriveManager.isSignedIn()) {
-                dao.updateStatus(taskId, TransferStatus.FAILED, "请先登录 Microsoft OneDrive")
+                dao.updateStatus(taskId, TransferStatus.FAILED, applicationContext.getString(R.string.core_onedrive_sign_in_required))
                 return@withContext Result.failure()
             }
         } else if (!googleDriveManager.isSignedIn()) {
-            dao.updateStatus(taskId, TransferStatus.FAILED, "请先登录 Google Drive")
+            dao.updateStatus(taskId, TransferStatus.FAILED, applicationContext.getString(R.string.core_gdrive_sign_in_required))
             return@withContext Result.failure()
         }
 
@@ -159,7 +160,7 @@ class DriveUploadWorker(
             throw ce
         } catch (e: Exception) {
             Log.e(TAG, "$cloudLabel upload failed for task=$taskId", e)
-            val reason = e.localizedMessage ?: "上传到 $cloudLabel 失败"
+            val reason = e.localizedMessage ?: applicationContext.getString(R.string.core_transfer_upload_to_cloud_failed, cloudLabel)
             dao.updateStatus(taskId, TransferStatus.FAILED, reason)
             notificationUtil.sendTransferFailedNotification(
                 taskId = taskId,
@@ -187,7 +188,7 @@ class DriveUploadWorker(
         when (effective) {
             is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> {
                 val input = applicationContext.contentResolver.openInputStream(effective.uri)
-                    ?: throw IllegalStateException("无法读取本地文件")
+                    ?: throw IllegalStateException(applicationContext.getString(R.string.core_transfer_read_local_failed))
                 input.use { src ->
                     targetFile.outputStream().use { out ->
                         src.copyTo(out, 64 * 1024)
@@ -199,7 +200,7 @@ class DriveUploadWorker(
                 val parsed = ExtensionResourceUri.parse(effective.url)
                 if (parsed != null) {
                     val conn = awaitConnectionSuccess(parsed.connectionId)
-                        ?: throw IllegalStateException("所属扩展连接未就绪")
+                        ?: throw IllegalStateException(applicationContext.getString(R.string.core_transfer_ext_not_ready))
                     val startOffset = if (targetFile.exists()) targetFile.length() else 0L
                     RandomAccessFile(targetFile, "rw").use { raf ->
                         raf.seek(startOffset)
@@ -222,7 +223,7 @@ class DriveUploadWorker(
                     }
                     try {
                         if (conn.responseCode !in 200..299) {
-                            throw IllegalStateException("HTTP ${conn.responseCode} 拉取源文件失败")
+                            throw IllegalStateException(applicationContext.getString(R.string.core_transfer_http_fetch_source_failed, conn.responseCode))
                         }
                         conn.inputStream.use { src ->
                             targetFile.outputStream().use { out ->
@@ -235,10 +236,10 @@ class DriveUploadWorker(
                     }
                 }
             }
-            else -> throw IllegalStateException("不支持上传该类型的资源")
+            else -> throw IllegalStateException(applicationContext.getString(R.string.core_transfer_upload_unsupported_type))
         }
         if (!targetFile.exists() || targetFile.length() <= 0L) {
-            throw IllegalStateException("源文件为空或拉取失败")
+            throw IllegalStateException(applicationContext.getString(R.string.core_transfer_source_empty_or_failed))
         }
         return targetFile
     }

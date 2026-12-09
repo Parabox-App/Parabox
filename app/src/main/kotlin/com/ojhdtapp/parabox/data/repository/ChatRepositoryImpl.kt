@@ -5,6 +5,7 @@ import androidx.paging.PagingSource
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.data.local.AppDatabase
+import com.ojhdtapp.parabox.data.local.buildChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatArchiveUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatBeanEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatCompiledUpdate
@@ -228,21 +229,7 @@ class ChatRepositoryImpl @Inject constructor(
             existingId
         } else {
             db.chatDao.insertChat(
-                ChatEntity(
-                    name = paraboxChat.basicInfo.name,
-                    avatar = paraboxChat.basicInfo.avatar,
-                    latestMessageId = null,
-                    isHidden = false,
-                    isPinned = false,
-                    isArchived = false,
-                    isNotificationEnabled = true,
-                    tags = emptyList(),
-                    subChatIds = emptyList(),
-                    type = paraboxChat.type,
-                    pkg = pkg,
-                    uid = paraboxChat.uid,
-                    extensionId = extensionId,
-                )
+                buildChatEntity(paraboxChat, pkg, extensionId)
             )
         }
         if (chatId > 0L) db.chatDao.getChatByIdWithoutObserve(chatId)?.toChat() else null

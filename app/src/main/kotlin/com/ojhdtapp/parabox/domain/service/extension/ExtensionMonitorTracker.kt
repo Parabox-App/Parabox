@@ -247,9 +247,14 @@ class ExtensionMonitorTracker {
     }
 
     private fun isGenericReconnectReason(reason: String): Boolean =
-        reason.isBlank() || reason == GENERIC_RECONNECTING_MESSAGE
+        reason.isBlank() || reason in GENERIC_RECONNECTING_MESSAGES
 
     companion object {
-        private const val GENERIC_RECONNECTING_MESSAGE = "正在重新连接扩展服务"
+        private val GENERIC_RECONNECTING_MESSAGES = setOf(
+            "Reconnecting to extension service",
+            "正在重新连接扩展服务",
+            "正在重新連接擴充功能服務",
+            "拡張機能サービスに再接続中",
+        )
     }
 }

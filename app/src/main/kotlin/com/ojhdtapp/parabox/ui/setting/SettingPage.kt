@@ -91,7 +91,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "通用",
+                    title = stringResource(R.string.setting_category_general),
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.Settings, contentDescription = "general settings", tint = MaterialTheme.colorScheme.onSurface)
                     },
@@ -103,7 +103,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "连接与扩展",
+                    title = stringResource(R.string.setting_category_extension),
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.LibraryAdd, contentDescription = "extension settings", tint = MaterialTheme.colorScheme.onSurface)
                     },
@@ -115,7 +115,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "标签",
+                    title = stringResource(R.string.setting_category_labels),
                     leadingIcon = {
                         Icon(imageVector = Icons.AutoMirrored.Outlined.Label, contentDescription = "label settings", tint = MaterialTheme.colorScheme.onSurface)
                     },
@@ -127,7 +127,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "界面",
+                    title = stringResource(R.string.setting_category_appearance),
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.Palette, contentDescription = "interface settings", tint = MaterialTheme.colorScheme.onSurface)
                     },
@@ -139,7 +139,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "通知",
+                    title = stringResource(R.string.notification),
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.EditNotifications, contentDescription = "notification settings", tint = MaterialTheme.colorScheme.onSurface)
                     },
@@ -151,7 +151,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "存储",
+                    title = stringResource(R.string.setting_category_storage),
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.Storage, contentDescription = "storage settings", tint = MaterialTheme.colorScheme.onSurface)
                     },
@@ -163,7 +163,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "云服务",
+                    title = stringResource(R.string.cloud_service),
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.Cloud, contentDescription = "cloud settings", tint = MaterialTheme.colorScheme.onSurface)
                     },
@@ -175,7 +175,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "试验性",
+                    title = stringResource(R.string.setting_category_experimental),
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.Science, contentDescription = "experimental settings", tint = MaterialTheme.colorScheme.onSurface)
                     },
@@ -187,7 +187,7 @@ fun SettingPage(
             }
             item {
                 SettingItem(
-                    title = "帮助与支持",
+                    title = stringResource(R.string.support),
                     leadingIcon = {
                         Icon(imageVector = Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "support settings", tint = MaterialTheme.colorScheme.onSurface)
                     },

@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+
 import android.util.Log
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +86,9 @@ import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import coil.request.ImageRequest
 import com.ojhdtapp.parabox.R
+import com.ojhdtapp.parabox.core.util.AnimatedMediaKind
+import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.TgsStickerLayout
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.ContactWithExtensionInfo
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -119,13 +124,13 @@ fun InfoArea(
     Column(modifier = modifier) {
         TopAppBar(
             modifier = Modifier.statusBarsPadding(),
-            title = { Text(text = "会话信息") },
+            title = { Text(text = stringResource(R.string.msg_chat_info_title)) },
             actions = {
                 TooltipBox(
                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                     tooltip = {
                         PlainTooltip {
-                            Text("编辑会话信息")
+                            Text(stringResource(R.string.msg_edit_chat_info))
                         }
                     },
                     state = rememberTooltipState()
@@ -141,7 +146,7 @@ fun InfoArea(
                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                     tooltip = {
                         PlainTooltip {
-                            Text("关闭")
+                            Text(stringResource(R.string.msg_close))
                         }
                     },
                     state = rememberTooltipState()
@@ -159,10 +164,10 @@ fun InfoArea(
             )
         )
         val tabList = listOf<String>(
-            "设置",
-            "媒体",
-            "文件",
-            "成员"
+            stringResource(R.string.settings),
+            stringResource(R.string.msg_info_tab_media),
+            stringResource(R.string.file),
+            stringResource(R.string.msg_info_tab_members)
         )
         val pagerState = rememberPagerState() { tabList.size }
         androidx.compose.material3.PrimaryTabRow(
@@ -231,10 +236,10 @@ fun InfoSettingArea(
             .fillMaxHeight()
             .verticalScroll(rememberScrollState())
     ) {
-        SettingHeader(text = "通知")
+        SettingHeader(text = stringResource(R.string.notification))
         SettingItem(
-            title = "允许通知",
-            subTitle = "接收新消息通知",
+            title = stringResource(R.string.msg_allow_notifications),
+            subTitle = stringResource(R.string.msg_allow_notifications_desc),
             selected = false,
             layoutType = LayoutType.NORMAL,
             trailingIcon = {
@@ -263,10 +268,10 @@ fun InfoSettingArea(
                 )
             }
         }
-        SettingHeader(text = "效率操作")
+        SettingHeader(text = stringResource(R.string.msg_quick_actions))
         SettingItem(
-            title = "归档",
-            subTitle = "将会话收入归档",
+            title = stringResource(R.string.archive_title),
+            subTitle = stringResource(R.string.msg_archive_chat_desc),
             selected = false,
             layoutType = LayoutType.NORMAL,
             trailingIcon = {
@@ -296,8 +301,8 @@ fun InfoSettingArea(
             }
         }
         SettingItem(
-            title = "置顶",
-            subTitle = "将会话置于列表顶部",
+            title = stringResource(R.string.dropdown_menu_pin),
+            subTitle = stringResource(R.string.msg_pin_chat_desc),
             selected = false,
             layoutType = LayoutType.NORMAL,
             trailingIcon = {
@@ -327,8 +332,8 @@ fun InfoSettingArea(
             }
         }
         SettingItem(
-            title = "暂时隐藏",
-            subTitle = "将会话从列表隐藏，直至收到新消息",
+            title = stringResource(R.string.msg_temporarily_hide),
+            subTitle = stringResource(R.string.msg_temporarily_hide_desc),
             selected = false,
             layoutType = LayoutType.NORMAL,
             trailingIcon = {
@@ -357,7 +362,7 @@ fun InfoSettingArea(
                 )
             }
         }
-        SettingHeader(text = "标签")
+        SettingHeader(text = stringResource(R.string.msg_tags_section))
         if (infoAreaState.realTimeChat?.tags?.isNotEmpty() == true) {
             FlowRow(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -372,7 +377,7 @@ fun InfoSettingArea(
             }
         }
         SettingItem(
-            title = "编辑标签",
+            title = stringResource(R.string.msg_edit_tags),
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Outlined.NewLabel,
@@ -397,7 +402,7 @@ fun InfoSettingArea(
         }
         Spacer(modifier = Modifier.height(16.dp))
         HorizontalDivider()
-        SettingHeader(text = "基础信息")
+        SettingHeader(text = stringResource(R.string.msg_basic_info))
         Spacer(modifier = Modifier.height(16.dp))
         infoAreaState.realTimeChat?.chatId?.let {
             InfoBlank(key = "ID", value = it.toString())
@@ -406,9 +411,9 @@ fun InfoSettingArea(
             InfoBlank(key = "UID", value = it)
         }
         InfoBlank(
-            key = "子会话ID",
+            key = stringResource(R.string.msg_sub_chat_ids),
             value = (infoAreaState.realTimeChat?.subChatIds?.takeIf { it.isNotEmpty() }
-                ?: listOf("空")).fastJoinToString(",")
+                ?: listOf(stringResource(R.string.msg_empty_value))).fastJoinToString(",")
         )
         if (infoAreaState.realTimeChat?.subChatIds?.isNotEmpty() == true) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -431,12 +436,12 @@ fun InfoSettingArea(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "再次编集会话")
+                Text(text = stringResource(R.string.msg_recompile_chat))
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
         infoAreaState.realTimeChat?.pkg?.let {
-            InfoBlank(key = "扩展包名", value = it)
+            InfoBlank(key = stringResource(R.string.msg_extension_package_name), value = it)
         }
         Spacer(modifier = Modifier.height(32.dp))
     }
@@ -470,31 +475,99 @@ fun InfoGalleryArea(
         itemsIndexed(items = mediaSnapshotList, key = { _, item -> item.elementId }) { index, item ->
             when (item) {
                 is MessagePageState.InfoAreaState.InfoMediaItem.Image -> {
-                    val painter = coil.compose.rememberAsyncImagePainter(
-                        model = ImageRequest.Builder(context)
-                            .data(item.image.resourceInfo.getModel())
-                            .size(coil.size.Size.ORIGINAL)
-                            .crossfade(true)
-                            .memoryCacheKey("${item.elementId}")
-                            .build(),
-                        error = painterResource(id = R.drawable.image_lost),
-                        fallback = painterResource(id = R.drawable.image_lost),
-                        contentScale = ContentScale.Fit,
-                    )
-                    TransformImageView(
-                        modifier = modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1F)
-                            .pointerInput(item.elementId) {
-                                detectTapGestures {
-                                    onImageClick(index, item.elementId)
+                    val mediaKind = ExtensionMediaLoader.detectAnimatedMediaKind(item.image.fileName)
+                    when (mediaKind) {
+                        AnimatedMediaKind.TGS_LOTTIE -> {
+                            TgsStickerLayout(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .animateItem(),
+                                model = item.image.resourceInfo.getModel(),
+                                widthPx = item.image.width,
+                                heightPx = item.image.height,
+                                elementId = item.elementId,
+                                previewerState = previewerState,
+                                transformKey = "info_area_${item.elementId}",
+                                onClick = { onImageClick(index, item.elementId) },
+                            )
+                        }
+
+                        AnimatedMediaKind.LOOPING_VIDEO -> {
+                            val painter = coil.compose.rememberAsyncImagePainter(
+                                model = ImageRequest.Builder(context)
+                                    .data(item.image.resourceInfo.getModel())
+                                    .size(coil.size.Size.ORIGINAL)
+                                    .crossfade(true)
+                                    .memoryCacheKey("${item.elementId}")
+                                    .build(),
+                                error = painterResource(id = R.drawable.image_lost),
+                                fallback = painterResource(id = R.drawable.image_lost),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .animateItem(),
+                            ) {
+                                TransformImageView(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .pointerInput(item.elementId) {
+                                            detectTapGestures {
+                                                onImageClick(index, item.elementId)
+                                            }
+                                        },
+                                    key = "info_area_${item.elementId}",
+                                    painter = painter,
+                                    previewerState = previewerState,
+                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(6.dp),
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.6f),
+                                ) {
+                                    Text(
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                        text = "GIF",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                    )
                                 }
                             }
-                            .animateItem(),
-                        key = "info_area_${item.elementId}",
-                        painter = painter,
-                        previewerState = previewerState,
-                    )
+                        }
+
+                        AnimatedMediaKind.IMAGE -> {
+                            val painter = coil.compose.rememberAsyncImagePainter(
+                                model = ImageRequest.Builder(context)
+                                    .data(item.image.resourceInfo.getModel())
+                                    .size(coil.size.Size.ORIGINAL)
+                                    .crossfade(true)
+                                    .memoryCacheKey("${item.elementId}")
+                                    .build(),
+                                error = painterResource(id = R.drawable.image_lost),
+                                fallback = painterResource(id = R.drawable.image_lost),
+                                contentScale = ContentScale.Fit,
+                            )
+                            TransformImageView(
+                                modifier = modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1F)
+                                    .pointerInput(item.elementId) {
+                                        detectTapGestures {
+                                            onImageClick(index, item.elementId)
+                                        }
+                                    }
+                                    .animateItem(),
+                                key = "info_area_${item.elementId}",
+                                painter = painter,
+                                previewerState = previewerState,
+                            )
+                        }
+                    }
                 }
 
                 is MessagePageState.InfoAreaState.InfoMediaItem.Video -> {
@@ -539,7 +612,7 @@ fun InfoGalleryArea(
                                     .crossfade(true)
                                     .memoryCacheKey("video_thumb_${item.elementId}")
                                     .build(),
-                                contentDescription = video.fileName ?: "视频",
+                                contentDescription = video.fileName ?: stringResource(R.string.video),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -554,7 +627,7 @@ fun InfoGalleryArea(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.PlayArrow,
-                                contentDescription = "播放视频",
+                                contentDescription = stringResource(R.string.msg_play_video),
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp),
                             )
@@ -603,7 +676,7 @@ fun InfoFileArea(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "暂无文件",
+                text = stringResource(R.string.msg_no_files),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -673,7 +746,7 @@ fun InfoFileArea(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = file.name.ifBlank { "未知文件" },
+                                text = file.name.ifBlank { stringResource(R.string.msg_unknown_file) },
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -732,7 +805,7 @@ fun InfoContactArea(
                     lastName = (index - 1).takeIf { it >= 0 }
                         ?.let { contactLazyPagingItems.peek(it) }?.contact?.name,
                     avatarModel = item.contact.avatar.getModel(),
-                    extName = item.connectionInfo.alias,
+                    extName = item.connectionInfo?.alias.orEmpty(),
                 ) {
                     onShowContactDetail(item)
                 }

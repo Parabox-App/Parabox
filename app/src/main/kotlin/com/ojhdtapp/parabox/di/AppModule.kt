@@ -3,7 +3,6 @@ package com.ojhdtapp.parabox.di
 import MainRepositoryImpl
 import android.app.Application
 import android.content.Context
-import androidx.room.Room
 import com.google.android.gms.location.LocationServices
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -11,7 +10,7 @@ import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.LocationUtil
 import com.ojhdtapp.parabox.core.util.NotificationUtil
 import com.ojhdtapp.parabox.data.local.AppDatabase
-import com.ojhdtapp.parabox.data.local.Converters
+import com.ojhdtapp.parabox.data.local.DatabaseBackup
 import com.ojhdtapp.parabox.data.repository.ChatRepositoryImpl
 import com.ojhdtapp.parabox.data.repository.ConnectionInfoRepositoryImpl
 import com.ojhdtapp.parabox.data.repository.ContactRepositoryImpl
@@ -37,7 +36,6 @@ import com.ojhdtapp.parabox.domain.use_case.GetLocation
 import com.ojhdtapp.parabox.domain.use_case.GetMessage
 import com.ojhdtapp.parabox.domain.use_case.Query
 import com.ojhdtapp.parabox.domain.use_case.UpdateChat
-import com.ojhdtapp.parabox.domain.util.GsonParser
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxCloudService
 import dagger.Module
 import dagger.Provides
@@ -57,18 +55,7 @@ object AppModule {
     @Provides
     @Singleton
     fun provideAppDatabase(app: Application): AppDatabase =
-        Room.databaseBuilder(
-            app, AppDatabase::class.java,
-            "main_db"
-        )
-            .addMigrations(
-                AppDatabase.MIGRATION_1_2,
-                AppDatabase.MIGRATION_2_3,
-                AppDatabase.MIGRATION_3_4,
-                AppDatabase.MIGRATION_4_5,
-            )
-            .addTypeConverter(Converters(GsonParser()))
-            .build()
+        DatabaseBackup.openDatabase(app)
 
     @Provides
     @Singleton
@@ -248,4 +235,9 @@ object AppModule {
     fun provideGetLocationUseCase(
         locationUtil: LocationUtil
     ): GetLocation = GetLocation(locationUtil)
+
+    @Provides
+    @Singleton
+    fun provideEntityExtractionEngine(): com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine =
+        com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine()
 }

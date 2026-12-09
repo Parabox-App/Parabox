@@ -6,11 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveAccountState
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager
 import com.ojhdtapp.parabox.domain.cloud.OneDriveAccountState
 import com.ojhdtapp.parabox.domain.cloud.OneDriveManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,6 +23,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class CloudSettingViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val googleDriveManager: GoogleDriveManager,
     private val oneDriveManager: OneDriveManager,
 ) : ViewModel() {
@@ -38,9 +41,9 @@ class CloudSettingViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             if (account != null) {
                 googleDriveManager.handleSignInAccount(account)
-                _snackbarMessage.emit("Google Drive 登录成功")
+                _snackbarMessage.emit(context.getString(R.string.setting_cloud_gdrive_sign_in_success))
             } else {
-                _snackbarMessage.emit(errorMessage ?: "Google Drive 登录未完成")
+                _snackbarMessage.emit(errorMessage ?: context.getString(R.string.setting_cloud_gdrive_sign_in_incomplete))
             }
         }
     }
@@ -54,7 +57,7 @@ class CloudSettingViewModel @Inject constructor(
     fun signOutGoogleDrive(context: Context) {
         viewModelScope.launch(Dispatchers.IO) {
             googleDriveManager.signOut(context)
-            _snackbarMessage.emit("已退出 Google Drive")
+            _snackbarMessage.emit(this@CloudSettingViewModel.context.getString(R.string.setting_cloud_gdrive_sign_out_success))
         }
     }
 
@@ -62,9 +65,9 @@ class CloudSettingViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val res = oneDriveManager.signIn(activity)
             if (res.isSuccess) {
-                _snackbarMessage.emit("Microsoft OneDrive 登录成功")
+                _snackbarMessage.emit(context.getString(R.string.setting_cloud_onedrive_sign_in_success))
             } else {
-                _snackbarMessage.emit(res.exceptionOrNull()?.localizedMessage ?: "Microsoft OneDrive 登录失败")
+                _snackbarMessage.emit(res.exceptionOrNull()?.localizedMessage ?: context.getString(R.string.setting_cloud_onedrive_sign_in_failed))
             }
         }
     }
@@ -78,7 +81,7 @@ class CloudSettingViewModel @Inject constructor(
     fun signOutOneDrive() {
         viewModelScope.launch(Dispatchers.IO) {
             oneDriveManager.signOut()
-            _snackbarMessage.emit("已退出 Microsoft OneDrive")
+            _snackbarMessage.emit(context.getString(R.string.setting_cloud_onedrive_sign_out_success))
         }
     }
 }

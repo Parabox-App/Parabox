@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.datastore.preferences.core.edit
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.NotificationUtil
 import com.ojhdtapp.parabox.core.util.dataStore
@@ -124,18 +125,18 @@ class ReplyReceiver : BroadcastReceiver() {
                     connection.sendMessage(sendMessage)
                 } catch (e: Exception) {
                     Log.e(TAG, "connection.sendMessage failed in ReplyReceiver", e)
-                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: "发送异常")
+                    ParaboxResult(ParaboxResult.ERROR_UNKNOWN, e.message ?: context.getString(R.string.core_reply_send_exception))
                 }
             }
             is Connection.ConnectionFail -> {
-                val detail = connection.reason.ifBlank { "未知原因" }
-                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展连接异常：$detail")
+                val detail = connection.reason.ifBlank { context.getString(R.string.core_reply_unknown_reason) }
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.core_reply_connection_error, detail))
             }
             is Connection.ConnectionPending -> {
-                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "扩展正在连接中，请稍后重试")
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.core_reply_connection_pending))
             }
             null -> {
-                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "未找到对应的扩展连接")
+                ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, context.getString(R.string.core_reply_connection_not_found))
             }
         }
 
@@ -163,7 +164,7 @@ class ReplyReceiver : BroadcastReceiver() {
                 notificationUtil.clearNotification(chat.chatId.toInt())
             }
         } else {
-            val errorReason = result.message.ifBlank { "未知错误 (${result.code})" }
+            val errorReason = result.message.ifBlank { context.getString(R.string.core_reply_unknown_error_code, result.code) }
             if (connectionInfo != null) {
                 notificationUtil.postDirectReplyResultNotification(
                     chatId = chat.chatId,

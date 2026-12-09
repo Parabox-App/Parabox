@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ojhdtapp.parabox.R
 
@@ -26,7 +27,7 @@ fun UnderConstructionPage(
         AnimatedPreloader(modifier = Modifier.size(240.dp), resId = R.raw.lottie_under_construction)
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "页面建设中……",
+            text = stringResource(R.string.msg_under_construction),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface
         )

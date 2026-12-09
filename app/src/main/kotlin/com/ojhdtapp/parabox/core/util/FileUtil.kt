@@ -372,7 +372,84 @@ class FileUtil @Inject constructor(
         if (readCount <= 0) return false
         buffered.reset()
 
-        val (mimeType, extension) = detectImageFormat(header.copyOf(readCount), suggestedFileName)
+        val headerSlice = header.copyOf(readCount)
+        val isMp4Header = readCount >= 8 &&
+            headerSlice[4] == 'f'.code.toByte() &&
+            headerSlice[5] == 't'.code.toByte() &&
+            headerSlice[6] == 'y'.code.toByte() &&
+            headerSlice[7] == 'p'.code.toByte()
+        val isWebmHeader = readCount >= 4 &&
+            headerSlice[0] == 0x1A.toByte() &&
+            headerSlice[1] == 0x45.toByte() &&
+            headerSlice[2] == 0xDF.toByte() &&
+            headerSlice[3] == 0xA3.toByte()
+        val isLoopingVideo = ExtensionMediaLoader.detectAnimatedMediaKind(suggestedFileName) == AnimatedMediaKind.LOOPING_VIDEO ||
+            isMp4Header || isWebmHeader
+
+        if (isLoopingVideo) {
+            val ext = suggestedFileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
+            val (videoMime, videoExt) = if (isWebmHeader || ext == "webm") {
+                "video/webm" to "webm"
+            } else {
+                "video/mp4" to "mp4"
+            }
+            val displayName = buildGalleryImageName(videoExt)
+            val resolver = context.contentResolver
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val contentValues = ContentValues().apply {
+                    put(MediaStore.Video.Media.MIME_TYPE, videoMime)
+                    put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Parabox")
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, contentValues)
+                    ?: return false
+                try {
+                    resolver.openOutputStream(uri)?.use { output ->
+                        buffered.copyTo(output, DEFAULT_BUFFER_SIZE)
+                        output.flush()
+                    } ?: run {
+                        resolver.delete(uri, null, null)
+                        return false
+                    }
+                    val finishValues = ContentValues().apply {
+                        put(MediaStore.Video.Media.IS_PENDING, 0)
+                    }
+                    resolver.update(uri, finishValues, null, null)
+                    true
+                } catch (e: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    Log.w("FileUtil", "Failed to write MediaStore video animation", e)
+                    false
+                }
+            } else {
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                    "Parabox",
+                )
+                if (!dir.exists() && !dir.mkdirs()) return false
+                val destFile = File(dir, displayName)
+                try {
+                    FileUtils.openOutputStream(destFile).use { output ->
+                        buffered.copyTo(output, DEFAULT_BUFFER_SIZE)
+                        output.flush()
+                    }
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(destFile.absolutePath),
+                        arrayOf(videoMime),
+                        null,
+                    )
+                    true
+                } catch (e: Exception) {
+                    runCatching { destFile.delete() }
+                    Log.w("FileUtil", "Failed to write legacy external video animation", e)
+                    false
+                }
+            }
+        }
+
+        val (mimeType, extension) = detectImageFormat(headerSlice, suggestedFileName)
         val displayName = buildGalleryImageName(extension)
         val resolver = context.contentResolver
 
@@ -672,7 +749,7 @@ class FileUtil @Inject constructor(
                             android.content.Intent.FLAG_ACTIVITY_NEW_TASK
                     )
                 }
-                context.startActivity(android.content.Intent.createChooser(intent, "打开文件").apply {
+                context.startActivity(android.content.Intent.createChooser(intent, context.getString(R.string.core_file_open)).apply {
                     addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
                 true
@@ -682,7 +759,7 @@ class FileUtil @Inject constructor(
             }
         }
 
-        fun shareFile(context: Context, uriString: String, mimeType: String, title: String = "分享文件"): Boolean {
+        fun shareFile(context: Context, uriString: String, mimeType: String, title: String? = null): Boolean {
             return try {
                 val uri = Uri.parse(uriString)
                 val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -690,7 +767,7 @@ class FileUtil @Inject constructor(
                     putExtra(android.content.Intent.EXTRA_STREAM, uri)
                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(android.content.Intent.createChooser(intent, title).apply {
+                context.startActivity(android.content.Intent.createChooser(intent, title ?: context.getString(R.string.core_file_share)).apply {
                     addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
                 true

@@ -5,6 +5,7 @@ import com.ojhdtapp.parabox.data.local.entity.ContactEntity
 import com.ojhdtapp.parabox.data.local.entity.MessageEntity
 import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
+import com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement
 
 fun buildContactEntity(msg: ReceiveMessage, ext: ConnectionInfo): ContactEntity {
@@ -17,21 +18,21 @@ fun buildContactEntity(msg: ReceiveMessage, ext: ConnectionInfo): ContactEntity 
     )
 }
 
-fun buildChatEntity(msg: ReceiveMessage, ext: ConnectionInfo): ChatEntity {
+fun buildChatEntity(chat: ParaboxChat, pkg: String, extensionId: Long): ChatEntity {
     return ChatEntity(
-        name = msg.chat.basicInfo.name,
-        avatar = msg.chat.basicInfo.avatar,
+        name = chat.basicInfo.name,
+        avatar = chat.basicInfo.avatar,
         latestMessageId = null,
         isHidden = false,
         isPinned = false,
         isArchived = false,
-        isNotificationEnabled = true,
+        isNotificationEnabled = chat.type != ParaboxChat.TYPE_GROUP,
         tags = emptyList(),
         subChatIds = emptyList(),
-        type = msg.chat.type,
-        pkg = ext.pkg,
-        uid = msg.chat.uid,
-        extensionId = ext.connectionId
+        type = chat.type,
+        pkg = pkg,
+        uid = chat.uid,
+        extensionId = extensionId
     )
 }
 

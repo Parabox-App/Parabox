@@ -35,6 +35,7 @@ import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ImageUtil.getCircledBitmap
 import com.ojhdtapp.parabox.data.local.AppDatabase
 import com.ojhdtapp.parabox.data.local.ConnectionInfo
+import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.receiver.MarkAsReadReceiver
@@ -275,6 +276,11 @@ class NotificationUtil @Inject constructor(
             val drained = pendingEntriesByChat.remove(chatId) ?: return@launch
             if (drained.isEmpty()) return@launch
             notifyMutex.withLock {
+                val chat = database.chatDao.getChatByIdWithoutObserve(chatId) ?: return@withLock
+                if (!chat.isNotificationEnabled) {
+                    scheduleShortcutUpdate()
+                    return@withLock
+                }
                 // Append intermediate messages to tempMessageMap without decoding bitmaps until the final post
                 val last = drained.last()
                 if (drained.size > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -300,7 +306,7 @@ class NotificationUtil @Inject constructor(
                 sendNewMessageNotificationInternal(
                     messageId = last.messageId,
                     contactId = last.contactId,
-                    chatId = chatId,
+                    chat = chat.toChat(),
                     connectionInfo = last.connectionInfo,
                     fromChat = false,
                 )
@@ -316,25 +322,26 @@ class NotificationUtil @Inject constructor(
         fromChat: Boolean = false,
     ) {
         notifyMutex.withLock {
-            sendNewMessageNotificationInternal(messageId, contactId, chatId, connectionInfo, fromChat)
+            val chat = database.chatDao.getChatByIdWithoutObserve(chatId) ?: return@withLock
+            if (!fromChat && !chat.isNotificationEnabled) return@withLock
+            sendNewMessageNotificationInternal(messageId, contactId, chat.toChat(), connectionInfo, fromChat)
         }
     }
 
     private suspend fun sendNewMessageNotificationInternal(
         messageId: Long,
         contactId: Long,
-        chatId: Long,
+        chat: Chat,
         connectionInfo: ConnectionInfo,
-        fromChat: Boolean = false,
+        fromChat: Boolean,
     ) {
         val message = database.messageDao.getMessageById(messageId)?.toMessage() ?: return
         val contact = database.contactDao.getContactById(contactId)?.toContact() ?: return
-        val chat = database.chatDao.getChatByIdWithoutObserve(chatId)?.toChat() ?: return
         val channelId = "${connectionInfo.pkg}_${connectionInfo.connectionId}_${connectionInfo.alias}"
         createNotificationChannel(
             channelId = channelId,
             channelName = connectionInfo.alias,
-            channelDescription = "来自${connectionInfo.name}扩展，${connectionInfo.alias}连接的消息"
+            channelDescription = context.getString(R.string.core_notif_channel_desc_connection, connectionInfo.name, connectionInfo.alias)
         )
         if (!context.getDataStoreValue(DataStoreKeys.SETTINGS_ALLOW_FOREGROUND_NOTIFICATION, false) && isForeground) {
             return
@@ -567,7 +574,7 @@ class NotificationUtil @Inject constructor(
             createNotificationChannel(
                 channelId = channelId,
                 channelName = connectionInfo.alias,
-                channelDescription = "来自${connectionInfo.name}扩展，${connectionInfo.alias}连接的消息"
+                channelDescription = context.getString(R.string.core_notif_channel_desc_connection, connectionInfo.name, connectionInfo.alias)
             )
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
                 notificationManager.cancel(chatId.toInt())
@@ -645,7 +652,7 @@ class NotificationUtil @Inject constructor(
                 if (!errorText.isNullOrBlank()) {
                     addMessage(
                         Notification.MessagingStyle.Message(
-                            "发送失败：$errorText",
+                            context.getString(R.string.core_notif_send_failed_detail, errorText),
                             System.currentTimeMillis(),
                             userPerson,
                         )
@@ -892,7 +899,7 @@ class NotificationUtil @Inject constructor(
         createNotificationChannel(
             channelId = channelId,
             channelName = connectionInfo.alias,
-            channelDescription = "来自${connectionInfo.name}扩展，${connectionInfo.alias}连接的消息"
+            channelDescription = context.getString(R.string.core_notif_channel_desc_connection, connectionInfo.name, connectionInfo.alias)
         )
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
@@ -978,13 +985,13 @@ class NotificationUtil @Inject constructor(
     fun sendPlayUpdateNotification(progressCurrent: Int, progressMax: Int) {
         createNotificationChannel(
             PLAY_APP_UPDATE_CHANNEL_ID,
-            "更新",
-            "应用更新",
+            context.getString(R.string.core_notif_update_channel_name),
+            context.getString(R.string.core_notif_update_channel_desc),
             NotificationManager.IMPORTANCE_DEFAULT
         )
         val builder = Notification.Builder(context, PLAY_APP_UPDATE_CHANNEL_ID).apply {
-            setContentTitle("Parabox 版本更新")
-            setContentText("正在获取更新")
+            setContentTitle(context.getString(R.string.core_notif_update_title))
+            setContentText(context.getString(R.string.core_notif_update_fetching))
             setSmallIcon(R.drawable.ic_stat_name)
             setProgress(progressMax, progressCurrent, false)
         }
@@ -993,8 +1000,8 @@ class NotificationUtil @Inject constructor(
     fun sendPlayUpdateResultNotification(isSuccess: Boolean) {
         createNotificationChannel(
             PLAY_APP_UPDATE_CHANNEL_ID,
-            "更新",
-            "应用更新",
+            context.getString(R.string.core_notif_update_channel_name),
+            context.getString(R.string.core_notif_update_channel_desc),
             NotificationManager.IMPORTANCE_DEFAULT
         )
         val launchPendingIntent: PendingIntent =
@@ -1010,19 +1017,19 @@ class NotificationUtil @Inject constructor(
             }
         val builder = Notification.Builder(context, PLAY_APP_UPDATE_CHANNEL_ID).apply {
             setProgress(0, 0, false)
-            setContentTitle("Parabox 版本更新")
+            setContentTitle(context.getString(R.string.core_notif_update_title))
             if (isSuccess) {
-                setContentText("更新已就绪，等待重启")
+                setContentText(context.getString(R.string.core_notif_update_ready))
                 setContentIntent(launchPendingIntent)
                 setActions(
                     Notification.Action.Builder(
                         Icon.createWithResource(context, R.drawable.baseline_mark_chat_read_24),
-                        "重启应用",
+                        context.getString(R.string.core_notif_update_restart_action),
                         launchPendingIntent
                     ).build()
                 )
             } else {
-                setContentText("未知错误")
+                setContentText(context.getString(R.string.core_unknown_error))
             }
             setSmallIcon(R.drawable.ic_stat_name)
         }
@@ -1040,14 +1047,14 @@ class NotificationUtil @Inject constructor(
     ): Notification {
         createNotificationChannel(
             TRANSFER_PROGRESS_CHANNEL_ID,
-            "文件传输进度",
-            "显示文件与视频的下载/上传进度",
+            context.getString(R.string.core_notif_transfer_progress_channel_name),
+            context.getString(R.string.core_notif_transfer_progress_channel_desc),
             NotificationManager.IMPORTANCE_LOW,
         )
         val actionLabel = when {
-            isUpload && isGoogleDrive -> "正在上传到 Google Drive"
-            isUpload -> "正在上传"
-            else -> "正在下载"
+            isUpload && isGoogleDrive -> context.getString(R.string.core_notif_transfer_uploading_gdrive)
+            isUpload -> context.getString(R.string.core_notif_transfer_uploading)
+            else -> context.getString(R.string.core_notif_transfer_downloading)
         }
         val progressPercent = if (totalBytes > 0L) {
             ((transferredBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
@@ -1098,7 +1105,7 @@ class NotificationUtil @Inject constructor(
                     addAction(
                         Notification.Action.Builder(
                             null,
-                            "暂停",
+                            context.getString(R.string.core_notif_transfer_action_pause),
                             pausePendingIntent,
                         ).build()
                     )
@@ -1106,7 +1113,7 @@ class NotificationUtil @Inject constructor(
                 addAction(
                     Notification.Action.Builder(
                         null,
-                        "取消",
+                        context.getString(R.string.core_notif_transfer_action_cancel),
                         cancelPendingIntent,
                     ).build()
                 )
@@ -1124,14 +1131,14 @@ class NotificationUtil @Inject constructor(
     ) {
         createNotificationChannel(
             TRANSFER_RESULT_CHANNEL_ID,
-            "文件传输结果",
-            "文件与视频传输完成或失败提醒",
+            context.getString(R.string.core_notif_transfer_result_channel_name),
+            context.getString(R.string.core_notif_transfer_result_channel_desc),
             NotificationManager.IMPORTANCE_DEFAULT,
         )
         val title = when {
-            isUpload && isGoogleDrive -> "已上传到 Google Drive"
-            isUpload -> "上传完成"
-            else -> "下载完成"
+            isUpload && isGoogleDrive -> context.getString(R.string.core_notif_transfer_uploaded_gdrive)
+            isUpload -> context.getString(R.string.core_notif_transfer_upload_complete)
+            else -> context.getString(R.string.core_notif_transfer_download_complete)
         }
         val contentIntent = if (!isUpload && !localUri.isNullOrBlank()) {
             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -1172,13 +1179,19 @@ class NotificationUtil @Inject constructor(
     ) {
         createNotificationChannel(
             TRANSFER_RESULT_CHANNEL_ID,
-            "文件传输结果",
-            "文件与视频传输完成或失败提醒",
+            context.getString(R.string.core_notif_transfer_result_channel_name),
+            context.getString(R.string.core_notif_transfer_result_channel_desc),
             NotificationManager.IMPORTANCE_DEFAULT,
         )
         val notification = Notification.Builder(context, TRANSFER_RESULT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_name)
-            .setContentTitle(if (isUpload) "上传失败 · $fileName" else "下载失败 · $fileName")
+            .setContentTitle(
+                if (isUpload) {
+                    context.getString(R.string.core_notif_transfer_upload_failed_title, fileName)
+                } else {
+                    context.getString(R.string.core_notif_transfer_download_failed_title, fileName)
+                }
+            )
             .setContentText(reason)
             .setAutoCancel(true)
             .build()

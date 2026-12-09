@@ -1,7 +1,10 @@
 package com.ojhdtapp.parabox.data.local.entity
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.ojhdtapp.parabox.R
 import org.json.JSONArray
 
 @Entity(tableName = "automation_rule_entity")
@@ -77,18 +80,40 @@ object AutomationActionType {
     const val DOWNLOAD_AND_UPLOAD = 1
     const val DOWNLOAD_UPLOAD_AND_DELETE_LOCAL = 2
 
-    fun label(actionType: Int): String = when (actionType) {
-        DOWNLOAD_ONLY -> "自动下载到本地"
-        DOWNLOAD_AND_UPLOAD -> "自动下载后上传到云服务"
-        DOWNLOAD_UPLOAD_AND_DELETE_LOCAL -> "自动下载后上传到云服务并删除本地"
-        else -> "自动下载到本地"
+    @StringRes
+    fun labelRes(actionType: Int): Int = when (actionType) {
+        DOWNLOAD_ONLY -> R.string.file_automation_action_download_only
+        DOWNLOAD_AND_UPLOAD -> R.string.file_automation_action_download_and_upload
+        DOWNLOAD_UPLOAD_AND_DELETE_LOCAL -> R.string.file_automation_action_download_upload_delete_local
+        else -> R.string.file_automation_action_download_only
     }
 
+    fun label(context: Context, actionType: Int): String = context.getString(labelRes(actionType))
+
+    @StringRes
+    fun shortLabelRes(actionType: Int): Int = when (actionType) {
+        DOWNLOAD_ONLY -> R.string.file_automation_action_short_download_only
+        DOWNLOAD_AND_UPLOAD -> R.string.file_automation_action_short_download_and_upload
+        DOWNLOAD_UPLOAD_AND_DELETE_LOCAL -> R.string.file_automation_action_short_download_upload_delete_local
+        else -> R.string.file_automation_action_short_download_only
+    }
+
+    fun shortLabel(context: Context, actionType: Int): String = context.getString(shortLabelRes(actionType))
+
+    @Deprecated("Use labelRes(actionType) or label(context, actionType)")
+    fun label(actionType: Int): String = when (actionType) {
+        DOWNLOAD_ONLY -> "Auto-download to device"
+        DOWNLOAD_AND_UPLOAD -> "Auto-download and upload to cloud"
+        DOWNLOAD_UPLOAD_AND_DELETE_LOCAL -> "Auto-download, upload to cloud & delete local"
+        else -> "Auto-download to device"
+    }
+
+    @Deprecated("Use shortLabelRes(actionType) or shortLabel(context, actionType)")
     fun shortLabel(actionType: Int): String = when (actionType) {
-        DOWNLOAD_ONLY -> "自动下载"
-        DOWNLOAD_AND_UPLOAD -> "下载并上传"
-        DOWNLOAD_UPLOAD_AND_DELETE_LOCAL -> "上传后删本地"
-        else -> "自动下载"
+        DOWNLOAD_ONLY -> "Auto-download"
+        DOWNLOAD_AND_UPLOAD -> "Download & upload"
+        DOWNLOAD_UPLOAD_AND_DELETE_LOCAL -> "Upload & free space"
+        else -> "Auto-download"
     }
 
     fun requiresCloudUpload(actionType: Int): Boolean =
@@ -100,9 +125,19 @@ object AutomationCloudProvider {
     const val GOOGLE_DRIVE = 1
     const val ONEDRIVE = 2
 
+    @StringRes
+    fun labelRes(provider: Int): Int = when (provider) {
+        GOOGLE_DRIVE -> R.string.file_cloud_provider_google_drive
+        ONEDRIVE -> R.string.file_cloud_provider_onedrive
+        else -> R.string.file_automation_cloud_auto
+    }
+
+    fun label(context: Context, provider: Int): String = context.getString(labelRes(provider))
+
+    @Deprecated("Use labelRes(provider) or label(context, provider)")
     fun label(provider: Int): String = when (provider) {
         GOOGLE_DRIVE -> "Google Drive"
         ONEDRIVE -> "Microsoft OneDrive"
-        else -> "自动选择云服务"
+        else -> "Auto-select cloud service"
     }
 }

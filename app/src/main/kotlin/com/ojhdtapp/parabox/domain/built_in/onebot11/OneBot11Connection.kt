@@ -43,6 +43,7 @@ import cn.chuanwise.onebot.lib.v11.registerListenerWithoutQuickOperation
 import cn.chuanwise.onebot.lib.v11.sendGroupMessage
 import cn.chuanwise.onebot.lib.v11.sendGroupMessageAsync
 import cn.chuanwise.onebot.lib.v11.sendPrivateMessage
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.optBooleanOrNull
 import com.ojhdtapp.parabox.core.util.optStringOrNull
@@ -90,11 +91,11 @@ class OneBot11Connection(
     override suspend fun onInitialize(): Boolean {
         compatibilityUtil = CompatibilityUtil(enabled = extra.optBooleanOrNull("compatibility_mode") ?: false)
         val host = extra.optStringOrNull("host") ?: run {
-            updateStatus(ParaboxConnectionStatus.Error("Host is not provided"))
+            updateStatus(ParaboxConnectionStatus.Error(OneBot11ExtensionProvider.resolveString(R.string.core_onebot_err_host_missing, "Host is not provided")))
             return false
         }
         val port = extra.optStringOrNull("port")?.toIntOrNull() ?: run {
-            updateStatus(ParaboxConnectionStatus.Error("Port is not provided"))
+            updateStatus(ParaboxConnectionStatus.Error(OneBot11ExtensionProvider.resolveString(R.string.core_onebot_err_port_missing, "Port is not provided")))
             return false
         }
         val token = extra.optStringOrNull("token")
@@ -152,7 +153,7 @@ class OneBot11Connection(
                         }
 
                         "disable" -> {
-                            updateStatus(ParaboxConnectionStatus.Error("OneBot disabled"))
+                            updateStatus(ParaboxConnectionStatus.Error(OneBot11ExtensionProvider.resolveString(R.string.core_onebot_err_disabled, "OneBot disabled")))
                             if (extra.optBooleanOrNull("auto_reconnect") == true) {
 //                                appWebSocketConnection?.close()
 //                                appWebSocketConnection = null
@@ -258,7 +259,7 @@ class OneBot11Connection(
 
     override suspend fun onSendMessage(message: SendMessage): ParaboxResult {
         if (message.contents.isEmpty()) {
-            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "Empty message")
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, OneBot11ExtensionProvider.resolveString(R.string.core_onebot_err_empty_message, "Empty message"))
         }
         val messageData = if (message.contents.size > 1) {
             ArrayMessageData(
@@ -297,7 +298,7 @@ class OneBot11Connection(
     }
 
     override suspend fun onRecallMessage(messageUuid: String): ParaboxResult {
-        return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "Not implemented")
+        return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, OneBot11ExtensionProvider.resolveString(R.string.core_onebot_err_not_implemented, "Not implemented"))
     }
 
     override suspend fun onGetContacts(): List<ParaboxContact> {
@@ -369,14 +370,14 @@ class OneBot11Connection(
         groupName: String?,
     ): Pair<ParaboxResult, ParaboxChat?> {
         if (appWebSocketConnection?.isConnected != true) {
-            return ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, "OneBot11 未连接") to null
+            return ParaboxResult(ParaboxResult.ERROR_DISCONNECTED, OneBot11ExtensionProvider.resolveString(R.string.core_onebot_err_disconnected, "OneBot11 is not connected")) to null
         }
         val uids = memberUids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (uids.isEmpty()) {
-            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, "请选择有效的联系人") to null
+            return ParaboxResult(ParaboxResult.ERROR_UNKNOWN, OneBot11ExtensionProvider.resolveString(R.string.core_onebot_err_invalid_contact, "Please select a valid contact")) to null
         }
         if (uids.size > 1) {
-            return ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, "OneBot11 扩展不支持新建群组") to null
+            return ParaboxResult(ParaboxResult.ERROR_UNSUPPORTED, OneBot11ExtensionProvider.resolveString(R.string.core_onebot_err_group_create_unsupported, "OneBot11 extension does not support creating groups")) to null
         }
         val uid = uids.first()
         val basicInfo = onGetUserBasicInfo(uid) ?: ParaboxBasicInfo(

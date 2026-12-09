@@ -63,10 +63,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -81,6 +84,7 @@ fun NewChatBottomSheet(
 ) {
     if (!state.visible) return
 
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val editingChat = state.editingChat
     var selectedTab by remember(editingChat?.chatId) {
@@ -146,8 +150,8 @@ fun NewChatBottomSheet(
         ) {
             // Segmented Button: 发起会话 / 编集会话
             val tabs = listOf(
-                MainSharedState.NewChatSheetTab.START_CHAT to ("发起会话" to Icons.Outlined.PersonAdd),
-                MainSharedState.NewChatSheetTab.COMPILE_CHAT to ("编集会话" to Icons.Outlined.Forum),
+                MainSharedState.NewChatSheetTab.START_CHAT to (stringResource(R.string.new_contact) to Icons.Outlined.PersonAdd),
+                MainSharedState.NewChatSheetTab.COMPILE_CHAT to (stringResource(R.string.msg_compiled_chat_tab) to Icons.Outlined.Forum),
             )
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -272,14 +276,14 @@ fun NewChatBottomSheet(
                     when (selectedTab) {
                         MainSharedState.NewChatSheetTab.START_CHAT -> {
                             if (selectedContacts.isEmpty()) {
-                                localError = "请至少选择一个联系人"
+                                localError = context.getString(R.string.msg_error_select_at_least_one_contact)
                                 return@Button
                             }
                             val distinctExtensions = selectedContacts
                                 .map { it.pkg to it.connectionId }
                                 .distinct()
                             if (distinctExtensions.size > 1) {
-                                localError = "所选联系人必须来自同一个扩展连接"
+                                localError = context.getString(R.string.msg_error_contacts_same_connection)
                                 return@Button
                             }
                             localError = null
@@ -294,7 +298,7 @@ fun NewChatBottomSheet(
 
                         MainSharedState.NewChatSheetTab.COMPILE_CHAT -> {
                             if (selectedChats.isEmpty()) {
-                                localError = "请至少选择一个子会话"
+                                localError = context.getString(R.string.msg_error_select_at_least_one_sub_chat)
                                 return@Button
                             }
                             val resolvedName = compiledName.trim()
@@ -323,9 +327,9 @@ fun NewChatBottomSheet(
                 } else {
                     Text(
                         text = when {
-                            selectedTab == MainSharedState.NewChatSheetTab.START_CHAT -> "发起会话"
-                            editingChat != null -> "保存编集"
-                            else -> "创建编集会话"
+                            selectedTab == MainSharedState.NewChatSheetTab.START_CHAT -> stringResource(R.string.new_contact)
+                            editingChat != null -> stringResource(R.string.msg_save_compiled_chat)
+                            else -> stringResource(R.string.msg_create_compiled_chat)
                         },
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -366,7 +370,7 @@ private fun StartChatSection(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
-            placeholder = { Text(text = "搜索联系人") },
+            placeholder = { Text(text = stringResource(R.string.msg_search_contacts)) },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Outlined.Search,
@@ -433,7 +437,7 @@ private fun StartChatSection(
                     .padding(top = 10.dp),
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
-                placeholder = { Text(text = "群组名称（可选）") },
+                placeholder = { Text(text = stringResource(R.string.msg_group_name_optional)) },
             )
         }
 
@@ -454,7 +458,7 @@ private fun StartChatSection(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "未找到联系人",
+                        text = stringResource(R.string.msg_no_contacts_found),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -510,13 +514,13 @@ private fun CompileChatSection(
     if (showEditNameDialog) {
         ParaboxAlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            title = { Text(text = "修改会话名称") },
+            title = { Text(text = stringResource(R.string.msg_edit_chat_name)) },
             text = {
                 OutlinedTextField(
                     value = editingNameDraft,
                     onValueChange = { editingNameDraft = it },
                     singleLine = true,
-                    placeholder = { Text(text = "输入会话名称") },
+                    placeholder = { Text(text = stringResource(R.string.msg_enter_chat_name)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -527,12 +531,12 @@ private fun CompileChatSection(
                         showEditNameDialog = false
                     },
                 ) {
-                    Text(text = "确定")
+                    Text(text = stringResource(R.string.confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEditNameDialog = false }) {
-                    Text(text = "取消")
+                    Text(text = stringResource(R.string.cancel))
                 }
             },
         )
@@ -563,7 +567,7 @@ private fun CompileChatSection(
                     .clip(CircleShape),
                 model = CommonAvatarModel(
                     model = avatarModel,
-                    name = displayName.ifBlank { "新" },
+                    name = displayName.ifBlank { stringResource(R.string.msg_new_chat_avatar_fallback) },
                 ),
                 backgroundColor = MaterialTheme.colorScheme.primaryContainer,
                 textColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -602,7 +606,7 @@ private fun CompileChatSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = if (hasDisplayName) displayName else "未命名会话",
+                text = if (hasDisplayName) displayName else stringResource(R.string.msg_unnamed_chat),
                 style = MaterialTheme.typography.titleLarge,
                 color = if (hasDisplayName) {
                     MaterialTheme.colorScheme.onSurface
@@ -628,7 +632,7 @@ private fun CompileChatSection(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
-            placeholder = { Text(text = "搜索现有会话") },
+            placeholder = { Text(text = stringResource(R.string.msg_search_existing_chats)) },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Outlined.Search,
@@ -703,7 +707,7 @@ private fun CompileChatSection(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "未找到会话",
+                        text = stringResource(R.string.msg_no_chats_found),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -713,7 +717,7 @@ private fun CompileChatSection(
                     items(filteredChats, key = { it.chatId }) { chat ->
                         val isSelected = selectedChats.any { it.chatId == chat.chatId }
                         val extLabel = when {
-                            chat.subChatIds.isNotEmpty() -> "编集会话 (${chat.subChatIds.size})"
+                            chat.subChatIds.isNotEmpty() -> stringResource(R.string.msg_compiled_chat_count, chat.subChatIds.size)
                             chat.extensionId != null -> extensionNames[chat.extensionId] ?: chat.pkg.substringAfterLast('.')
                             else -> chat.pkg.substringAfterLast('.')
                         }

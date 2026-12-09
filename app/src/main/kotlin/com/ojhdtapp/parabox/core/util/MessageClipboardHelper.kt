@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.core.util
 
+import android.content.Context
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAnnotatedText
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAt
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAtAll
@@ -8,14 +10,17 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxPlainText
 
 object MessageClipboardHelper {
 
-    fun extractCopyableText(contents: List<ParaboxMessageElement>): String {
+    @Volatile
+    internal var appContext: Context? = null
+
+    fun extractCopyableText(contents: List<ParaboxMessageElement>, context: Context? = appContext): String {
         val sb = StringBuilder()
         contents.forEach { element ->
             when (element) {
                 is ParaboxPlainText -> sb.append(element.text)
                 is ParaboxAnnotatedText -> sb.append(element.contentToString())
                 is ParaboxAt -> sb.append("@${element.target.basicInfo.name ?: element.target.uid}")
-                is ParaboxAtAll -> sb.append("@全体成员")
+                is ParaboxAtAll -> sb.append(context?.getString(R.string.core_at_all) ?: "@全体成员")
                 else -> Unit
             }
         }

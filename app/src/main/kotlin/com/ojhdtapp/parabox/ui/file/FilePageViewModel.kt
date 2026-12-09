@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.data.local.AppDatabase
 import com.ojhdtapp.parabox.data.local.entity.AutomationActionType
@@ -117,16 +118,16 @@ class FilePageViewModel @Inject constructor(
 
             queryMessages.forEach { qm ->
                 val msg = qm.message
-                val chatName = qm.chat?.name?.takeIf { it.isNotBlank() } ?: "未知会话"
+                val chatName = qm.chat?.name?.takeIf { it.isNotBlank() } ?: context.getString(R.string.file_unknown_chat)
                 val connId = msg.extensionId
-                val connName = connNameById[connId] ?: msg.pkg.substringAfterLast('.').ifBlank { "未知连接" }
+                val connName = connNameById[connId] ?: msg.pkg.substringAfterLast('.').ifBlank { context.getString(R.string.file_unknown_connection) }
                 if (connId > 0L) connOptionsMap.putIfAbsent(connId, connName)
                 if (msg.chatId > 0L) chatOptionsMap.putIfAbsent(msg.chatId, chatName)
 
                 msg.contents.forEachIndexed { idx, element ->
                     when (element) {
                         is ParaboxFile -> {
-                            val safeName = element.name.ifBlank { "未命名文件" }
+                            val safeName = element.name.ifBlank { context.getString(R.string.file_unnamed_file) }
                             val ext = element.extension.ifBlank { safeName.substringAfterLast('.', "") }
                             val mime = FileUtil.resolveMimeType(safeName)
                             items.add(
@@ -156,7 +157,7 @@ class FilePageViewModel @Inject constructor(
                             )
                         }
                         is ParaboxVideo -> {
-                            val safeName = element.fileName?.ifBlank { null } ?: "视频_${msg.messageId}.mp4"
+                            val safeName = element.fileName?.ifBlank { null } ?: context.getString(R.string.file_default_video_name, msg.messageId)
                             val ext = safeName.substringAfterLast('.', "mp4")
                             val mime = element.mimeType?.ifBlank { null } ?: FileUtil.resolveMimeType(safeName, "video/mp4")
                             items.add(
@@ -300,7 +301,7 @@ class FilePageViewModel @Inject constructor(
                 if (existing?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED && !existing.localUri.isNullOrBlank()) {
                     if (!FileUtil.openFileWithSystem(context, existing.localUri, existing.mimeType)) {
                         viewModelScope.launch {
-                            _uiEffect.emit(FilePageUiEvent.ShowSnackBar("无法打开文件，请确认文件仍在本地"))
+                            _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_open_failed)))
                         }
                     }
                     return
@@ -322,7 +323,7 @@ class FilePageViewModel @Inject constructor(
                             FileUtil.openFileWithSystem(context, task.localUri, task.mimeType)
                         }
                     } else {
-                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已加入下载队列：${item.fileName}"))
+                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_download_enqueued, item.fileName)))
                     }
                 }
             }
@@ -342,11 +343,11 @@ class FilePageViewModel @Inject constructor(
                         messageId = item.messageId,
                     )
                     if (res.isSuccess) {
-                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已开始上传到 Google Drive：${item.fileName}"))
+                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_gdrive_upload_started, item.fileName)))
                     } else {
                         _uiEffect.emit(
                             FilePageUiEvent.ShowSnackBar(
-                                res.exceptionOrNull()?.message ?: "请先登录 Google Drive"
+                                res.exceptionOrNull()?.message ?: context.getString(R.string.file_gdrive_sign_in_first)
                             )
                         )
                     }
@@ -372,7 +373,7 @@ class FilePageViewModel @Inject constructor(
                 val uri = event.task.localUri
                 if (uri.isNullOrBlank() || !FileUtil.openFileWithSystem(context, uri, event.task.mimeType)) {
                     viewModelScope.launch {
-                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar("无法打开文件，请确认文件仍在本地"))
+                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_open_failed)))
                     }
                 }
             }
@@ -380,7 +381,7 @@ class FilePageViewModel @Inject constructor(
                 val uri = event.task.localUri
                 if (uri.isNullOrBlank() || !FileUtil.shareFile(context, uri, event.task.mimeType, event.task.fileName)) {
                     viewModelScope.launch {
-                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar("无法分享该文件"))
+                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_share_failed)))
                     }
                 }
             }
@@ -388,7 +389,7 @@ class FilePageViewModel @Inject constructor(
             is FilePageEvent.OnGoogleSignInResult -> viewModelScope.launch(Dispatchers.IO) {
                 if (event.account != null) {
                     googleDriveManager.handleSignInAccount(event.account)
-                    _uiEffect.emit(FilePageUiEvent.ShowSnackBar("Google Drive 登录成功"))
+                    _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_gdrive_sign_in_success)))
                 } else if (!event.errorMessage.isNullOrBlank()) {
                     _uiEffect.emit(FilePageUiEvent.ShowSnackBar(event.errorMessage))
                 }
@@ -398,14 +399,14 @@ class FilePageViewModel @Inject constructor(
             }
             FilePageEvent.SignOutGoogleDrive -> viewModelScope.launch(Dispatchers.IO) {
                 googleDriveManager.signOut(context)
-                _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已退出 Google Drive"))
+                _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_gdrive_signed_out)))
             }
             FilePageEvent.RefreshOneDrive -> viewModelScope.launch(Dispatchers.IO) {
                 oneDriveManager.refreshDriveInfo()
             }
             FilePageEvent.SignOutOneDrive -> viewModelScope.launch(Dispatchers.IO) {
                 oneDriveManager.signOut()
-                _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已退出 Microsoft OneDrive"))
+                _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_onedrive_signed_out)))
             }
 
             FilePageEvent.OpenCreateAutomationRule -> _localState.update {
@@ -447,7 +448,7 @@ class FilePageViewModel @Inject constructor(
                 val maxBytes = draft.parsedMaxSizeBytes()
                 if (minBytes != null && maxBytes != null && minBytes > maxBytes) {
                     viewModelScope.launch {
-                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar("最小文件大小不能大于最大文件大小"))
+                        _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_automation_size_range_invalid)))
                     }
                     return
                 }
@@ -475,7 +476,8 @@ class FilePageViewModel @Inject constructor(
                     _localState.update { it.copy(editingAutomationRule = null) }
                     _uiEffect.emit(
                         FilePageUiEvent.ShowSnackBar(
-                            if (existing != null) "已更新自动化规则：${entity.name}" else "已创建自动化规则：${entity.name}"
+                            if (existing != null) context.getString(R.string.file_automation_rule_updated, entity.name)
+                            else context.getString(R.string.file_automation_rule_created, entity.name)
                         )
                     )
                 }
@@ -490,7 +492,7 @@ class FilePageViewModel @Inject constructor(
                         detailAutomationRule = if (state.detailAutomationRule?.ruleId == event.ruleId) null else state.detailAutomationRule,
                     )
                 }
-                _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已删除自动化规则"))
+                _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_automation_rule_deleted)))
             }
             is FilePageEvent.ShowAutomationRuleDetail -> _localState.update {
                 it.copy(detailAutomationRule = event.rule)
@@ -503,17 +505,21 @@ class FilePageViewModel @Inject constructor(
             }
             FilePageEvent.ClearAutomationLogs -> viewModelScope.launch(Dispatchers.IO) {
                 database.automationDao.clearAllLogs()
-                _uiEffect.emit(FilePageUiEvent.ShowSnackBar("已清空自动化执行记录"))
+                _uiEffect.emit(FilePageUiEvent.ShowSnackBar(context.getString(R.string.file_automation_logs_cleared)))
             }
         }
     }
 
     private fun buildAutoRuleName(draft: AutomationRuleDraft): String {
         val catLabel = when {
-            draft.selectedCategories.isEmpty() -> "全部文件"
-            draft.selectedCategories.size == 1 -> draft.selectedCategories.first().label
-            else -> "${draft.selectedCategories.first().label}等${draft.selectedCategories.size}类"
+            draft.selectedCategories.isEmpty() -> context.getString(R.string.file_automation_all_files)
+            draft.selectedCategories.size == 1 -> context.getString(draft.selectedCategories.first().labelRes)
+            else -> context.getString(
+                R.string.file_automation_categories_summary,
+                context.getString(draft.selectedCategories.first().labelRes),
+                draft.selectedCategories.size,
+            )
         }
-        return "$catLabel · ${AutomationActionType.shortLabel(draft.actionType)}"
+        return "$catLabel · ${AutomationActionType.shortLabel(context, draft.actionType)}"
     }
 }

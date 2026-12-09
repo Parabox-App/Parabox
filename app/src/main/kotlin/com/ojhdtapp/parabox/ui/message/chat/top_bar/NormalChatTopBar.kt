@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat.top_bar
 
+import androidx.compose.ui.res.stringResource
+
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -17,6 +20,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -59,14 +64,28 @@ import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationGraphicsApi::class, ExperimentalAnimationApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalAnimationGraphicsApi::class,
+    ExperimentalAnimationApi::class,
+    ExperimentalHazeApi::class,
+)
 @Composable
 fun NormalChatTopBar(
     modifier: Modifier = Modifier,
     chatDetail: MessagePageState.ChatDetail,
     shouldDisplayAvatar: Boolean,
     layoutType: LayoutType,
+    useTransparentBlur: Boolean = false,
+    useLightContentOnBlur: Boolean? = null,
+    hazeState: HazeState? = null,
     onNavigateBack: () -> Unit,
     onToggleInfoArea: () -> Unit = { },
     onEvent: (MessagePageEvent) -> Unit,
@@ -88,8 +107,35 @@ fun NormalChatTopBar(
         ), atEnd = chatDetail.selectedMessageList.isNotEmpty()
     )
 
+    val barSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    val applyBlur = useTransparentBlur && !isSearchActive && hazeState != null
+    val adaptiveContentColor = when {
+        applyBlur && useLightContentOnBlur == true -> Color.White
+        applyBlur && useLightContentOnBlur == false -> Color(0xFF1C1B1F)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val topBarModifier = if (applyBlur && hazeState != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurStyle = remember(barSurfaceColor) {
+                HazeStyle(
+                    backgroundColor = barSurfaceColor,
+                    blurRadius = 20.dp,
+                    noiseFactor = 0f,
+                    tint = HazeTint(barSurfaceColor.copy(alpha = 0.32f)),
+                )
+            }
+            modifier.hazeEffect(state = hazeState, style = blurStyle) {
+                this.inputScale = HazeInputScale.Fixed(0.5f)
+            }
+        } else {
+            modifier.background(barSurfaceColor.copy(alpha = 0.62f))
+        }
+    } else {
+        modifier
+    }
+
     TopAppBar(
-        modifier = modifier,
+        modifier = topBarModifier,
         title = {
             AnimatedContent(
                 modifier = Modifier
@@ -145,7 +191,7 @@ fun NormalChatTopBar(
                                 decorationBox = { innerTextField ->
                                     if (searchState.query.isEmpty()) {
                                         Text(
-                                            text = "在当前会话中搜索",
+                                            text = stringResource(R.string.msg_search_in_current_chat),
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -270,7 +316,10 @@ fun NormalChatTopBar(
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = if (applyBlur) Color.Transparent else barSurfaceColor,
+            navigationIconContentColor = adaptiveContentColor,
+            titleContentColor = adaptiveContentColor,
+            actionIconContentColor = adaptiveContentColor,
         ),
     )
 }

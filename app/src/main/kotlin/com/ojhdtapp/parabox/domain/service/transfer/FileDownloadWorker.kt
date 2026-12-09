@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.core.util.NotificationUtil
@@ -54,6 +55,7 @@ class FileDownloadWorker(
     private val database: AppDatabase get() = entryPoint.database()
     private val extensionManager: ExtensionManager get() = entryPoint.extensionManager()
     private val googleDriveManager: GoogleDriveManager get() = entryPoint.googleDriveManager()
+    private val oneDriveManager: OneDriveManager get() = entryPoint.oneDriveManager()
     private val fileUtil: FileUtil get() = entryPoint.fileUtil()
     private val notificationUtil: NotificationUtil get() = entryPoint.notificationUtil()
 
@@ -142,7 +144,7 @@ class FileDownloadWorker(
                         ?: fileUtil.publishToDownloads(downloadedFile, task.fileName, task.mimeType)
                 else ->
                     fileUtil.publishToDownloads(downloadedFile, task.fileName, task.mimeType)
-            } ?: throw IllegalStateException("无法保存到系统存储目录")
+            } ?: throw IllegalStateException(applicationContext.getString(R.string.core_transfer_save_storage_failed))
 
             runCatching { downloadedFile.delete() }
             dao.markCompleted(
@@ -177,7 +179,7 @@ class FileDownloadWorker(
             throw ce
         } catch (e: Exception) {
             Log.e(TAG, "Download failed for task=$taskId (${task.fileName})", e)
-            val errMsg = e.localizedMessage ?: "下载失败"
+            val errMsg = e.localizedMessage ?: applicationContext.getString(R.string.core_transfer_download_failed)
             dao.updateStatus(
                 taskId = taskId,
                 status = TransferStatus.FAILED,
@@ -228,21 +230,36 @@ class FileDownloadWorker(
                 }
             }
             is ParaboxResourceInfo.ParaboxRemoteInfo.DriveRemoteInfo -> {
-                val res = googleDriveManager.downloadFile(
-                    fileId = effectiveInfo.uuid,
-                    destFile = partFile,
-                    onProgress = { _, _ -> },
-                )
+                val res = when (effectiveInfo.driveType) {
+                    OneDriveManager.SERVICE_CODE -> oneDriveManager.downloadFile(
+                        fileId = effectiveInfo.uuid,
+                        destFile = partFile,
+                        onProgress = { downloaded, total ->
+                            kotlinx.coroutines.runBlocking {
+                                onProgress(downloaded, total)
+                            }
+                        },
+                    )
+                    else -> googleDriveManager.downloadFile(
+                        fileId = effectiveInfo.uuid,
+                        destFile = partFile,
+                        onProgress = { downloaded, total ->
+                            kotlinx.coroutines.runBlocking {
+                                onProgress(downloaded, total)
+                            }
+                        },
+                    )
+                }
                 res.getOrThrow()
             }
             is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> {
                 copyLocalUriToFile(effectiveInfo.uri, partFile, onProgress)
             }
             is ParaboxResourceInfo.ParaboxEmptyInfo -> {
-                throw IllegalStateException("该文件资源不可用")
+                throw IllegalStateException(applicationContext.getString(R.string.core_transfer_resource_unavailable))
             }
             is ParaboxResourceInfo.ParaboxSyncedInfo -> {
-                throw IllegalStateException("无法解析同步资源")
+                throw IllegalStateException(applicationContext.getString(R.string.core_transfer_synced_resource_resolve_failed))
             }
         }
     }
@@ -255,7 +272,7 @@ class FileDownloadWorker(
         onProgress: suspend (Long, Long) -> Unit,
     ): File {
         val connection = awaitConnectionSuccess(parsed.connectionId)
-            ?: throw IllegalStateException("所属扩展连接未就绪，请检查扩展状态")
+            ?: throw IllegalStateException(applicationContext.getString(R.string.core_transfer_ext_not_ready_check))
 
         var writtenBytes = initialOffset
         var totalBytes = fallbackTotal
@@ -280,7 +297,7 @@ class FileDownloadWorker(
             raf.fd.sync()
         }
         if (writtenBytes <= 0L) {
-            throw IllegalStateException("扩展未返回文件数据")
+            throw IllegalStateException(applicationContext.getString(R.string.core_transfer_ext_empty_file))
         }
         return partFile
     }
@@ -305,7 +322,7 @@ class FileDownloadWorker(
             val code = conn.responseCode
             val resumeAccepted = code == java.net.HttpURLConnection.HTTP_PARTIAL && initialOffset > 0L
             if (code !in 200..299) {
-                throw IllegalStateException("HTTP $code 下载失败")
+                throw IllegalStateException(applicationContext.getString(R.string.core_transfer_http_download_failed, code))
             }
             val startPos = if (resumeAccepted) initialOffset else 0L
             val contentLen = conn.contentLengthLong.takeIf { it > 0L } ?: 0L
@@ -341,7 +358,7 @@ class FileDownloadWorker(
         onProgress: suspend (Long, Long) -> Unit,
     ): File {
         val input = applicationContext.contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("无法读取本地文件")
+            ?: throw IllegalStateException(applicationContext.getString(R.string.core_transfer_read_local_failed))
         var written = 0L
         input.use { src ->
             partFile.outputStream().use { out ->

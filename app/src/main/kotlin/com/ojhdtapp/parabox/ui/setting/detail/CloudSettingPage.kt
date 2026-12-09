@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDone
@@ -54,12 +55,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
+import com.ojhdtapp.parabox.domain.cloud.CloudProviderType
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveAccountState
 import com.ojhdtapp.parabox.domain.cloud.OneDriveAccountState
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -78,6 +82,7 @@ fun CloudSettingPage(
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
     onNavigateBack: () -> Unit,
+    onOpenCloudDetail: (CloudProviderType) -> Unit = {},
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
     cloudViewModel: CloudSettingViewModel = hiltViewModel(),
@@ -101,7 +106,7 @@ fun CloudSettingPage(
             cloudViewModel.onGoogleSignInResult(account)
         }.onFailure { err ->
             val msg = if (result.resultCode == Activity.RESULT_CANCELED && result.data == null) {
-                "已取消 Google Drive 登录"
+                context.getString(R.string.setting_cloud_gdrive_sign_in_cancelled)
             } else {
                 com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager.formatSignInError(err)
             }
@@ -143,7 +148,7 @@ fun CloudSettingPage(
                         Text(
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                             color = MaterialTheme.colorScheme.onSurface,
-                            text = "云服务",
+                            text = stringResource(R.string.cloud_service),
                             style = MaterialTheme.typography.headlineMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -159,6 +164,7 @@ fun CloudSettingPage(
                         onOneDriveSignIn = onOneDriveSignIn,
                         onOneDriveRefresh = cloudViewModel::refreshOneDrive,
                         onOneDriveSignOut = cloudViewModel::signOutOneDrive,
+                        onOpenCloudDetail = onOpenCloudDetail,
                     )
                 }
             }
@@ -172,7 +178,7 @@ fun CloudSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = "云服务",
+                            text = stringResource(R.string.cloud_service),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -197,6 +203,7 @@ fun CloudSettingPage(
                 onOneDriveSignIn = onOneDriveSignIn,
                 onOneDriveRefresh = cloudViewModel::refreshOneDrive,
                 onOneDriveSignOut = cloudViewModel::signOutOneDrive,
+                onOpenCloudDetail = onOpenCloudDetail,
             )
         }
     }
@@ -213,6 +220,7 @@ private fun CloudSettingContent(
     onOneDriveSignIn: () -> Unit,
     onOneDriveRefresh: () -> Unit,
     onOneDriveSignOut: () -> Unit,
+    onOpenCloudDetail: (CloudProviderType) -> Unit,
 ) {
     val hasConnected = googleDriveState.isSignedIn || oneDriveState.isSignedIn
     val hasDisconnected = !googleDriveState.isSignedIn || !oneDriveState.isSignedIn
@@ -224,7 +232,7 @@ private fun CloudSettingContent(
     ) {
         if (hasConnected) {
             item(key = "header_connected") {
-                SettingHeader(text = "已连接的云服务")
+                SettingHeader(text = stringResource(R.string.setting_cloud_connected_header))
             }
             val connectedProviders = buildList {
                 if (googleDriveState.isSignedIn) add("gdrive")
@@ -256,6 +264,7 @@ private fun CloudSettingContent(
                             errorMessage = googleDriveState.errorMessage,
                             onRefresh = onGoogleRefresh,
                             onSignOut = onGoogleSignOut,
+                            onClick = { onOpenCloudDetail(CloudProviderType.GOOGLE_DRIVE) },
                         )
                     }
                 } else {
@@ -275,6 +284,7 @@ private fun CloudSettingContent(
                             errorMessage = oneDriveState.errorMessage,
                             onRefresh = onOneDriveRefresh,
                             onSignOut = onOneDriveSignOut,
+                            onClick = { onOpenCloudDetail(CloudProviderType.ONEDRIVE) },
                         )
                     }
                 }
@@ -283,7 +293,7 @@ private fun CloudSettingContent(
 
         if (hasDisconnected) {
             item(key = "header_available") {
-                SettingHeader(text = "可添加的云服务")
+                SettingHeader(text = stringResource(R.string.setting_cloud_available_header))
             }
             val availableProviders = buildList {
                 if (!googleDriveState.isSignedIn) add("gdrive")
@@ -304,7 +314,7 @@ private fun CloudSettingContent(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             shape = shape,
                             title = "Google Drive",
-                            description = "登录后可查看云端存储空间，并支持将视频与文件备份至 Google Drive",
+                            description = stringResource(R.string.setting_cloud_gdrive_description),
                             onSignIn = onGoogleSignIn,
                         )
                     }
@@ -314,7 +324,7 @@ private fun CloudSettingContent(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             shape = shape,
                             title = "Microsoft OneDrive",
-                            description = "登录 Microsoft 账号连接 OneDrive，并在「工作」页查看存储空间状态",
+                            description = stringResource(R.string.setting_cloud_onedrive_description),
                             onSignIn = onOneDriveSignIn,
                         )
                     }
@@ -376,7 +386,7 @@ private fun DisconnectedCloudProviderCard(
                 )
             }
             FilledTonalButton(onClick = onSignIn) {
-                Text("登录")
+                Text(stringResource(R.string.setting_cloud_sign_in))
             }
         }
     }
@@ -398,6 +408,7 @@ private fun ConnectedCloudProviderCard(
     errorMessage: String?,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
+    onClick: () -> Unit = {},
 ) {
     val usedFraction = if (totalSpace > 0L) {
         (usedSpace.toFloat() / totalSpace.toFloat()).coerceIn(0f, 1f)
@@ -408,6 +419,7 @@ private fun ConnectedCloudProviderCard(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        onClick = onClick,
     ) {
         Column(
             modifier = Modifier
@@ -476,12 +488,18 @@ private fun ConnectedCloudProviderCard(
                     )
                 } else {
                     IconButton(onClick = onRefresh) {
-                        Icon(imageVector = Icons.Outlined.Refresh, contentDescription = "刷新")
+                        Icon(imageVector = Icons.Outlined.Refresh, contentDescription = stringResource(R.string.refresh))
                     }
                 }
                 IconButton(onClick = onSignOut) {
-                    Icon(imageVector = Icons.AutoMirrored.Outlined.Logout, contentDescription = "退出登录")
+                    Icon(imageVector = Icons.AutoMirrored.Outlined.Logout, contentDescription = stringResource(R.string.sign_out_cloud_service))
                 }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.setting_cloud_view_files),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
             LinearProgressIndicator(
@@ -500,16 +518,26 @@ private fun ConnectedCloudProviderCard(
             ) {
                 Text(
                     text = if (totalSpace > 0L) {
-                        "剩余 ${FileUtil.formatFileSize(remainingSpace)} / 共 ${FileUtil.formatFileSize(totalSpace)}"
+                        stringResource(
+                            R.string.setting_cloud_space_remaining_total,
+                            FileUtil.formatFileSize(remainingSpace),
+                            FileUtil.formatFileSize(totalSpace),
+                        )
                     } else {
-                        "已使用 ${FileUtil.formatFileSize(usedSpace)}"
+                        stringResource(
+                            R.string.setting_cloud_space_used,
+                            FileUtil.formatFileSize(usedSpace),
+                        )
                     },
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (appUsedSpace > 0L) {
                     Text(
-                        text = "Parabox 占用 ${FileUtil.formatFileSize(appUsedSpace)}",
+                        text = stringResource(
+                            R.string.setting_cloud_space_app_used,
+                            FileUtil.formatFileSize(appUsedSpace),
+                        ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

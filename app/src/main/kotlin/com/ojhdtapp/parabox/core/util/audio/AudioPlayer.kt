@@ -8,6 +8,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.MediaResourceResolver
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -184,7 +185,7 @@ class AudioPlayer @Inject constructor(
                     status = PlayStatus.Error,
                     positionMs = 0,
                     durationMs = fallbackDurationMs,
-                    errorMessage = err.message ?: "音频加载失败",
+                    errorMessage = err.message ?: context.getString(R.string.core_audio_load_failed),
                 )
                 return@launch
             }
@@ -271,7 +272,7 @@ class AudioPlayer @Inject constructor(
                     status = PlayStatus.Error,
                     positionMs = 0,
                     durationMs = fallbackDurationMs,
-                    errorMessage = "无法播放此音频",
+                    errorMessage = context.getString(R.string.core_audio_play_failed),
                 )
                 true
             }
@@ -285,7 +286,7 @@ class AudioPlayer @Inject constructor(
                 status = PlayStatus.Error,
                 positionMs = 0,
                 durationMs = fallbackDurationMs,
-                errorMessage = "音频格式不受支持",
+                errorMessage = context.getString(R.string.core_audio_unsupported_format),
             )
         }
     }

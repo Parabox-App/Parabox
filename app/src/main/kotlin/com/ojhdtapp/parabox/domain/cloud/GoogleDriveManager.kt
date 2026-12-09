@@ -12,8 +12,8 @@ import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
-import com.google.api.client.extensions.android.http.AndroidHttp
 import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
+import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.googleapis.media.MediaHttpDownloader
 import com.google.api.client.googleapis.media.MediaHttpUploader
 import com.google.api.client.http.FileContent
@@ -68,6 +68,7 @@ class GoogleDriveManager @Inject constructor(
     val state: StateFlow<GoogleDriveAccountState> = _state.asStateFlow()
 
     init {
+        appContext = context.applicationContext
         scope.launch {
             restoreCachedState()
         }
@@ -160,7 +161,7 @@ class GoogleDriveManager @Inject constructor(
     suspend fun refreshDriveInfo(): Result<GoogleDriveAccountState> = withContext(Dispatchers.IO) {
         val drive = getDriveService() ?: run {
             _state.update { it.copy(isSignedIn = false, isRefreshing = false) }
-            return@withContext Result.failure(IllegalStateException("Google Drive 未登录"))
+            return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_gdrive_not_signed_in)))
         }
         _state.update { it.copy(isRefreshing = true, errorMessage = null) }
         runCatching {
@@ -201,7 +202,7 @@ class GoogleDriveManager @Inject constructor(
             _state.update {
                 it.copy(
                     isRefreshing = false,
-                    errorMessage = err.localizedMessage ?: "获取 Google Drive 空间信息失败",
+                    errorMessage = err.localizedMessage ?: context.getString(R.string.core_gdrive_quota_fetch_failed),
                 )
             }
         }
@@ -218,15 +219,15 @@ class GoogleDriveManager @Inject constructor(
         onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<String> = withContext(Dispatchers.IO) {
         if (!file.exists()) {
-            return@withContext Result.failure(IllegalStateException("待上传文件不存在"))
+            return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_drive_upload_file_missing)))
         }
         val drive = getDriveService()
-            ?: return@withContext Result.failure(IllegalStateException("请先登录 Google Drive"))
+            ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_gdrive_sign_in_required)))
 
         runCatching {
             val folderId = _state.value.workFolderId?.takeIf { it.isNotBlank() }
                 ?: ensureWorkFolderId(drive)
-                ?: throw IllegalStateException("无法创建或定位 Google Drive Parabox 目录")
+                ?: throw IllegalStateException(context.getString(R.string.core_gdrive_folder_create_failed))
 
             val totalBytes = file.length().coerceAtLeast(1L)
             val metadata = com.google.api.services.drive.model.File().apply {
@@ -248,7 +249,7 @@ class GoogleDriveManager @Inject constructor(
             val created = request.execute()
             onProgress(totalBytes, totalBytes)
             val fileId = created?.id?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("Google Drive 未返回文件 ID")
+                ?: throw IllegalStateException(context.getString(R.string.core_gdrive_missing_file_id))
             scope.launch { refreshDriveInfo() }
             fileId
         }
@@ -263,7 +264,7 @@ class GoogleDriveManager @Inject constructor(
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<File> = withContext(Dispatchers.IO) {
         val drive = getDriveService()
-            ?: return@withContext Result.failure(IllegalStateException("请先登录 Google Drive"))
+            ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_gdrive_sign_in_required)))
 
         runCatching {
             destFile.parentFile?.mkdirs()
@@ -287,6 +288,61 @@ class GoogleDriveManager @Inject constructor(
         }
     }
 
+    /**
+     * Lists all non-folder files uploaded by Parabox inside the `"Parabox"` folder on Google Drive.
+     */
+    suspend fun listUploadedFiles(): Result<List<CloudFileItem>> = withContext(Dispatchers.IO) {
+        val drive = getDriveService()
+            ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_gdrive_sign_in_required)))
+
+        runCatching {
+            val folderId = _state.value.workFolderId?.takeIf { it.isNotBlank() }
+                ?: ensureWorkFolderId(drive)
+                ?: return@runCatching emptyList()
+
+            val items = mutableListOf<CloudFileItem>()
+            var pageToken: String? = null
+            do {
+                val result = drive.files().list()
+                    .setQ("'$folderId' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'")
+                    .setSpaces("drive")
+                    .setOrderBy("modifiedTime desc")
+                    .setPageSize(100)
+                    .setFields("nextPageToken, files(id, name, mimeType, size, modifiedTime, thumbnailLink)")
+                    .setPageToken(pageToken)
+                    .execute()
+                result.files?.forEach { f ->
+                    val id = f.id?.takeIf { it.isNotBlank() } ?: return@forEach
+                    items += CloudFileItem(
+                        id = id,
+                        name = f.name.orEmpty().ifBlank { id },
+                        sizeBytes = f.getSize() ?: 0L,
+                        mimeType = f.mimeType.orEmpty().ifBlank { "application/octet-stream" },
+                        modifiedTimeMillis = f.modifiedTime?.value ?: 0L,
+                        provider = CloudProviderType.GOOGLE_DRIVE,
+                        thumbnailUrl = f.thumbnailLink?.takeIf { it.isNotBlank() },
+                    )
+                }
+                pageToken = result.nextPageToken
+            } while (!pageToken.isNullOrBlank())
+            items
+        }
+    }
+
+    /**
+     * Permanently deletes a file from Google Drive by [fileId] and refreshes quota statistics.
+     */
+    suspend fun deleteFile(fileId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val drive = getDriveService()
+            ?: return@withContext Result.failure(IllegalStateException(context.getString(R.string.core_gdrive_sign_in_required)))
+
+        runCatching {
+            drive.files().delete(fileId).execute()
+            scope.launch { refreshDriveInfo() }
+            Unit
+        }
+    }
+
     private fun getDriveService(): Drive? {
         val account = runCatching { GoogleSignIn.getLastSignedInAccount(context) }.getOrNull() ?: return null
         val credential = GoogleAccountCredential.usingOAuth2(
@@ -302,7 +358,7 @@ class GoogleDriveManager @Inject constructor(
             }
         }
         return Drive.Builder(
-            AndroidHttp.newCompatibleTransport(),
+            NetHttpTransport(),
             JacksonFactory.getDefaultInstance(),
             credential,
         )
@@ -351,13 +407,21 @@ class GoogleDriveManager @Inject constructor(
         const val SERVICE_CODE = 1001
         private const val WORK_FOLDER_NAME = "Parabox"
 
+        @Volatile
+        private var appContext: Context? = null
+
         /**
          * Parses the Activity result [Intent] from [GoogleSignInClient.getSignInIntent],
          * preserving exact [ApiException] status codes even when resultCode != RESULT_OK.
          */
         fun parseSignInIntentResult(data: Intent?): Result<GoogleSignInAccount> {
             if (data == null) {
-                return Result.failure(IllegalStateException("Google 登录已取消或未返回结果"))
+                return Result.failure(
+                    IllegalStateException(
+                        appContext?.getString(R.string.core_gdrive_signin_cancelled_no_result)
+                            ?: "Google sign-in was cancelled or returned no result"
+                    )
+                )
             }
             return try {
                 val account = GoogleSignIn.getSignedInAccountFromIntent(data)
@@ -365,7 +429,12 @@ class GoogleDriveManager @Inject constructor(
                 if (account != null) {
                     Result.success(account)
                 } else {
-                    Result.failure(IllegalStateException("Google 登录未返回账号信息"))
+                    Result.failure(
+                        IllegalStateException(
+                            appContext?.getString(R.string.core_gdrive_signin_no_account)
+                                ?: "Google sign-in did not return account information"
+                        )
+                    )
                 }
             } catch (e: ApiException) {
                 Log.e(TAG, "Google Sign-In failed: statusCode=${e.statusCode}, message=${e.statusMessage}", e)
@@ -377,24 +446,35 @@ class GoogleDriveManager @Inject constructor(
         }
 
         fun formatSignInError(error: Throwable?): String {
+            val ctx = appContext
             if (error is ApiException) {
                 return when (error.statusCode) {
                     CommonStatusCodes.DEVELOPER_ERROR ->
-                        "Google 登录配置错误 (10)：当前安装包签名 SHA-1 未在 Google Cloud / Firebase 控制台注册"
+                        ctx?.getString(R.string.core_gdrive_signin_err_dev)
+                            ?: "Google sign-in config error (10): current APK SHA-1 is not registered in Google Cloud / Firebase Console"
                     GoogleSignInStatusCodes.SIGN_IN_CANCELLED,
                     CommonStatusCodes.CANCELED ->
-                        "已取消 Google Drive 登录"
+                        ctx?.getString(R.string.core_gdrive_signin_err_cancelled)
+                            ?: "Google Drive sign-in cancelled"
                     GoogleSignInStatusCodes.SIGN_IN_FAILED ->
-                        "Google Drive 登录失败 (12500)，请检查网络或 OAuth 配置"
+                        ctx?.getString(R.string.core_gdrive_signin_err_failed)
+                            ?: "Google Drive sign-in failed (12500); please check network or OAuth settings"
                     CommonStatusCodes.NETWORK_ERROR ->
-                        "网络错误 (7)，无法连接 Google 服务"
+                        ctx?.getString(R.string.core_gdrive_signin_err_network)
+                            ?: "Network error (7); unable to connect to Google services"
                     CommonStatusCodes.SIGN_IN_REQUIRED ->
-                        "需要重新授权 Google 账号 (4)"
-                    else ->
-                        "Google Drive 登录失败 (${error.statusCode}): ${error.statusMessage ?: error.localizedMessage.orEmpty()}"
+                        ctx?.getString(R.string.core_gdrive_signin_err_reauth)
+                            ?: "Google account re-authorization required (4)"
+                    else -> {
+                        val detail = error.statusMessage ?: error.localizedMessage.orEmpty()
+                        ctx?.getString(R.string.core_gdrive_signin_err_code, error.statusCode, detail)
+                            ?: "Google Drive sign-in failed (${error.statusCode}): $detail"
+                    }
                 }
             }
-            return error?.localizedMessage ?: "Google Drive 登录未完成"
+            return error?.localizedMessage
+                ?: ctx?.getString(R.string.core_gdrive_signin_err_incomplete)
+                ?: "Google Drive sign-in was not completed"
         }
     }
 }

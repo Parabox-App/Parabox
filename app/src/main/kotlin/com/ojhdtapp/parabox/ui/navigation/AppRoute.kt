@@ -1,6 +1,7 @@
 package com.ojhdtapp.parabox.ui.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.ojhdtapp.parabox.domain.cloud.CloudProviderType
 import com.ojhdtapp.parabox.ui.MenuNavigateTarget
 import com.ojhdtapp.parabox.ui.SettingNavigateTarget
 import com.ojhdtapp.parabox.ui.setting.Setting
@@ -53,6 +54,11 @@ sealed interface MenuRoute : NavKey {
     @Serializable
     data object FileList : MenuRoute {
         override val isTopLevel: Boolean = true
+        override val tab: MenuTab = MenuTab.File
+    }
+
+    @Serializable
+    data class CloudDetail(val provider: CloudProviderType) : MenuRoute {
         override val tab: MenuTab = MenuTab.File
     }
 
@@ -145,6 +151,11 @@ sealed interface SettingRoute : NavKey {
 
     @Serializable
     data object Cloud : SettingRoute {
+        override val category: Setting = Setting.CLOUD
+    }
+
+    @Serializable
+    data class CloudDetail(val provider: CloudProviderType) : SettingRoute {
         override val category: Setting = Setting.CLOUD
     }
 

@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.compose.ui.res.stringResource
+import com.ojhdtapp.parabox.R
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -40,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,10 +60,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine
+import com.ojhdtapp.parabox.domain.service.entity_extraction.ExtractedEntity
 import androidx.compose.ui.unit.dp
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.toFormattedTime
@@ -77,6 +86,7 @@ import com.ojhdtapp.parabox.ui.message.chat.contents_layout.AudioLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.FileLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ForwardLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ImageLayout
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ImageStackLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.LocationLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.LoopingVideoLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.MessageContentContainer
@@ -117,6 +127,7 @@ fun MessageItem(
     isLast: Boolean = true,
     isHighlighted: Boolean = false,
     shouldDisplayTime: Boolean = false,
+    enableImageStack: Boolean = true,
     onImageClick: (elementId: Long) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit = {},
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)? = null,
@@ -125,6 +136,10 @@ fun MessageItem(
     readOnly: Boolean = false,
     forwardOwnerMessageId: Long? = null,
     forwardOwnerExtensionId: Long? = null,
+    enableEntityExtraction: Boolean = false,
+    entityExtractionEngine: EntityExtractionEngine? = null,
+    onEntityClick: (entity: ExtractedEntity, messageText: String) -> Unit = { _, _ -> },
+    onAtClick: (pkg: String, at: ParaboxAt) -> Unit = { _, _ -> },
     onEvent: (e: MessagePageEvent) -> Unit,
 ) {
     val context = LocalContext.current
@@ -139,12 +154,21 @@ fun MessageItem(
     }
     val effectiveForwardMessageId = forwardOwnerMessageId ?: messageWithSender.message.messageId
     val effectiveForwardExtensionId = forwardOwnerExtensionId ?: messageWithSender.message.extensionId
+    val singleMessageStaticImages = remember(messageWithSender.message) {
+        MessageImageStackGrouper.extractSingleMessageStaticImages(messageWithSender.message)
+    }
+    val hasSingleMessageImageStack = enableImageStack &&
+        singleMessageStaticImages.size >= MessageImageStackGrouper.DEFAULT_MIN_IMAGE_COUNT
+    var singleStackExpanded by rememberSaveable("single_stack_expanded_${messageWithSender.message.messageId}") {
+        mutableStateOf(false)
+    }
+    val disableSwipeActions = readOnly || (hasSingleMessageImageStack && !singleStackExpanded)
     val isSentByMe = messageWithSender.message.sentByMe
     val sendStatus = state.sendingStates[messageWithSender.message.messageId]
     val isVerified = messageWithSender.message.verified || sendStatus is MessagePageState.MessageSendStatus.Sent
     val showSendingSpinner = isSentByMe && sendStatus is MessagePageState.MessageSendStatus.Sending
     val failedReason: String? = if (isSentByMe && !isVerified && !showSendingSpinner) {
-        (sendStatus as? MessagePageState.MessageSendStatus.Failed)?.errorMessage ?: "消息未送达，请重试"
+        (sendStatus as? MessagePageState.MessageSendStatus.Failed)?.errorMessage ?: stringResource(R.string.msg_send_failed_default_desc)
     } else {
         null
     }
@@ -160,7 +184,7 @@ fun MessageItem(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            title = { Text(text = "消息发送失败") },
+            title = { Text(text = stringResource(R.string.msg_send_failed_dialog_title)) },
             text = { Text(text = failedReason) },
             confirmButton = {
                 TextButton(
@@ -169,7 +193,7 @@ fun MessageItem(
                         onEvent(MessagePageEvent.RetrySendMessage(messageWithSender.message))
                     }
                 ) {
-                    Text(text = "重试")
+                    Text(text = stringResource(R.string.msg_retry))
                 }
             },
             dismissButton = {
@@ -179,7 +203,7 @@ fun MessageItem(
                         onEvent(MessagePageEvent.DeleteFailedMessage(messageWithSender.message.messageId))
                     }
                 ) {
-                    Text(text = "删除", color = MaterialTheme.colorScheme.error)
+                    Text(text = stringResource(R.string.msg_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
         )
@@ -220,7 +244,7 @@ fun MessageItem(
     SwipeableActionsBox(
         modifier = modifier.fillMaxWidth(),
         state = swipeableActionsState,
-        startActions = if (readOnly) emptyList() else listOf(SwipeAction(
+        startActions = if (disableSwipeActions) emptyList() else listOf(SwipeAction(
             icon = {
                 Surface(
                     modifier = Modifier
@@ -244,7 +268,7 @@ fun MessageItem(
                 onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
             }
         )),
-        endActions = if (readOnly) emptyList() else listOf(SwipeAction(
+        endActions = if (disableSwipeActions) emptyList() else listOf(SwipeAction(
             icon = {
                 Surface(
                     modifier = Modifier
@@ -410,7 +434,9 @@ fun MessageItem(
                         Column(horizontalAlignment = Alignment.Start) {
                             LaunchedEffect(Unit) {
                                 messageWithSender.message.contents.filterIsInstance<ParaboxAt>().forEach {
-                                    if (!state.atCache.containsKey("${messageWithSender.sender.pkg}${it.target.uid}")) {
+                                    if (it.target.uid.isNotBlank() && it.target.uid != "0" &&
+                                        !state.atCache.containsKey("${messageWithSender.sender.pkg}${it.target.uid}")
+                                    ) {
                                         onEvent(
                                             MessagePageEvent.QueryAtTargetWithCache(
                                                 messageWithSender.sender.pkg,
@@ -421,6 +447,153 @@ fun MessageItem(
                                 }
                             }
                             val simplifyContent = messageWithSender.message.contents.simplifyText()
+                            if (hasSingleMessageImageStack) {
+                                val stackedElementIds = remember(singleMessageStaticImages) {
+                                    singleMessageStaticImages.map { it.elementId }.toSet()
+                                }
+                                val nonStackedElements = simplifyContent.mapIndexedNotNull { idx, elem ->
+                                    if (elem == null) null
+                                    else if (elem is ParaboxImage && messageWithSender.message.contentsId.getOrNull(idx) in stackedElementIds) null
+                                    else idx to elem
+                                }
+                                if (nonStackedElements.isNotEmpty()) {
+                                    MessageContentContainer(shouldBreak = nonStackedElements.map { (_, it) ->
+                                        it is ParaboxImage || it is ParaboxQuoteReply || it is ParaboxForward || it is ParaboxAudio || it is ParaboxFile || it is ParaboxVideo || it is ParaboxLocation
+                                    }) {
+                                        nonStackedElements.forEach { (index, paraboxMessageElement) ->
+                                            paraboxMessageElement.toLayout(
+                                                textColor = textColor,
+                                                isSentByMe = isSentByMe,
+                                                elementId = messageWithSender.message.contentsId[index],
+                                                pkg = messageWithSender.message.pkg,
+                                                messageTimestamp = messageWithSender.message.timestamp,
+                                                messageFullText = messageWithSender.message.contentString,
+                                                enableEntityExtraction = enableEntityExtraction && state.selectedMessageList.isEmpty(),
+                                                entityExtractionEngine = entityExtractionEngine,
+                                                onEntityClick = onEntityClick,
+                                                enableAtClick = state.selectedMessageList.isEmpty(),
+                                                onAtClick = onAtClick,
+                                                atCache = state.atCache,
+                                                previewerState = previewerState,
+                                                onImageClick = { id ->
+                                                    if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                                        onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                                    } else {
+                                                        onImageClick(id)
+                                                    }
+                                                },
+                                                onImageLongClick = {
+                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    isMenuVisible = true
+                                                },
+                                                onVideoClick = { video, bounds ->
+                                                    if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                                        onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                                    } else {
+                                                        VideoPlayerActivity.launch(
+                                                            context = context,
+                                                            video = video,
+                                                            sourceView = view,
+                                                            sourceBounds = bounds,
+                                                        )
+                                                    }
+                                                },
+                                                onVideoLongClick = {
+                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    isMenuVisible = true
+                                                },
+                                                transferTasksByResourceKey = state.transferTasksByResourceKey,
+                                                onFileClick = { file, task ->
+                                                    if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                                        onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                                    } else {
+                                                        when (task?.status) {
+                                                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING,
+                                                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING ->
+                                                                onEvent(MessagePageEvent.PauseTransfer(task.taskId))
+                                                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.PAUSED ->
+                                                                onEvent(MessagePageEvent.ResumeTransfer(task.taskId))
+                                                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED -> {
+                                                                val uri = task.localUri
+                                                                if (!uri.isNullOrBlank()) {
+                                                                    onEvent(MessagePageEvent.OpenDownloadedFile(uri, task.mimeType))
+                                                                } else {
+                                                                    onEvent(MessagePageEvent.DownloadFile(file, messageWithSender.message.messageId))
+                                                                }
+                                                            }
+                                                            else -> onEvent(MessagePageEvent.DownloadFile(file, messageWithSender.message.messageId))
+                                                        }
+                                                    }
+                                                },
+                                                onFileLongClick = {
+                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    isMenuVisible = true
+                                                },
+                                                onLocationClick = { loc ->
+                                                    if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                                        onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                                    } else {
+                                                        onEvent(MessagePageEvent.OpenLocationPreviewer(loc))
+                                                    }
+                                                },
+                                                onQuoteReplyClick = onQuoteReplyClick,
+                                                resolveQuoteFallback = resolveQuoteFallback,
+                                                loadingForwardIds = state.loadingForwardIds,
+                                                forwardErrors = state.forwardErrors,
+                                                onLoadForwardClick = { forwardId ->
+                                                    if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                                        onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                                    } else {
+                                                        onEvent(
+                                                            MessagePageEvent.LoadForwardMessage(
+                                                                messageId = effectiveForwardMessageId,
+                                                                extensionId = effectiveForwardExtensionId,
+                                                                forwardId = forwardId,
+                                                            )
+                                                        )
+                                                    }
+                                                },
+                                                onOpenForwardClick = { forward ->
+                                                    if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                                        onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                                    } else {
+                                                        onEvent(
+                                                            MessagePageEvent.OpenForwardViewer(
+                                                                messageId = effectiveForwardMessageId,
+                                                                extensionId = effectiveForwardExtensionId,
+                                                                forward = forward,
+                                                            )
+                                                        )
+                                                    }
+                                                },
+                                                animateAudioPlayButtonUri = state.animateAudioPlayButtonUri,
+                                                onAudioPlayButtonEntranceConsumed = {
+                                                    onEvent(MessagePageEvent.ConsumeAudioPlayButtonAnimation)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                ImageStackLayout(
+                                    stackKey = "single_stack_${messageWithSender.message.messageId}",
+                                    images = singleMessageStaticImages,
+                                    isSentByMe = isSentByMe,
+                                    previewerState = previewerState,
+                                    borderColor = backgroundColor,
+                                    onImageClick = { id ->
+                                        if (!readOnly && state.selectedMessageList.isNotEmpty()) {
+                                            onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
+                                        } else {
+                                            onImageClick(id)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        isMenuVisible = true
+                                    },
+                                    onExpandedChanged = { singleStackExpanded = it },
+                                )
+                            } else {
                             MessageContentContainer(shouldBreak = simplifyContent.filterNotNull().map {
                                 it is ParaboxImage || it is ParaboxQuoteReply || it is ParaboxForward || it is ParaboxAudio || it is ParaboxFile || it is ParaboxVideo || it is ParaboxLocation
                             }) {
@@ -430,6 +603,13 @@ fun MessageItem(
                                         isSentByMe = isSentByMe,
                                         elementId = messageWithSender.message.contentsId[index],
                                         pkg = messageWithSender.message.pkg,
+                                        messageTimestamp = messageWithSender.message.timestamp,
+                                        messageFullText = messageWithSender.message.contentString,
+                                        enableEntityExtraction = enableEntityExtraction && state.selectedMessageList.isEmpty(),
+                                        entityExtractionEngine = entityExtractionEngine,
+                                        onEntityClick = onEntityClick,
+                                        enableAtClick = state.selectedMessageList.isEmpty(),
+                                        onAtClick = onAtClick,
                                         atCache = state.atCache,
                                         previewerState = previewerState,
                                         onImageClick = { id ->
@@ -530,6 +710,7 @@ fun MessageItem(
                                     )
                                 }
                             }
+                            }
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -568,6 +749,13 @@ private fun ParaboxMessageElement.toLayout(
     isSentByMe: Boolean,
     elementId: Long,
     pkg: String,
+    messageTimestamp: Long = System.currentTimeMillis(),
+    messageFullText: String = "",
+    enableEntityExtraction: Boolean = false,
+    entityExtractionEngine: EntityExtractionEngine? = null,
+    onEntityClick: (entity: ExtractedEntity, messageText: String) -> Unit = { _, _ -> },
+    enableAtClick: Boolean = true,
+    onAtClick: (pkg: String, at: ParaboxAt) -> Unit = { _, _ -> },
     previewerState: ImagePreviewerState,
     atCache: Map<String, Resource<Contact>>,
     onImageClick: (elementId: Long) -> Unit,
@@ -588,14 +776,82 @@ private fun ParaboxMessageElement.toLayout(
     onAudioPlayButtonEntranceConsumed: () -> Unit = {},
 ) {
     when (this) {
-        is ParaboxPlainText -> PlainTextLayout(text = buildAnnotatedString {
-            withStyle(SpanStyle(color = textColor)) {
-                append(text)
+        is ParaboxPlainText -> {
+            val primary = MaterialTheme.colorScheme.primary
+            val entities by produceState(
+                initialValue = emptyList<ExtractedEntity>(),
+                key1 = text,
+                key2 = messageTimestamp,
+                key3 = enableEntityExtraction,
+            ) {
+                value = if (enableEntityExtraction && entityExtractionEngine != null && text.isNotBlank()) {
+                    entityExtractionEngine.extract(
+                        text = text,
+                        referenceTimeMillis = messageTimestamp,
+                    )
+                } else {
+                    emptyList()
+                }
             }
-        })
+            val annotated = remember(text, textColor, primary, entities, messageFullText) {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = textColor)) {
+                        append(text)
+                    }
+                    val contextText = messageFullText.ifBlank { text }
+                    entities.forEach { entity ->
+                        if (entity.startIndex >= 0 && entity.endIndex <= text.length && entity.startIndex < entity.endIndex) {
+                            addLink(
+                                clickable = LinkAnnotation.Clickable(
+                                    tag = "entity_${entity.type.name}_${entity.startIndex}",
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = primary,
+                                            textDecoration = TextDecoration.Underline,
+                                        ),
+                                    ),
+                                    linkInteractionListener = {
+                                        onEntityClick(entity, contextText)
+                                    },
+                                ),
+                                start = entity.startIndex,
+                                end = entity.endIndex,
+                            )
+                        }
+                    }
+                }
+            }
+            PlainTextLayout(text = annotated)
+        }
 
         // Annotated
-        is ParaboxAt, ParaboxAtAll -> PlainTextLayout(text = buildAnnotatedString {
+        is ParaboxAt -> {
+            val primary = MaterialTheme.colorScheme.primary
+            val displayName = target.basicInfo.name?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                ?: atCache["${pkg}${target.uid}"].takeIf { it is Resource.Success }?.data?.name?.let { "@$it" }
+                ?: contentToString()
+            val annotated = remember(displayName, primary, enableAtClick, pkg, this) {
+                buildAnnotatedString {
+                    if (enableAtClick) {
+                        addLink(
+                            clickable = LinkAnnotation.Clickable(
+                                tag = "at_${target.uid}",
+                                styles = TextLinkStyles(style = SpanStyle(color = primary)),
+                                linkInteractionListener = { onAtClick(pkg, this@toLayout) },
+                            ),
+                            start = 0,
+                            end = displayName.length,
+                        )
+                    }
+                    withStyle(SpanStyle(color = primary)) {
+                        append(displayName)
+                    }
+                }
+            }
+            PlainTextLayout(text = annotated)
+        }
+
+        is ParaboxAtAll -> PlainTextLayout(text = buildAnnotatedString {
             withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
                 append(contentToString())
             }
@@ -603,34 +859,99 @@ private fun ParaboxMessageElement.toLayout(
 
         is ParaboxAnnotatedText -> {
             val primary = MaterialTheme.colorScheme.primary
-            val text =
-                buildAnnotatedString {
-                    forEachIndexed { index, paraboxText ->
-                        when (paraboxText) {
-                            is ParaboxAt -> {
-                                val targetName = paraboxText.target.basicInfo.name?.let { "@$it" }
-                                    ?: atCache["${pkg}${paraboxText.target.uid}"].takeIf { it is Resource.Success }?.data?.name?.let { "@$it" }
-                                    ?: paraboxText.contentToString()
-                                withStyle(SpanStyle(color = primary)) {
-                                    append(targetName)
-                                }
-                            }
+            val (assembledText, atSpans) = remember(this, pkg, atCache) {
+                val sb = StringBuilder()
+                val spans = mutableListOf<Pair<IntRange, ParaboxAt?>>()
+                forEach { paraboxText ->
+                    val start = sb.length
+                    when (paraboxText) {
+                        is ParaboxAt -> {
+                            val targetName = paraboxText.target.basicInfo.name?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                ?: atCache["${pkg}${paraboxText.target.uid}"].takeIf { it is Resource.Success }?.data?.name?.let { "@$it" }
+                                ?: paraboxText.contentToString()
+                            sb.append(targetName)
+                            if (sb.length > start) spans += (start until sb.length) to paraboxText
+                        }
 
-                            is ParaboxAtAll -> {
-                                withStyle(SpanStyle(color = primary)) {
-                                    append(paraboxText.contentToString())
-                                }
-                            }
+                        is ParaboxAtAll -> {
+                            sb.append(paraboxText.contentToString())
+                            if (sb.length > start) spans += (start until sb.length) to null
+                        }
 
-                            else -> {
-                                withStyle(SpanStyle(color = textColor)) {
-                                    append(paraboxText.contentToString())
-                                }
-                            }
+                        else -> {
+                            sb.append(paraboxText.contentToString())
                         }
                     }
                 }
-            PlainTextLayout(text = text)
+                sb.toString() to spans
+            }
+            val atRanges = remember(atSpans) { atSpans.map { it.first } }
+            val entities by produceState(
+                initialValue = emptyList<ExtractedEntity>(),
+                key1 = assembledText,
+                key2 = messageTimestamp,
+                key3 = enableEntityExtraction,
+            ) {
+                value = if (enableEntityExtraction && entityExtractionEngine != null && assembledText.isNotBlank()) {
+                    entityExtractionEngine.extract(
+                        text = assembledText,
+                        referenceTimeMillis = messageTimestamp,
+                        excludedRanges = atRanges,
+                    )
+                } else {
+                    emptyList()
+                }
+            }
+            val annotated = remember(assembledText, atSpans, textColor, primary, entities, messageFullText, enableAtClick, pkg) {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = textColor)) {
+                        append(assembledText)
+                    }
+                    atSpans.forEach { (range, paraboxAt) ->
+                        val start = range.first
+                        val end = range.last + 1
+                        if (enableAtClick && paraboxAt != null) {
+                            addLink(
+                                clickable = LinkAnnotation.Clickable(
+                                    tag = "at_${paraboxAt.target.uid}_$start",
+                                    styles = TextLinkStyles(style = SpanStyle(color = primary)),
+                                    linkInteractionListener = { onAtClick(pkg, paraboxAt) },
+                                ),
+                                start = start,
+                                end = end,
+                            )
+                        } else {
+                            addStyle(
+                                style = SpanStyle(color = primary),
+                                start = start,
+                                end = end,
+                            )
+                        }
+                    }
+                    val contextText = messageFullText.ifBlank { assembledText }
+                    entities.forEach { entity ->
+                        if (entity.startIndex >= 0 && entity.endIndex <= assembledText.length && entity.startIndex < entity.endIndex) {
+                            addLink(
+                                clickable = LinkAnnotation.Clickable(
+                                    tag = "entity_${entity.type.name}_${entity.startIndex}",
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = primary,
+                                            textDecoration = TextDecoration.Underline,
+                                        ),
+                                    ),
+                                    linkInteractionListener = {
+                                        onEntityClick(entity, contextText)
+                                    },
+                                ),
+                                start = entity.startIndex,
+                                end = entity.endIndex,
+                            )
+                        }
+                    }
+                }
+            }
+            PlainTextLayout(text = annotated)
         }
 
 
@@ -639,11 +960,19 @@ private fun ParaboxMessageElement.toLayout(
                 model = resourceInfo.getModel(),
                 widthPx = width,
                 heightPx = height,
+                elementId = elementId,
+                previewerState = previewerState,
+                onClick = onImageClick,
+                onLongClick = onImageLongClick,
             )
             AnimatedMediaKind.LOOPING_VIDEO -> LoopingVideoLayout(
                 model = resourceInfo.getModel(),
                 widthPx = width,
                 heightPx = height,
+                elementId = elementId,
+                previewerState = previewerState,
+                onClick = onImageClick,
+                onLongClick = onImageLongClick,
             )
             AnimatedMediaKind.IMAGE -> ImageLayout(
                 model = resourceInfo.getModel(),
@@ -701,15 +1030,16 @@ private fun ParaboxMessageElement.toLayout(
         )
         is ParaboxQuoteReply -> {
             val rawSenderName = sender?.basicInfo?.name?.takeIf { it.isNotBlank() }
+            val senderNameNeedsFallback = rawSenderName == null || rawSenderName == sender?.uid
             val rawSummary = messages.joinToString(" ") { it.contentToString() }.trim()
             val quoteId = id?.takeIf { it.isNotBlank() }
-            val fallback = if ((rawSenderName == null || rawSummary.isEmpty()) && quoteId != null) {
+            val fallback = if ((senderNameNeedsFallback || rawSummary.isEmpty()) && quoteId != null) {
                 resolveQuoteFallback?.invoke(quoteId)
             } else {
                 null
             }
             QuoteReplyLayout(
-                senderName = rawSenderName ?: fallback?.first,
+                senderName = if (senderNameNeedsFallback) fallback?.first ?: rawSenderName else rawSenderName,
                 summary = rawSummary.ifEmpty { fallback?.second.orEmpty() },
                 textColor = textColor,
                 onClick = quoteId?.let { targetUid -> { onQuoteReplyClick(targetUid) } },

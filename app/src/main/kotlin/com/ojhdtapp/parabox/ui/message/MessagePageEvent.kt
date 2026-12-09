@@ -6,6 +6,7 @@ import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.core.util.PlaceCandidate
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.domain.model.Chat
+import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
 import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
@@ -35,6 +36,7 @@ sealed interface MessagePageEvent : UiEvent {
     data class OpenInfoArea(val open: Boolean) : MessagePageEvent
     data class UpdateInfoAreaRealTimeChat(val chat: Chat?, val loadState: LoadState): MessagePageEvent
     data class AppendEditAreaInput(val input: String): MessagePageEvent
+    data class InsertAtMention(val contact: Contact): MessagePageEvent
     @Deprecated("Use AppendEditAreaInput instead")
     data class UpdateEditAreaInput(val input: String): MessagePageEvent
     data class ToggleToolbar(val toolbar: ToolbarState): MessagePageEvent
@@ -113,6 +115,9 @@ sealed interface MessagePageEvent : UiEvent {
     data object ClearLocationSearch: MessagePageEvent
     data class OpenLocationPreviewer(val location: ParaboxLocation): MessagePageEvent
     data object CloseLocationPreviewer: MessagePageEvent
+    data class OpenImageEditor(val uri: Uri): MessagePageEvent
+    data object CloseImageEditor: MessagePageEvent
+    data class ReplaceChosenImageUri(val oldUri: Uri, val newUri: Uri): MessagePageEvent
     data class ExpandLocationPreviewerMenu(val expand: Boolean): MessagePageEvent
     data class LoadForwardMessage(
         val messageId: Long,

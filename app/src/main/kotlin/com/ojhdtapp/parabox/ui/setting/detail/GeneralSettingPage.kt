@@ -29,8 +29,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.requestIgnoringBatteryOptimizationSetting
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -72,7 +74,7 @@ fun GeneralSettingPage(
                     Text(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = "通用",
+                        text = stringResource(R.string.setting_category_general),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -95,7 +97,7 @@ fun GeneralSettingPage(
                     title = {
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
-                            text = "通用",
+                            text = stringResource(R.string.setting_category_general),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -131,12 +133,12 @@ private fun Content(
 ) =
     LazyColumn(modifier = modifier) {
         item {
-            SettingHeader(text = "消息列表")
+            SettingHeader(text = stringResource(R.string.setting_header_chat_list))
         }
         item {
             SettingItem(
-                title = "允许水平滑动",
-                subTitle = "水平滑动会话项来快速完成或归档",
+                title = stringResource(R.string.setting_general_swipe_to_dismiss_title),
+                subTitle = stringResource(R.string.setting_general_swipe_to_dismiss_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {
@@ -168,10 +170,10 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "对话窗口")
+            SettingHeader(text = stringResource(R.string.setting_header_chat_window))
         }
         item {
-            SettingItem(title = "使用回车键发送消息",
+            SettingItem(title = stringResource(R.string.setting_general_send_via_enter_title),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {
@@ -204,8 +206,8 @@ private fun Content(
         }
         item {
             SettingItem(
-                title = "历史消息补全",
-                subTitle = "向上滑动浏览聊天记录时，后台检查并尝试补齐缺失的历史消息",
+                title = stringResource(R.string.setting_general_history_gap_heal_title),
+                subTitle = stringResource(R.string.setting_general_history_gap_heal_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {
@@ -240,11 +242,48 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = "全局")
+            SettingItem(
+                title = stringResource(R.string.setting_general_image_stack_title),
+                subTitle = stringResource(R.string.setting_general_image_stack_subtitle),
+                selected = false,
+                layoutType = layoutType,
+                trailingIcon = {
+                    Switch(
+                        thumbContent = {
+                            if (mainSharedState.datastore.enableImageStack) {
+                                Icon(
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "check"
+                                )
+                            }
+                        },
+                        checked = mainSharedState.datastore.enableImageStack,
+                        onCheckedChange = {
+                            onMainSharedEvent(
+                                MainSharedEvent.UpdateSettingSwitch(
+                                    DataStoreKeys.SETTINGS_ENABLE_IMAGE_STACK,
+                                    it
+                                )
+                            )
+                        }
+                    )
+                }
+            ) {
+                onMainSharedEvent(
+                    MainSharedEvent.UpdateSettingSwitch(
+                        DataStoreKeys.SETTINGS_ENABLE_IMAGE_STACK,
+                        !mainSharedState.datastore.enableImageStack
+                    )
+                )
+            }
         }
         item {
-            SettingItem(title = "应用内浏览器",
-                subTitle = "使用应用内浏览器访问链接",
+            SettingHeader(text = stringResource(R.string.setting_header_global))
+        }
+        item {
+            SettingItem(title = stringResource(R.string.setting_general_inner_browser_title),
+                subTitle = stringResource(R.string.setting_general_inner_browser_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 trailingIcon = {
@@ -281,8 +320,8 @@ private fun Content(
                 context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             }
             SettingItem(
-                title = "关闭电池优化",
-                subTitle = "帮助保持服务后台运行，可能增加耗电",
+                title = stringResource(R.string.setting_general_battery_optimization_title),
+                subTitle = stringResource(R.string.setting_general_battery_optimization_subtitle),
                 selected = false,
                 layoutType = layoutType,
                 disabled = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false

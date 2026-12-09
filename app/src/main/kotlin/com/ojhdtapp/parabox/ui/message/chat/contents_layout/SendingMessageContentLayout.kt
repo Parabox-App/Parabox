@@ -1,5 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat.contents_layout
 
+import androidx.compose.ui.res.stringResource
+
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.background
@@ -19,8 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Reply
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +65,10 @@ fun ImageSendingLayout(
     modifier: Modifier = Modifier,
     model: Any?,
     previewIndex: Int,
+    elementId: Long = 0L,
+    previewerState: ImagePreviewerState? = null,
     onClick: () -> Unit,
+    onEdit: () -> Unit = {},
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -86,20 +93,37 @@ fun ImageSendingLayout(
                 fallback = painterResource(id = R.drawable.image_lost),
                 contentScale = ContentScale.Crop
             )
-            Image(
-                painter = painter,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            coroutineScope.launch {
-                                onClick()
+            if (!isVideo && previewerState != null && elementId != 0L) {
+                TransformImageView(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(elementId, onClick) {
+                            detectTapGestures {
+                                coroutineScope.launch {
+                                    onClick()
+                                }
                             }
-                        }
-                    },
-                contentDescription = if (isVideo) "video" else "image",
-                contentScale = ContentScale.Crop
-            )
+                        },
+                    key = elementId,
+                    painter = painter,
+                    previewerState = previewerState,
+                )
+            } else {
+                Image(
+                    painter = painter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(model, onClick) {
+                            detectTapGestures {
+                                coroutineScope.launch {
+                                    onClick()
+                                }
+                            }
+                        },
+                    contentDescription = if (isVideo) "video" else "image",
+                    contentScale = ContentScale.Crop
+                )
+            }
             if (isVideo) {
                 Box(
                     modifier = Modifier
@@ -117,10 +141,25 @@ fun ImageSendingLayout(
                     )
                 }
             }
+            if (!isVideo) {
+                FilledTonalIconButton(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .padding(3.dp)
+                        .align(Alignment.BottomStart),
+                    onClick = onEdit,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(14.dp),
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "edit",
+                    )
+                }
+            }
             FilledIconButton(
                 modifier = Modifier
-                    .size(32.dp)
-                    .padding(4.dp)
+                    .size(30.dp)
+                    .padding(3.dp)
                     .align(Alignment.TopEnd),
                 onClick = onCancel,
             ) {
@@ -149,9 +188,10 @@ fun QuoteReplySendingLayout(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(modifier = Modifier.padding(horizontal = 12.dp), imageVector = Icons.AutoMirrored.Outlined.Reply, contentDescription = "quote reply", tint = MaterialTheme.colorScheme.primary)
             Column(modifier = Modifier.weight(1f)) {
+                val replyLabel = stringResource(R.string.reply)
                 Text(
                     text = buildAnnotatedString {
-                        append("回复")
+                        append(replyLabel)
                         append(" ")
                         withStyle(
                             style = SpanStyle(

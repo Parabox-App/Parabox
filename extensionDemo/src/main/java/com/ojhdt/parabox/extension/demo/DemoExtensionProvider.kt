@@ -33,28 +33,30 @@ class DemoExtensionProvider(
     private val appContext: Context,
 ) : ParaboxExtensionProvider {
 
-    override val descriptor = ParaboxExtensionDescriptor(
-        key = "demo_echo_v2",
-        name = "Demo Echo (PEP v2)",
-        description = "独立进程 gRPC-Binder 回声与媒体传输测试扩展",
-        capabilities = setOf(ExtensionCapability.CAPABILITY_RECALL_MESSAGE),
-    )
+    override val descriptor: ParaboxExtensionDescriptor
+        get() = ParaboxExtensionDescriptor(
+            key = "demo_echo_v2",
+            name = appContext.getString(R.string.demo_extension_name),
+            description = appContext.getString(R.string.demo_extension_description),
+            capabilities = setOf(ExtensionCapability.CAPABILITY_RECALL_MESSAGE),
+        )
 
-    private val initSteps = listOf(
-        ParaboxInitAction.TextInputAction(
-            key = "bot_name",
-            title = "设置回声机器人名称",
-            description = "用于显示在聊天中的发送者昵称",
-            label = "机器人名称",
-            defaultValue = "PEP v2 Echo Bot",
-        ),
-        ParaboxInitAction.SwitchAction(
-            key = "echo_image",
-            title = "附带跨进程测试图片",
-            description = "开启后回复消息时通过 FileProvider 跨进程附带一张测试图片",
-            defaultValue = false,
-        ),
-    )
+    private val initSteps: List<ParaboxInitAction>
+        get() = listOf(
+            ParaboxInitAction.TextInputAction(
+                key = "bot_name",
+                title = appContext.getString(R.string.demo_init_bot_name_title),
+                description = appContext.getString(R.string.demo_init_bot_name_description),
+                label = appContext.getString(R.string.demo_init_bot_name_label),
+                defaultValue = appContext.getString(R.string.demo_default_bot_name),
+            ),
+            ParaboxInitAction.SwitchAction(
+                key = "echo_image",
+                title = appContext.getString(R.string.demo_init_echo_image_title),
+                description = appContext.getString(R.string.demo_init_echo_image_description),
+                defaultValue = false,
+            ),
+        )
 
     override suspend fun onInitStep(
         wizardSessionId: String,
@@ -63,18 +65,19 @@ class DemoExtensionProvider(
         submittedValue: Any?,
         accumulatedExtra: JSONObject,
     ): ParaboxInitStepResult {
+        val steps = initSteps
         if (currentStepIndex < 0) {
             return ParaboxInitStepResult(
-                steps = initSteps,
+                steps = steps,
                 nextStepIndex = 0,
                 updatedExtra = accumulatedExtra,
             )
         }
-        val key = submittedKey ?: initSteps.getOrNull(currentStepIndex)?.key.orEmpty()
+        val key = submittedKey ?: steps.getOrNull(currentStepIndex)?.key.orEmpty()
         val validation = validateConfig(key, submittedValue, accumulatedExtra)
         if (validation is ParaboxInitActionResult.Error) {
             return ParaboxInitStepResult(
-                steps = initSteps,
+                steps = steps,
                 nextStepIndex = currentStepIndex,
                 validationError = validation.message,
                 updatedExtra = accumulatedExtra,
@@ -86,26 +89,30 @@ class DemoExtensionProvider(
         }
         val next = currentStepIndex + 1
         return ParaboxInitStepResult(
-            steps = initSteps,
+            steps = steps,
             nextStepIndex = next,
-            completed = next >= initSteps.size,
+            completed = next >= steps.size,
             updatedExtra = accumulatedExtra,
         )
     }
 
     override suspend fun getConfigItems(currentExtra: JSONObject): List<ParaboxConfigItem> = listOf(
-        ParaboxConfigItem.Category("cat_demo", "Demo 设置", "PEP v2 独立进程扩展配置"),
+        ParaboxConfigItem.Category(
+            "cat_demo",
+            appContext.getString(R.string.demo_config_category_title),
+            appContext.getString(R.string.demo_config_category_description),
+        ),
         ParaboxConfigItem.TextInputConfigItem(
             key = "bot_name",
-            title = "机器人名称",
-            description = "回声消息发送者显示名称",
-            label = "名称",
-            defaultValue = "PEP v2 Echo Bot",
+            title = appContext.getString(R.string.demo_config_bot_name_title),
+            description = appContext.getString(R.string.demo_config_bot_name_description),
+            label = appContext.getString(R.string.demo_config_bot_name_label),
+            defaultValue = appContext.getString(R.string.demo_default_bot_name),
         ),
         ParaboxConfigItem.SwitchConfigItem(
             key = "echo_image",
-            title = "附带测试图片",
-            description = "测试跨进程 FileProvider URI 授权",
+            title = appContext.getString(R.string.demo_config_echo_image_title),
+            description = appContext.getString(R.string.demo_config_echo_image_description),
             defaultValue = false,
         ),
     )
@@ -118,7 +125,7 @@ class DemoExtensionProvider(
         return when (configKey) {
             "bot_name" -> {
                 if (value?.toString().orEmpty().trim().isEmpty()) {
-                    ParaboxInitActionResult.Error("机器人名称不能为空")
+                    ParaboxInitActionResult.Error(appContext.getString(R.string.demo_error_bot_name_empty))
                 } else {
                     ParaboxInitActionResult.Done
                 }
@@ -142,7 +149,10 @@ class DemoEchoSession(
 ) : ParaboxSession(sessionId, extra, hostPackageName) {
 
     private val botName: String
-        get() = extra.optString("bot_name", "PEP v2 Echo Bot").ifBlank { "PEP v2 Echo Bot" }
+        get() {
+            val defaultName = appContext.getString(R.string.demo_default_bot_name)
+            return extra.optString("bot_name", defaultName).ifBlank { defaultName }
+        }
 
     override suspend fun onInitialize(): Boolean {
         updateStatus(ParaboxConnectionStatus.Active)
@@ -152,7 +162,12 @@ class DemoEchoSession(
             emitMessage(
                 ReceiveMessage(
                     contents = listOf(
-                        ParaboxPlainText("已通过独立进程 gRPC-Binder 连接成功（PID=${android.os.Process.myPid()}）。发送任意文本测试回声。")
+                        ParaboxPlainText(
+                            appContext.getString(
+                                R.string.demo_welcome_message,
+                                android.os.Process.myPid(),
+                            )
+                        )
                     ),
                     sender = ParaboxContact(
                         basicInfo = ParaboxBasicInfo(botName, ParaboxResourceInfo.ParaboxEmptyInfo),
@@ -174,7 +189,16 @@ class DemoEchoSession(
     override suspend fun onSendMessage(message: SendMessage): ParaboxResult {
         val text = message.contents.joinToString(" ") { it.contentToString() }
         val replyElements = buildList {
-            add(ParaboxPlainText("[$botName | PID=${android.os.Process.myPid()}] Echo: $text"))
+            add(
+                ParaboxPlainText(
+                    appContext.getString(
+                        R.string.demo_echo_reply,
+                        botName,
+                        android.os.Process.myPid(),
+                        text,
+                    )
+                )
+            )
             if (extra.optBoolean("echo_image", false)) {
                 createSampleImageFile()?.let { file ->
                     val uri = ParaboxMediaHelper.shareFileWithHost(

@@ -89,7 +89,7 @@ fun ContactPickerDialog(
                         .fillMaxWidth()
                 ) {
                     Text(
-                        text = "联系人列表",
+                        text = stringResource(R.string.msg_contact_list_title),
                         style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.padding(bottom = 16.dp)
                     )
@@ -126,7 +126,7 @@ fun ContactPickerDialog(
                                 decorationBox = { innerTextField ->
                                     if (query.isEmpty()) {
                                         Text(
-                                            text = "搜索会话",
+                                            text = stringResource(R.string.contact_search_bar_placeholder),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -164,7 +164,7 @@ fun ContactPickerDialog(
                                             .height(176.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(text = "发生错误")
+                                        Text(text = stringResource(R.string.msg_error_occurred))
                                     }
                                 }
                             }
@@ -178,7 +178,7 @@ fun ContactPickerDialog(
                                                 .height(176.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(text = "暂无联系人")
+                                            Text(text = stringResource(R.string.msg_no_contacts))
                                         }
                                     }
                                 }

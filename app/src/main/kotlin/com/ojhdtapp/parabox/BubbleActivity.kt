@@ -79,11 +79,11 @@ class BubbleActivity : AppCompatActivity() {
                             if (chat != null) {
                                 messagePageViewModel.sendEvent(MessagePageEvent.LoadMessage(chat))
                             } else {
-                                Toast.makeText(this@BubbleActivity, "加载消息列表失败", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@BubbleActivity, getString(R.string.core_bubble_load_chat_failed), Toast.LENGTH_SHORT).show()
                             }
                         }
                     } else if (chatId == null) {
-                        Toast.makeText(this@BubbleActivity, "加载消息列表失败", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@BubbleActivity, getString(R.string.core_bubble_load_chat_failed), Toast.LENGTH_SHORT).show()
                     }
                 }
             }

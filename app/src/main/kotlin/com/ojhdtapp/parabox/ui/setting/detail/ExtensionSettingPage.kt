@@ -1,5 +1,6 @@
 package com.ojhdtapp.parabox.ui.setting.detail
 
+import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -75,10 +76,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.model.Extension
 import com.ojhdtapp.parabox.domain.service.extension.SignatureVerifier
@@ -141,7 +145,7 @@ fun ExtensionSettingPage(
                     Text(
                         modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.onSurface,
-                        text = "连接与扩展",
+                        text = stringResource(R.string.setting_category_extension),
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -156,10 +160,10 @@ fun ExtensionSettingPage(
                                 .size(18.dp)
                                 .rotate(refreshRotation.value),
                             imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "刷新扩展",
+                            contentDescription = stringResource(R.string.setting_extension_refresh_cd),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "刷新")
+                        Text(text = stringResource(R.string.refresh))
                     }
                 }
                 ExtensionSettingContent(
@@ -181,7 +185,7 @@ fun ExtensionSettingPage(
                 LargeTopAppBar(
                     title = {
                         Text(
-                            text = "连接与扩展",
+                            text = stringResource(R.string.setting_category_extension),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -190,7 +194,7 @@ fun ExtensionSettingPage(
                         IconButton(onClick = onNavigateBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "返回",
+                                contentDescription = stringResource(R.string.back),
                             )
                         }
                     },
@@ -206,7 +210,7 @@ fun ExtensionSettingPage(
                             Icon(
                                 modifier = Modifier.rotate(refreshRotation.value),
                                 imageVector = Icons.Outlined.Refresh,
-                                contentDescription = "刷新扩展",
+                                contentDescription = stringResource(R.string.setting_extension_refresh_cd),
                             )
                         }
                     },
@@ -248,51 +252,51 @@ private data class ConnectionDisplayStatus(
     val tone: ConnectionStatusTone,
 )
 
-private fun ParaboxConnectionStatus.toDisplayStatus(): ConnectionDisplayStatus = when (this) {
+private fun ParaboxConnectionStatus.toDisplayStatus(context: Context): ConnectionDisplayStatus = when (this) {
     is ParaboxConnectionStatus.Active -> ConnectionDisplayStatus(
-        label = "运行中",
+        label = context.getString(R.string.setting_connection_status_active),
         detail = null,
         tone = ConnectionStatusTone.ACTIVE,
     )
     is ParaboxConnectionStatus.Standby -> ConnectionDisplayStatus(
-        label = "低功耗休眠",
+        label = context.getString(R.string.setting_connection_status_standby),
         detail = message.takeIf { it.isNotBlank() },
         tone = ConnectionStatusTone.STANDBY,
     )
     is ParaboxConnectionStatus.Initializing -> ConnectionDisplayStatus(
-        label = "初始化中",
+        label = context.getString(R.string.setting_connection_status_initializing),
         detail = null,
         tone = ConnectionStatusTone.CONNECTING,
     )
     is ParaboxConnectionStatus.Pending -> ConnectionDisplayStatus(
-        label = "等待初始化",
+        label = context.getString(R.string.setting_connection_status_pending),
         detail = null,
         tone = ConnectionStatusTone.CONNECTING,
     )
     is ParaboxConnectionStatus.Reconnecting -> ConnectionDisplayStatus(
-        label = "重连中",
-        detail = "第 $attempt 次尝试",
+        label = context.getString(R.string.setting_connection_status_reconnecting),
+        detail = context.getString(R.string.setting_connection_status_reconnecting_attempt, attempt),
         tone = ConnectionStatusTone.CONNECTING,
     )
     is ParaboxConnectionStatus.Error -> ConnectionDisplayStatus(
-        label = "连接异常",
+        label = context.getString(R.string.setting_connection_status_error),
         detail = message.takeIf { it.isNotBlank() },
         tone = ConnectionStatusTone.ERROR,
     )
 }
 
-private fun Connection.currentDisplayStatus(): ConnectionDisplayStatus = when (this) {
+private fun Connection.currentDisplayStatus(context: Context): ConnectionDisplayStatus = when (this) {
     is Connection.ConnectionPending -> ConnectionDisplayStatus(
-        label = "等待实例化",
+        label = context.getString(R.string.setting_connection_status_pending_instance),
         detail = null,
         tone = ConnectionStatusTone.CONNECTING,
     )
     is Connection.ConnectionFail -> ConnectionDisplayStatus(
-        label = "启动失败",
-        detail = reason.takeIf { it.isNotBlank() } ?: "扩展实例化失败",
+        label = context.getString(R.string.setting_connection_status_start_failed),
+        detail = reason.takeIf { it.isNotBlank() } ?: context.getString(R.string.setting_connection_status_instance_failed),
         tone = ConnectionStatusTone.ERROR,
     )
-    is Connection.ConnectionSuccess -> getStatus().value.toDisplayStatus()
+    is Connection.ConnectionSuccess -> getStatus().value.toDisplayStatus(context)
 }
 
 private fun groupedCardShape(index: Int, count: Int): Shape = when {
@@ -311,6 +315,7 @@ private fun ExtensionSettingContent(
     onNavigateTo: (SettingRoute) -> Unit,
     onEvent: (SettingPageEvent) -> Unit,
 ) {
+    val context = LocalContext.current
     var pendingTrustExtension by remember { mutableStateOf<Extension.Untrusted?>(null) }
     var pendingDeleteConnection by remember { mutableStateOf<Connection?>(null) }
 
@@ -319,7 +324,7 @@ private fun ExtensionSettingContent(
     }
 
     val statusByConnectionId by produceState(
-        initialValue = state.connectionList.associate { it.connectionId to it.currentDisplayStatus() },
+        initialValue = state.connectionList.associate { it.connectionId to it.currentDisplayStatus(context) },
         key1 = state.connectionList,
     ) {
         if (state.connectionList.isEmpty()) {
@@ -328,9 +333,9 @@ private fun ExtensionSettingContent(
             val flows = state.connectionList.map { conn ->
                 when (conn) {
                     is Connection.ConnectionSuccess -> conn.getStatus().map { connStatus ->
-                        conn.connectionId to connStatus.toDisplayStatus()
+                        conn.connectionId to connStatus.toDisplayStatus(context)
                     }
-                    else -> flowOf(conn.connectionId to conn.currentDisplayStatus())
+                    else -> flowOf(conn.connectionId to conn.currentDisplayStatus(context))
                 }
             }
             combine(flows) { entries -> entries.toMap() }.collect { map ->
@@ -386,7 +391,7 @@ private fun ExtensionSettingContent(
 
         item(key = "connections_header") {
             ExpressiveSectionHeader(
-                title = "已建立的连接",
+                title = stringResource(R.string.setting_extension_section_connections),
                 badgeText = null,
             )
         }
@@ -401,7 +406,7 @@ private fun ExtensionSettingContent(
                 key = { _, item -> "conn_${item.connectionId}#${item.alias}" },
             ) { index, connection ->
                 val displayStatus = statusByConnectionId[connection.connectionId]
-                    ?: connection.currentDisplayStatus()
+                    ?: connection.currentDisplayStatus(context)
                 val matchedExtension = extensionByKey[connection.key]
                 ConnectionListItem(
                     modifier = Modifier.padding(
@@ -427,7 +432,7 @@ private fun ExtensionSettingContent(
 
         item(key = "extensions_header") {
             ExpressiveSectionHeader(
-                title = "可用扩展",
+                title = stringResource(R.string.setting_extension_section_available),
                 badgeText = null,
             )
         }
@@ -507,17 +512,17 @@ private fun ConnectionOverviewCard(
         else -> Icons.Outlined.CheckCircle
     }
     val headline = when {
-        totalConnections == 0 -> "尚未建立连接"
-        errorCount > 0 -> "$errorCount 个连接状态异常"
-        onlineCount == totalConnections -> "全部连接在线"
-        onlineCount > 0 -> "$onlineCount / $totalConnections 个连接在线"
-        else -> "正在建立连接"
+        totalConnections == 0 -> stringResource(R.string.setting_extension_overview_no_connections)
+        errorCount > 0 -> stringResource(R.string.setting_extension_overview_error_count, errorCount)
+        onlineCount == totalConnections -> stringResource(R.string.setting_extension_overview_all_online)
+        onlineCount > 0 -> stringResource(R.string.setting_extension_overview_partial_online, onlineCount, totalConnections)
+        else -> stringResource(R.string.setting_extension_overview_connecting)
     }
-    val subtitle = buildString {
-        append("$readyExtensionCount 个可用扩展")
-        if (untrustedExtensionCount > 0) {
-            append(" · $untrustedExtensionCount 个待授权")
-        }
+    val readyText = stringResource(R.string.setting_extension_overview_ready_count, readyExtensionCount)
+    val subtitle = if (untrustedExtensionCount > 0) {
+        "$readyText · ${stringResource(R.string.setting_extension_overview_untrusted_suffix, untrustedExtensionCount)}"
+    } else {
+        readyText
     }
 
     Surface(
@@ -578,35 +583,35 @@ private fun ConnectionOverviewCard(
                     if (activeCount > 0) {
                         OverviewMetricChip(
                             icon = Icons.Outlined.CheckCircle,
-                            text = "运行中 $activeCount",
+                            text = stringResource(R.string.setting_extension_chip_active, activeCount),
                             contentColor = contentColor,
                         )
                     }
                     if (standbyCount > 0) {
                         OverviewMetricChip(
                             icon = Icons.Outlined.Bedtime,
-                            text = "休眠 $standbyCount",
+                            text = stringResource(R.string.setting_extension_chip_standby, standbyCount),
                             contentColor = contentColor,
                         )
                     }
                     if (connectingCount > 0) {
                         OverviewMetricChip(
                             icon = Icons.Outlined.Sync,
-                            text = "连接中 $connectingCount",
+                            text = stringResource(R.string.setting_extension_chip_connecting, connectingCount),
                             contentColor = contentColor,
                         )
                     }
                     if (errorCount > 0) {
                         OverviewMetricChip(
                             icon = Icons.Outlined.ErrorOutline,
-                            text = "异常 $errorCount",
+                            text = stringResource(R.string.setting_extension_chip_error, errorCount),
                             contentColor = contentColor,
                         )
                     }
                     if (untrustedExtensionCount > 0) {
                         OverviewMetricChip(
                             icon = Icons.Outlined.GppMaybe,
-                            text = "待授权 $untrustedExtensionCount",
+                            text = stringResource(R.string.setting_extension_chip_untrusted, untrustedExtensionCount),
                             contentColor = contentColor,
                         )
                     }
@@ -782,7 +787,7 @@ private fun ConnectionListItem(
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "更多操作",
+                        contentDescription = stringResource(R.string.setting_extension_more_actions),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -792,7 +797,7 @@ private fun ConnectionListItem(
                     roundedCorner = 16.dp,
                 ) {
                     DropdownMenuItem(
-                        text = { Text("配置连接") },
+                        text = { Text(stringResource(R.string.setting_extension_action_config)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.Tune,
@@ -806,7 +811,7 @@ private fun ConnectionListItem(
                     )
                     if (connection is Connection.ConnectionSuccess || connection is Connection.ConnectionFail) {
                         DropdownMenuItem(
-                            text = { Text("重新启动") },
+                            text = { Text(stringResource(R.string.setting_extension_action_restart)) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Outlined.RestartAlt,
@@ -826,7 +831,7 @@ private fun ConnectionListItem(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = "删除连接",
+                                text = stringResource(R.string.setting_extension_action_delete),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         },
@@ -858,44 +863,44 @@ private fun ExtensionListItem(
     val isEnabled = model is Extension.Success || model is Extension.Untrusted
     val (badgeLabel, badgeContainerColor, badgeContentColor) = when (model) {
         is Extension.Success.BuiltIn -> Triple(
-            "内置",
+            stringResource(R.string.setting_extension_badge_builtin),
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer,
         )
         is Extension.Success.External -> Triple(
-            if (model.version.isNotBlank()) "v${model.version}" else "外部扩展",
+            if (model.version.isNotBlank()) "v${model.version}" else stringResource(R.string.setting_extension_badge_external),
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer,
         )
         is Extension.Untrusted -> if (model.signatureMismatch) {
             Triple(
-                "签名变更",
+                stringResource(R.string.setting_extension_badge_signature_changed),
                 MaterialTheme.colorScheme.errorContainer,
                 MaterialTheme.colorScheme.onErrorContainer,
             )
         } else {
             Triple(
-                "待授权",
+                stringResource(R.string.setting_extension_badge_untrusted),
                 MaterialTheme.colorScheme.tertiaryContainer,
                 MaterialTheme.colorScheme.onTertiaryContainer,
             )
         }
         is Extension.Error -> Triple(
-            "加载失败",
+            stringResource(R.string.setting_extension_badge_load_failed),
             MaterialTheme.colorScheme.errorContainer,
             MaterialTheme.colorScheme.onErrorContainer,
         )
     }
 
     val description = when (model) {
-        is Extension.Success.BuiltIn -> model.des?.takeIf { it.isNotBlank() } ?: "内置消息协议扩展"
+        is Extension.Success.BuiltIn -> model.des?.takeIf { it.isNotBlank() } ?: stringResource(R.string.setting_extension_desc_builtin_default)
         is Extension.Success.External -> model.des?.takeIf { it.isNotBlank() } ?: model.pkg
         is Extension.Untrusted -> if (model.signatureMismatch) {
-            "签名指纹已变化，点击核验并重新授权"
+            stringResource(R.string.setting_extension_desc_signature_changed)
         } else {
-            model.des?.takeIf { it.isNotBlank() } ?: "${model.pkg} · 点击授权后可用"
+            model.des?.takeIf { it.isNotBlank() } ?: stringResource(R.string.setting_extension_desc_untrusted_default, model.pkg)
         }
-        is Extension.Error -> model.errMsg.ifBlank { "扩展加载时发生未知错误" }
+        is Extension.Error -> model.errMsg.ifBlank { stringResource(R.string.setting_extension_desc_load_failed_default) }
     }
 
     val actionIcon = when (model) {
@@ -999,9 +1004,9 @@ private fun ExtensionListItem(
                         modifier = Modifier.size(20.dp),
                         imageVector = actionIcon,
                         contentDescription = when (model) {
-                            is Extension.Success -> "新建连接"
-                            is Extension.Untrusted -> "授权扩展"
-                            is Extension.Error -> "扩展错误"
+                            is Extension.Success -> stringResource(R.string.setting_extension_cd_new_connection)
+                            is Extension.Untrusted -> stringResource(R.string.setting_extension_cd_trust_extension)
+                            is Extension.Error -> stringResource(R.string.setting_extension_cd_extension_error)
                         },
                         tint = actionFg,
                     )
@@ -1041,14 +1046,14 @@ private fun EmptyConnectionsCard() {
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "暂无已建立的连接",
+                    text = stringResource(R.string.setting_extension_empty_connections_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "从下方选择一个可用扩展来添加账号连接",
+                    text = stringResource(R.string.setting_extension_empty_connections_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1088,13 +1093,13 @@ private fun EmptyExtensionsCard(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "未发现可用扩展",
+                text = stringResource(R.string.no_available_extension),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "安装扩展应用后点击重新扫描即可发现",
+                text = stringResource(R.string.setting_extension_empty_extensions_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1106,7 +1111,7 @@ private fun EmptyExtensionsCard(
                     contentDescription = null,
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("重新扫描")
+                Text(stringResource(R.string.setting_extension_rescan))
             }
         }
     }
@@ -1133,15 +1138,21 @@ private fun TrustExtensionDialog(
             MaterialTheme.colorScheme.primary
         },
         title = {
-            Text(text = if (isMismatch) "扩展签名已变更" else "授权外部扩展")
+            Text(
+                text = if (isMismatch) {
+                    stringResource(R.string.setting_extension_trust_dialog_title_mismatch)
+                } else {
+                    stringResource(R.string.setting_extension_trust_dialog_title)
+                }
+            )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = if (isMismatch) {
-                        "检测到扩展 ${untrusted.name}（${untrusted.pkg}）的签名指纹与之前不一致，请确认来源可信后再重新授权。"
+                        stringResource(R.string.setting_extension_trust_dialog_message_mismatch, untrusted.name, untrusted.pkg)
                     } else {
-                        "是否信任扩展 ${untrusted.name}（${untrusted.pkg}）？授权后 Parabox 将通过独立进程 Binder IPC 与该扩展通信。"
+                        stringResource(R.string.setting_extension_trust_dialog_message, untrusted.name, untrusted.pkg)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -1155,7 +1166,7 @@ private fun TrustExtensionDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "SHA-256 签名指纹",
+                            text = stringResource(R.string.setting_extension_sha256_fingerprint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1181,12 +1192,18 @@ private fun TrustExtensionDialog(
                     ButtonDefaults.buttonColors()
                 },
             ) {
-                Text(if (isMismatch) "仍要信任" else "信任并启用")
+                Text(
+                    if (isMismatch) {
+                        stringResource(R.string.setting_extension_trust_anyway)
+                    } else {
+                        stringResource(R.string.setting_extension_trust_and_enable)
+                    }
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.cancel))
             }
         },
     )
@@ -1208,11 +1225,11 @@ private fun DeleteConnectionDialog(
         },
         iconContentColor = MaterialTheme.colorScheme.error,
         title = {
-            Text(text = "删除连接")
+            Text(text = stringResource(R.string.setting_extension_action_delete))
         },
         text = {
             Text(
-                text = "确定要删除「${connection.alias}」（${connection.name}）吗？此操作将断开会话并移除该连接的本地配置。",
+                text = stringResource(R.string.setting_extension_delete_dialog_message, connection.alias, connection.name),
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
@@ -1224,12 +1241,12 @@ private fun DeleteConnectionDialog(
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
             ) {
-                Text("删除")
+                Text(stringResource(R.string.setting_delete))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.cancel))
             }
         },
     )

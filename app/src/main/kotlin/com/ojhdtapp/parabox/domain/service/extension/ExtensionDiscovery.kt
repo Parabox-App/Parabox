@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmapOrNull
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.Extension
 import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionEndpoint
 import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionTransport
@@ -90,7 +91,7 @@ class ExtensionDiscovery(
                     icon = previewIcon,
                     des = previewDesc,
                     key = "$packageName:$serviceClassName",
-                    errMsg = "扩展包已被卸载",
+                    errMsg = context.getString(R.string.core_ext_discovery_uninstalled),
                 )
             )
         }
@@ -112,7 +113,11 @@ class ExtensionDiscovery(
                     icon = previewIcon,
                     des = previewDesc,
                     key = "$packageName:$serviceClassName",
-                    errMsg = "协议版本不兼容 (扩展 v$declaredProtoVersion, 宿主需 v${ParaboxExtensionConstants.PROTOCOL_VERSION})",
+                    errMsg = context.getString(
+                        R.string.core_ext_discovery_proto_incompatible,
+                        declaredProtoVersion,
+                        ParaboxExtensionConstants.PROTOCOL_VERSION,
+                    ),
                 )
             )
         }
@@ -124,7 +129,7 @@ class ExtensionDiscovery(
                     icon = previewIcon,
                     des = previewDesc,
                     key = "$packageName:$serviceClassName",
-                    errMsg = "无法读取扩展签名信息",
+                    errMsg = context.getString(R.string.core_ext_discovery_sig_read_failed),
                 )
             )
 
@@ -151,7 +156,7 @@ class ExtensionDiscovery(
                 Extension.Untrusted(
                     name = previewName,
                     icon = previewIcon,
-                    des = "签名已变更，需重新确认授权",
+                    des = context.getString(R.string.core_ext_discovery_sig_changed),
                     key = "$packageName:$serviceClassName",
                     pkg = packageName,
                     serviceClassName = serviceClassName,
@@ -206,7 +211,7 @@ class ExtensionDiscovery(
                         icon = fallbackIcon,
                         des = null,
                         key = "$packageName:$serviceClassName",
-                        errMsg = "协议版本不匹配 (扩展 v${manifest.protocolVersion})",
+                        errMsg = context.getString(R.string.core_ext_discovery_proto_mismatch, manifest.protocolVersion),
                     )
                 )
             }
@@ -243,7 +248,7 @@ class ExtensionDiscovery(
                     icon = fallbackIcon,
                     des = null,
                     key = "$packageName:$serviceClassName",
-                    errMsg = e.message ?: "无法连接到扩展服务",
+                    errMsg = e.message ?: context.getString(R.string.core_ext_discovery_connect_failed),
                 )
             )
         }

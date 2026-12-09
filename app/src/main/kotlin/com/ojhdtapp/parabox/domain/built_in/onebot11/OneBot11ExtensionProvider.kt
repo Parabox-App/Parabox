@@ -1,5 +1,8 @@
 package com.ojhdtapp.parabox.domain.built_in.onebot11
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.protocol.v2.ExtensionCapability
 import com.ojhdtapp.paraboxdevelopmentkit.model.config_item.ParaboxConfigItem
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitAction
@@ -12,32 +15,33 @@ import org.json.JSONObject
 
 class OneBot11ExtensionProvider : ParaboxExtensionProvider {
 
-    override val descriptor = ParaboxExtensionDescriptor(
-        key = OneBot11.KEY,
-        name = "OneBot 11",
-        description = "通用聊天机器人应用接口标准（版本11）",
-        capabilities = setOf(ExtensionCapability.CAPABILITY_FORWARD_NODE),
-    )
+    override val descriptor: ParaboxExtensionDescriptor
+        get() = ParaboxExtensionDescriptor(
+            key = OneBot11.KEY,
+            name = "OneBot 11",
+            description = resolveString(R.string.core_onebot_desc, "Universal chatbot application interface standard (v11)"),
+            capabilities = setOf(ExtensionCapability.CAPABILITY_FORWARD_NODE),
+        )
 
-    private val initSteps: List<ParaboxInitAction> = listOf(
+    private fun buildInitSteps(): List<ParaboxInitAction> = listOf(
         ParaboxInitAction.TextInputAction(
             key = "host",
-            title = "输入正向 WebSocket 服务地址",
-            description = "请输入 OneBot 正向 WebSocket 服务地址",
-            label = "IP 地址",
+            title = resolveString(R.string.core_onebot_init_host_title, "Enter Forward WebSocket Host"),
+            description = resolveString(R.string.core_onebot_init_host_desc, "Please enter the OneBot forward WebSocket server address"),
+            label = resolveString(R.string.core_onebot_label_ip, "IP Address"),
             type = ParaboxInitAction.KeyboardType.NUMBER,
         ),
         ParaboxInitAction.TextInputAction(
             key = "port",
-            title = "输入 OneBot 服务端口",
-            description = "请输入 OneBot 正向 WebSocket 服务端口",
-            label = "端口",
+            title = resolveString(R.string.core_onebot_init_port_title, "Enter OneBot Port"),
+            description = resolveString(R.string.core_onebot_init_port_desc, "Please enter the OneBot forward WebSocket server port"),
+            label = resolveString(R.string.core_onebot_label_port, "Port"),
             type = ParaboxInitAction.KeyboardType.NUMBER,
         ),
         ParaboxInitAction.TextInputAction(
             key = "token",
-            title = "输入 AccessToken",
-            description = "请输入 Access Token（可留空）",
+            title = resolveString(R.string.core_onebot_init_token_title, "Enter Access Token"),
+            description = resolveString(R.string.core_onebot_init_token_desc, "Please enter the Access Token (optional)"),
             label = "Access Token",
             type = ParaboxInitAction.KeyboardType.TEXT,
         ),
@@ -50,6 +54,7 @@ class OneBot11ExtensionProvider : ParaboxExtensionProvider {
         submittedValue: Any?,
         accumulatedExtra: JSONObject,
     ): ParaboxInitStepResult {
+        val initSteps = buildInitSteps()
         if (!accumulatedExtra.has("compatibility_mode")) {
             accumulatedExtra.put("compatibility_mode", false)
         }
@@ -85,55 +90,55 @@ class OneBot11ExtensionProvider : ParaboxExtensionProvider {
     override suspend fun getConfigItems(currentExtra: JSONObject): List<ParaboxConfigItem> = listOf(
         ParaboxConfigItem.Category(
             key = "category_general",
-            title = "通用",
-            description = "通用配置",
+            title = resolveString(R.string.core_onebot_cat_general_title, "General"),
+            description = resolveString(R.string.core_onebot_cat_general_desc, "General settings"),
         ),
         ParaboxConfigItem.SwitchConfigItem(
             key = "auto_reconnect",
-            title = "自动重连",
-            description = "连接断开后自动重连",
+            title = resolveString(R.string.core_onebot_cfg_auto_reconnect_title, "Auto Reconnect"),
+            description = resolveString(R.string.core_onebot_cfg_auto_reconnect_desc, "Automatically reconnect after disconnection"),
             defaultValue = true,
         ),
         ParaboxConfigItem.TextInputConfigItem(
             key = "host",
-            title = "OneBot 服务地址",
-            description = "OneBot 正向 WebSocket 服务地址",
-            label = "IP 地址",
+            title = resolveString(R.string.core_onebot_cfg_host_title, "OneBot Server Address"),
+            description = resolveString(R.string.core_onebot_cfg_host_desc, "OneBot forward WebSocket server address"),
+            label = resolveString(R.string.core_onebot_label_ip, "IP Address"),
             type = ParaboxInitAction.KeyboardType.NUMBER,
             defaultValue = null,
         ),
         ParaboxConfigItem.TextInputConfigItem(
             key = "port",
-            title = "OneBot 服务端口",
-            description = "OneBot 正向 WebSocket 服务端口",
-            label = "端口",
+            title = resolveString(R.string.core_onebot_cfg_port_title, "OneBot Server Port"),
+            description = resolveString(R.string.core_onebot_cfg_port_desc, "OneBot forward WebSocket server port"),
+            label = resolveString(R.string.core_onebot_label_port, "Port"),
             type = ParaboxInitAction.KeyboardType.NUMBER,
             defaultValue = null,
         ),
         ParaboxConfigItem.TextInputConfigItem(
             key = "token",
             title = "AccessToken",
-            description = "Access Token（可留空）",
+            description = resolveString(R.string.core_onebot_cfg_token_desc, "Access Token (optional)"),
             label = "Token",
             defaultValue = null,
         ),
         ParaboxConfigItem.TextInputConfigItem(
             key = "heart_interval",
-            title = "心跳间隔",
-            description = "控制心跳包的发送时间间隔，单位为秒",
-            label = "时间",
+            title = resolveString(R.string.core_onebot_cfg_heartbeat_title, "Heartbeat Interval"),
+            description = resolveString(R.string.core_onebot_cfg_heartbeat_desc, "Interval between heartbeat packets in seconds"),
+            label = resolveString(R.string.core_onebot_label_time, "Seconds"),
             type = ParaboxInitAction.KeyboardType.NUMBER,
             defaultValue = "10",
         ),
         ParaboxConfigItem.Category(
             key = "category_advanced",
-            title = "高级",
-            description = "高级配置",
+            title = resolveString(R.string.core_onebot_cat_advanced_title, "Advanced"),
+            description = resolveString(R.string.core_onebot_cat_advanced_desc, "Advanced settings"),
         ),
         ParaboxConfigItem.SwitchConfigItem(
             key = "compatibility_mode",
-            title = "兼容模式",
-            description = "启用协议之外的兼容逻辑",
+            title = resolveString(R.string.core_onebot_cfg_compat_title, "Compatibility Mode"),
+            description = resolveString(R.string.core_onebot_cfg_compat_desc, "Enable compatibility behavior outside the standard protocol"),
             defaultValue = false,
         ),
     )
@@ -149,7 +154,7 @@ class OneBot11ExtensionProvider : ParaboxExtensionProvider {
                 if (str.matches(IPV4_REGEX) || str.equals("localhost", ignoreCase = true)) {
                     ParaboxInitActionResult.Done
                 } else {
-                    ParaboxInitActionResult.Error("请输入正确的 IP 地址")
+                    ParaboxInitActionResult.Error(resolveString(R.string.core_onebot_val_invalid_ip, "Please enter a valid IP address"))
                 }
             }
             "port" -> {
@@ -157,7 +162,7 @@ class OneBot11ExtensionProvider : ParaboxExtensionProvider {
                 if (port != null && port in 1..65535) {
                     ParaboxInitActionResult.Done
                 } else {
-                    ParaboxInitActionResult.Error("请输入正确的端口（1-65535）")
+                    ParaboxInitActionResult.Error(resolveString(R.string.core_onebot_val_invalid_port, "Please enter a valid port (1-65535)"))
                 }
             }
             "heart_interval" -> {
@@ -165,7 +170,7 @@ class OneBot11ExtensionProvider : ParaboxExtensionProvider {
                 if (sec != null && sec in 1..60) {
                     ParaboxInitActionResult.Done
                 } else {
-                    ParaboxInitActionResult.Error("输入时间超出允许范围（1-60）")
+                    ParaboxInitActionResult.Error(resolveString(R.string.core_onebot_val_invalid_heartbeat, "Interval out of range (1-60)"))
                 }
             }
             else -> ParaboxInitActionResult.Done
@@ -184,5 +189,11 @@ class OneBot11ExtensionProvider : ParaboxExtensionProvider {
 
     companion object {
         private val IPV4_REGEX = Regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")
+
+        @Volatile
+        internal var appContext: Context? = null
+
+        internal fun resolveString(@StringRes resId: Int, fallback: String): String =
+            appContext?.getString(resId) ?: fallback
     }
 }

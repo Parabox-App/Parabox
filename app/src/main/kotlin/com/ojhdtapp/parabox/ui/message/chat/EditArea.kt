@@ -1,6 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
 import android.Manifest
+import android.os.Build
 import android.view.inputmethod.EditorInfo
 import android.util.Log
 import android.view.MotionEvent
@@ -23,6 +24,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.content.MediaType
@@ -136,8 +138,19 @@ import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ImageSendingLayout
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.QuoteReplySendingLayout
+import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
+import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
+import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.rememberPreviewerState
 import com.origeek.imageViewer.viewer.detectTransformGestures
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.flow.collectLatest
 import org.apache.commons.io.FileUtils
 import java.io.File
@@ -155,14 +168,20 @@ private val inlineChatInput = PlatformTextInputInterceptor { request, nextHandle
 
 @OptIn(
     ExperimentalPermissionsApi::class, ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class,
-    ExperimentalMaterial3Api::class
+    ExperimentalMaterial3Api::class, ExperimentalHazeApi::class
 )
 @Composable
 fun EditArea(
     modifier: Modifier = Modifier,
+    containerModifier: Modifier = Modifier,
+    useTransparentBlur: Boolean = false,
+    useLightContentOnBlur: Boolean? = null,
+    hazeState: HazeState? = null,
     state: MessagePageState.EditAreaState,
     compact: Boolean,
     editorRequester: FocusRequester,
+    previewerState: ImagePreviewerState? = null,
+    reversePreviewLayout: Boolean = true,
     onEditorFocusChanged: (Boolean) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit = {},
     onEvent: (e: MessagePageEvent) -> Unit
@@ -189,7 +208,7 @@ fun EditArea(
                 )
             },
             title = {
-                Text(text = "选择发送角色")
+                Text(text = stringResource(R.string.msg_select_sender_role))
             },
             text = {
                 LazyColumn(
@@ -299,17 +318,62 @@ fun EditArea(
             }
         )
     }
+    val editAreaShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val barSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    val applyBlur = useTransparentBlur && hazeState != null
+    val adaptiveContentColor by animateColorAsState(
+        targetValue = when {
+            applyBlur && useLightContentOnBlur == true -> Color.White
+            applyBlur && useLightContentOnBlur == false -> Color(0xFF1C1B1F)
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        label = "edit_area_content_color",
+    )
+    val adaptiveSecondaryContentColor by animateColorAsState(
+        targetValue = when {
+            applyBlur && useLightContentOnBlur == true -> Color.White.copy(alpha = 0.72f)
+            applyBlur && useLightContentOnBlur == false -> Color(0xFF1C1B1F).copy(alpha = 0.68f)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "edit_area_secondary_content_color",
+    )
+    val surfaceModifier = if (applyBlur && hazeState != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurStyle = remember(barSurfaceColor) {
+                HazeStyle(
+                    backgroundColor = barSurfaceColor,
+                    blurRadius = 20.dp,
+                    noiseFactor = 0f,
+                    tint = HazeTint(barSurfaceColor.copy(alpha = 0.32f)),
+                )
+            }
+            containerModifier
+                .clip(editAreaShape)
+                .hazeEffect(state = hazeState, style = blurStyle) {
+                    this.inputScale = HazeInputScale.Fixed(0.5f)
+                }
+        } else {
+            containerModifier
+                .clip(editAreaShape)
+                .background(barSurfaceColor.copy(alpha = 0.62f))
+        }
+    } else {
+        containerModifier
+    }
     Surface(
-        shape = (RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-        tonalElevation = 3.dp
+        modifier = surfaceModifier,
+        shape = editAreaShape,
+        color = if (applyBlur) Color.Transparent else MaterialTheme.colorScheme.surface,
+        contentColor = adaptiveContentColor,
+        tonalElevation = if (applyBlur) 0.dp else 3.dp,
     ) {
         Row(
-            modifier = modifier
+            modifier = (if (applyBlur) Modifier else modifier)
                 .fillMaxWidth()
                 .padding(vertical = verticalPadding), verticalAlignment = Alignment.Bottom
         ) {
             val isRecording by remember(state) {
-                derivedStateOf { state.mode == EditAreaMode.AUDIO_RECORDER && state.audioRecorderState is AudioRecorderState.Recording || state.audioRecorderState is AudioRecorderState.Confirmed }
+                derivedStateOf { state.mode == EditAreaMode.AUDIO_RECORDER && (state.audioRecorderState is AudioRecorderState.Recording || state.audioRecorderState is AudioRecorderState.Confirmed) }
             }
             Crossfade(
                 targetState = state.mode,
@@ -388,7 +452,7 @@ fun EditArea(
             }
             Spacer(modifier = Modifier.width(8.dp))
             AnimatedVisibility(
-                visible = state.audioRecorderState is AudioRecorderState.Done,
+                visible = state.mode == EditAreaMode.AUDIO_RECORDER && state.audioRecorderState is AudioRecorderState.Done,
                 enter = expandHorizontally(),
                 exit = shrinkHorizontally(),
             ) {
@@ -418,10 +482,20 @@ fun EditArea(
                     .padding(end = 16.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                val inputBackground by animateColorAsState(targetValue = if (state.mode == EditAreaMode.AUDIO_RECORDER) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                val inputBackground by animateColorAsState(
+                    targetValue = when {
+                        state.mode == EditAreaMode.AUDIO_RECORDER -> MaterialTheme.colorScheme.primaryContainer
+                        applyBlur && useLightContentOnBlur == true -> Color.White.copy(alpha = 0.18f)
+                        applyBlur && useLightContentOnBlur == false -> Color.Black.copy(alpha = 0.08f)
+                        applyBlur -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    label = "edit_area_input_bg",
+                )
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = inputBackground,
+                    contentColor = adaptiveContentColor,
                 ) {
                     AnimatedContent(
                         modifier = Modifier
@@ -456,8 +530,8 @@ fun EditArea(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Search,
-                                        contentDescription = "搜索地点",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        contentDescription = stringResource(R.string.msg_search_location),
+                                        tint = adaptiveSecondaryContentColor,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Box(
@@ -466,9 +540,9 @@ fun EditArea(
                                     ) {
                                         if (pickerState.searchQuery.isEmpty()) {
                                             Text(
-                                                text = "搜索地点或兴趣点",
+                                                text = stringResource(R.string.msg_search_location_or_poi),
                                                 style = MaterialTheme.typography.bodyLarge,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = adaptiveSecondaryContentColor,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -481,7 +555,7 @@ fun EditArea(
                                             modifier = Modifier.fillMaxWidth(),
                                             singleLine = true,
                                             textStyle = MaterialTheme.typography.bodyLarge.merge(
-                                                TextStyle(color = MaterialTheme.colorScheme.onSurface)
+                                                TextStyle(color = adaptiveContentColor)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -508,8 +582,8 @@ fun EditArea(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.Close,
-                                                    contentDescription = "清除搜索",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    contentDescription = stringResource(R.string.msg_clear_search),
+                                                    tint = adaptiveSecondaryContentColor,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -564,7 +638,7 @@ fun EditArea(
                                                         )
                                                         val recorded = targetFile
                                                         if (!stoppedOk || recorded == null || !recorded.exists() || recorded.length() <= 0L) {
-                                                            onEvent(MessagePageEvent.ShowSendErrorNotice("录音失败，请重试"))
+                                                            onEvent(MessagePageEvent.ShowSendErrorNotice(context.getString(R.string.msg_record_audio_failed)))
                                                             onEvent(MessagePageEvent.UpdateRecordedAudio(null, 0L))
                                                             onEvent(
                                                                 MessagePageEvent.UpdateAudioRecorderState(
@@ -573,7 +647,7 @@ fun EditArea(
                                                             )
                                                         } else if (durationMs <= 1000L) {
                                                             recorded.delete()
-                                                            onEvent(MessagePageEvent.ShowSendErrorNotice("录音时间太短，已取消"))
+                                                            onEvent(MessagePageEvent.ShowSendErrorNotice(context.getString(R.string.msg_record_audio_too_short)))
                                                             onEvent(MessagePageEvent.UpdateRecordedAudio(null, 0L))
                                                             onEvent(
                                                                 MessagePageEvent.UpdateAudioRecorderState(
@@ -671,12 +745,60 @@ fun EditArea(
                                             ) {
                                                 itemsIndexed(
                                                     items = state.chosenImageList,
-                                                    key = { index, item -> item }) { index, item ->
+                                                    key = { _, item -> item }) { index, item ->
+                                                    val elementId = pendingImageElementId(item)
+                                                    val isVideo = remember(item) {
+                                                        runCatching { context.contentResolver.getType(item) }
+                                                            .getOrNull()?.startsWith("video/") == true
+                                                    }
                                                     ImageSendingLayout(
                                                         modifier = Modifier.animateItem(),
                                                         model = item,
                                                         previewIndex = index,
-                                                        onClick = { },
+                                                        elementId = elementId,
+                                                        previewerState = previewerState,
+                                                        onClick = {
+                                                            if (isVideo) {
+                                                                VideoPlayerActivity.launch(
+                                                                    context = context,
+                                                                    video = ParaboxVideo(
+                                                                        fileName = "video.mp4",
+                                                                        resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(item),
+                                                                    ),
+                                                                )
+                                                            } else {
+                                                                val imageUris = state.chosenImageList.filter { candidate ->
+                                                                    runCatching { context.contentResolver.getType(candidate) }
+                                                                        .getOrNull()?.startsWith("video/") != true
+                                                                }
+                                                                val orderedUris = if (reversePreviewLayout) {
+                                                                    imageUris.asReversed()
+                                                                } else {
+                                                                    imageUris
+                                                                }
+                                                                val snapshots = orderedUris.map { uri ->
+                                                                    MessagePageState.ImagePreviewerState.ImagePreviewerItem(
+                                                                        image = ParaboxImage(
+                                                                            resourceInfo = ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(uri),
+                                                                        ),
+                                                                        elementId = pendingImageElementId(uri),
+                                                                        indexInPaging = -1,
+                                                                    )
+                                                                }
+                                                                val targetIndex = snapshots.indexOfFirst { it.elementId == elementId }
+                                                                if (targetIndex >= 0) {
+                                                                    onEvent(
+                                                                        MessagePageEvent.UpdateImagePreviewerSnapshotList(
+                                                                            list = snapshots,
+                                                                            targetElementIndex = targetIndex,
+                                                                        )
+                                                                    )
+                                                                }
+                                                            }
+                                                        },
+                                                        onEdit = {
+                                                            onEvent(MessagePageEvent.OpenImageEditor(item))
+                                                        },
                                                         onCancel = {
                                                             onEvent(MessagePageEvent.ChooseImageUri(item))
                                                         }
@@ -727,7 +849,7 @@ fun EditArea(
                                             lineLimits = if (compact) TextFieldLineLimits.MultiLine(maxHeightInLines = 2)
                                                 else TextFieldLineLimits.Default,
                                             textStyle = MaterialTheme.typography.bodyLarge.merge(
-                                                TextStyle(color = MaterialTheme.colorScheme.onSurface)
+                                                TextStyle(color = adaptiveContentColor)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             decorator = object : TextFieldDecorator {
@@ -757,7 +879,7 @@ fun EditArea(
                                                         placeholder = {
                                                             Text(
                                                                 text = stringResource(R.string.input_placeholder),
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                color = adaptiveSecondaryContentColor,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Clip,
                                                             )
@@ -807,7 +929,7 @@ fun EditArea(
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.SwitchAccount,
-                                    contentDescription = "选择发送角色",
+                                    contentDescription = stringResource(R.string.msg_select_sender_role),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
@@ -870,4 +992,9 @@ fun EditArea(
             }
         }
     }
+}
+
+private fun pendingImageElementId(uri: android.net.Uri): Long {
+    // Dedicated negative ID space so pending-image TransformImageView keys never collide with DB elementIds
+    return -((uri.toString().hashCode().toLong() and 0x7FFFFFFFL) + 10_000_000L)
 }

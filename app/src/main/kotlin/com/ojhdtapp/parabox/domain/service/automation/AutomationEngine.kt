@@ -1,7 +1,9 @@
 package com.ojhdtapp.parabox.domain.service.automation
 
+import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
 import com.ojhdtapp.parabox.data.local.AppDatabase
 import com.ojhdtapp.parabox.data.local.entity.AutomationActionType
@@ -20,6 +22,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxFile
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxMessageElement
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +40,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class AutomationEngine @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val database: AppDatabase,
     private val transferManager: TransferManager,
     private val googleDriveManager: GoogleDriveManager,
@@ -179,7 +183,7 @@ class AutomationEngine @Inject constructor(
                 fileSize = candidate.fileSize,
                 fileCategory = candidate.category.name,
                 status = AutomationLogStatus.RUNNING,
-                detailMessage = "正在执行：${AutomationActionType.shortLabel(rule.actionType)}",
+                detailMessage = context.getString(R.string.core_auto_executing, AutomationActionType.shortLabel(rule.actionType)),
                 triggeredAt = now,
             )
         )
@@ -198,7 +202,7 @@ class AutomationEngine @Inject constructor(
             dao.updateLogResult(
                 logId = logId,
                 status = AutomationLogStatus.FAILED,
-                detailMessage = "目标云服务未登录（$missingLabel）",
+                detailMessage = context.getString(R.string.core_auto_cloud_not_signed_in, missingLabel),
             )
             dao.trimOldLogs()
             return
@@ -221,7 +225,10 @@ class AutomationEngine @Inject constructor(
             dao.updateLogResult(
                 logId = logId,
                 status = AutomationLogStatus.FAILED,
-                detailMessage = "加入下载队列失败：${err.localizedMessage ?: "未知错误"}",
+                detailMessage = context.getString(
+                    R.string.core_auto_enqueue_download_failed,
+                    err.localizedMessage ?: context.getString(R.string.core_unknown_error),
+                ),
             )
             dao.trimOldLogs()
             return
@@ -231,14 +238,18 @@ class AutomationEngine @Inject constructor(
             logId = logId,
             status = AutomationLogStatus.RUNNING,
             downloadTaskId = downloadTask.taskId,
-            detailMessage = "正在下载到本地…",
+            detailMessage = context.getString(R.string.core_auto_downloading_local),
             finishedAt = null,
         )
 
         val completedDownload = awaitTerminalTask(downloadTask.taskId)
         if (completedDownload == null || completedDownload.status != TransferStatus.COMPLETED) {
             val reason = completedDownload?.errorMessage
-                ?: if (completedDownload?.status == TransferStatus.CANCELLED) "下载已取消" else "下载失败或超时"
+                ?: if (completedDownload?.status == TransferStatus.CANCELLED) {
+                    context.getString(R.string.core_auto_download_cancelled)
+                } else {
+                    context.getString(R.string.core_auto_download_failed_or_timeout)
+                }
             dao.updateLogResult(
                 logId = logId,
                 status = AutomationLogStatus.FAILED,
@@ -254,7 +265,7 @@ class AutomationEngine @Inject constructor(
                 logId = logId,
                 status = AutomationLogStatus.SUCCESS,
                 downloadTaskId = downloadTask.taskId,
-                detailMessage = "已自动下载到本地",
+                detailMessage = context.getString(R.string.core_auto_downloaded_local),
             )
             dao.trimOldLogs()
             return
@@ -290,7 +301,7 @@ class AutomationEngine @Inject constructor(
                 connectionName = candidate.connectionName,
                 messageId = candidate.messageId,
             )
-            else -> Result.failure(IllegalStateException("不支持的云服务类型"))
+            else -> Result.failure(IllegalStateException(context.getString(R.string.core_auto_unsupported_cloud)))
         }
 
         val uploadTask = uploadEnqueueResult.getOrElse { err ->
@@ -298,7 +309,11 @@ class AutomationEngine @Inject constructor(
                 logId = logId,
                 status = AutomationLogStatus.FAILED,
                 downloadTaskId = downloadTask.taskId,
-                detailMessage = "提交 $cloudName 上传失败：${err.localizedMessage ?: "未知错误"}",
+                detailMessage = context.getString(
+                    R.string.core_auto_enqueue_upload_failed,
+                    cloudName,
+                    err.localizedMessage ?: context.getString(R.string.core_unknown_error),
+                ),
             )
             dao.trimOldLogs()
             return
@@ -309,14 +324,18 @@ class AutomationEngine @Inject constructor(
             status = AutomationLogStatus.RUNNING,
             downloadTaskId = downloadTask.taskId,
             uploadTaskId = uploadTask.taskId,
-            detailMessage = "正在上传到 $cloudName…",
+            detailMessage = context.getString(R.string.core_auto_uploading_cloud, cloudName),
             finishedAt = null,
         )
 
         val completedUpload = awaitTerminalTask(uploadTask.taskId)
         if (completedUpload == null || completedUpload.status != TransferStatus.COMPLETED) {
             val reason = completedUpload?.errorMessage
-                ?: if (completedUpload?.status == TransferStatus.CANCELLED) "上传已取消" else "上传到 $cloudName 失败或超时"
+                ?: if (completedUpload?.status == TransferStatus.CANCELLED) {
+                    context.getString(R.string.core_auto_upload_cancelled)
+                } else {
+                    context.getString(R.string.core_auto_upload_failed_or_timeout, cloudName)
+                }
             dao.updateLogResult(
                 logId = logId,
                 status = AutomationLogStatus.FAILED,
@@ -335,10 +354,10 @@ class AutomationEngine @Inject constructor(
         }
 
         val summaryMsg = when {
-            shouldDelete -> "已上传到 $cloudName 并删除本地文件"
+            shouldDelete -> context.getString(R.string.core_auto_uploaded_and_deleted, cloudName)
             rule.actionType == AutomationActionType.DOWNLOAD_UPLOAD_AND_DELETE_LOCAL && !allowDeleteLocal ->
-                "已上传到 $cloudName（因其他命中规则需保留本地，未删除本地文件）"
-            else -> "已下载并上传到 $cloudName"
+                context.getString(R.string.core_auto_uploaded_kept_local, cloudName)
+            else -> context.getString(R.string.core_auto_downloaded_and_uploaded, cloudName)
         }
         dao.updateLogResult(
             logId = logId,

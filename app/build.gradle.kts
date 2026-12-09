@@ -21,9 +21,9 @@ android {
         applicationId = "com.ojhdtapp.parabox"
         minSdk = 26
         //noinspection EditedTargetSdkVersion
-        targetSdk = 35
-        versionCode = 17
-        versionName = "2.0.0-alpha01"
+        targetSdk = 36
+        versionCode = providers.gradleProperty("paraboxReleaseVersionCode").map(String::toInt).getOrElse(17)
+        versionName = providers.gradleProperty("paraboxReleaseVersionName").getOrElse("2.0.0-alpha01")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -72,10 +72,10 @@ android {
 
     splits {
         abi {
-            isEnable = true
+            isEnable = !providers.gradleProperty("paraboxPlayBundle").map(String::toBoolean).getOrElse(false)
             reset()
-            include("armeabi-v7a", "arm64-b8a", "x86", "x86_64")
-            isUniversalApk = true
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = isEnable
         }
     }
 
@@ -228,8 +228,11 @@ dependencies {
     implementation("androidx.room:room-paging:$roomVersion")
     testImplementation("androidx.room:room-testing:$roomVersion")
 
-    // Room DB backup
-    implementation("de.raphaelebner:roomdatabasebackup:1.0.0-beta14")
+    constraints {
+        implementation("com.google.crypto.tink:tink-android:1.8.0") {
+            because("Removing the backup library must not downgrade Tink for the remaining consumers")
+        }
+    }
 
     // log
     runtimeOnly("com.celeral:log4j2-android:1.0.0")
@@ -254,11 +257,8 @@ dependencies {
     implementation("com.google.android.play:app-update:2.1.0")
     implementation("com.google.android.play:app-update-ktx:2.1.0")
 
-    // ML-Kit
-    implementation("com.google.mlkit:entity-extraction:16.0.0-beta5")
-    implementation("com.google.mlkit:smart-reply:17.0.4")
-    implementation("com.google.mlkit:translate:17.0.3")
-    implementation("com.google.mlkit:language-id:17.0.6")
+    // Phone number parsing & validation (CN & international)
+    implementation("com.googlecode.libphonenumber:libphonenumber:8.13.52")
 
     // Firebase
     implementation(platform("com.google.firebase:firebase-bom:33.4.0"))
@@ -275,8 +275,12 @@ dependencies {
 
     // Google Drive Api
     implementation("com.google.android.gms:play-services-auth:21.2.0")
-    implementation("com.google.api-client:google-api-client-android:1.26.0")
-    implementation("com.google.apis:google-api-services-drive:v3-rev136-1.25.0")
+    implementation("com.google.api-client:google-api-client-android:1.26.0") {
+        exclude(group = "org.apache.httpcomponents", module = "httpclient")
+    }
+    implementation("com.google.apis:google-api-services-drive:v3-rev136-1.25.0") {
+        exclude(group = "org.apache.httpcomponents", module = "httpclient")
+    }
 
     // Onedrive
     implementation("com.microsoft.identity.client:msal:4.2.0")

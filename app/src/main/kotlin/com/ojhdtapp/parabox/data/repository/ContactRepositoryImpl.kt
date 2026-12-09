@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.domain.repository.ContactRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -89,13 +90,25 @@ class ContactRepositoryImpl @Inject constructor(
         }
     }
 
-    override fun getContactByPlatformInfo(pkg: String, uid: String): Flow<Resource<Contact>> {
+    override fun getContactByPlatformInfo(
+        pkg: String,
+        uid: String,
+        fallbackName: String?,
+        chatId: Long?,
+    ): Flow<Resource<Contact>> {
         return flow {
             emit(Resource.Loading())
             try {
                 emit(
                     withContext(Dispatchers.IO) {
-                        db.contactDao.getContactByPlatformInfo(pkg, uid)?.toContact()?.let {
+                        val validUid = uid.takeIf { it.isNotBlank() && it != "0" }
+                        val cleanName = fallbackName?.removePrefix("@")?.trim()?.takeIf { it.isNotBlank() }
+                        val entity = validUid?.let { db.contactDao.getContactByPlatformInfo(pkg, it) }
+                            ?: cleanName?.let { name ->
+                                chatId?.let { cid -> db.contactDao.getContactByChatAndName(cid, pkg, name) }
+                                    ?: db.contactDao.getContactByPkgAndName(pkg, name)
+                            }
+                        entity?.toContact()?.let {
                             Resource.Success(it)
                         }
                     } ?: Resource.Error("not found")
@@ -104,6 +117,12 @@ class ContactRepositoryImpl @Inject constructor(
                 e.printStackTrace()
                 emit(Resource.Error("unknown error"))
             }
+        }
+    }
+
+    override fun observeAllContactsWithExtensionInfo(): Flow<List<ContactWithExtensionInfo>> {
+        return db.contactDao.observeAllContactsWithExtensionInfo().map { list ->
+            list.map { it.toContactWithExtensionInfo() }
         }
     }
 

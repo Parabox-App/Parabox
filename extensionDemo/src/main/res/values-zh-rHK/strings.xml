@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parabox 擴充功能示範</string>
+    <string name="greeting_hello">你好，%1$s！</string>
+    <string name="demo_preview_name">Parabox 示範擴充功能 (PEP v2)</string>
+    <string name="demo_preview_desc">獨立進程 gRPC-Binder 示範擴充功能（回聲與媒體測試）</string>
+    <string name="demo_extension_name">Demo Echo (PEP v2)</string>
+    <string name="demo_extension_description">獨立進程 gRPC-Binder 回聲與媒體傳輸測試擴充功能</string>
+    <string name="demo_default_bot_name">PEP v2 Echo Bot</string>
+    <string name="demo_init_bot_name_title">設定回聲機械人名稱</string>
+    <string name="demo_init_bot_name_description">用於顯示在對話中的傳送者暱稱</string>
+    <string name="demo_init_bot_name_label">機械人名稱</string>
+    <string name="demo_init_echo_image_title">附加跨進程測試圖片</string>
+    <string name="demo_init_echo_image_description">開啟後回覆訊息時透過 FileProvider 跨進程附加一張測試圖片</string>
+    <string name="demo_config_category_title">Demo 設定</string>
+    <string name="demo_config_category_description">PEP v2 獨立進程擴充功能設定</string>
+    <string name="demo_config_bot_name_title">機械人名稱</string>
+    <string name="demo_config_bot_name_description">回聲訊息傳送者顯示名稱</string>
+    <string name="demo_config_bot_name_label">名稱</string>
+    <string name="demo_config_echo_image_title">附加測試圖片</string>
+    <string name="demo_config_echo_image_description">測試跨進程 FileProvider URI 授權</string>
+    <string name="demo_error_bot_name_empty">機械人名稱不可為空</string>
+    <string name="demo_welcome_message">已透過獨立進程 gRPC-Binder 成功連線（PID=%1$d）。傳送任意文字即可測試回聲。</string>
+    <string name="demo_echo_reply">[%1$s | PID=%2$d] 回聲：%3$s</string>
+</resources>

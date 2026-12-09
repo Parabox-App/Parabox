@@ -135,7 +135,7 @@ fun MessageDropdownMenu(
                     )
                 })
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text(text = "复制图片") },
+                text = { Text(text = stringResource(R.string.msg_copy_image)) },
                 onClick = {
                     onEvent(MessagePageEvent.CopyImageToClipboard(messageImages.first()))
                     onDismiss()
@@ -149,7 +149,7 @@ fun MessageDropdownMenu(
         }
         if (messageVideos.isNotEmpty()) {
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text(text = "下载视频") },
+                text = { Text(text = stringResource(R.string.msg_download_video)) },
                 onClick = {
                     messageVideos.forEach { vid ->
                         onEvent(MessagePageEvent.DownloadVideo(vid, message.messageId))
@@ -165,7 +165,7 @@ fun MessageDropdownMenu(
         }
         if (messageFiles.isNotEmpty()) {
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text(text = "下载文件") },
+                text = { Text(text = stringResource(R.string.msg_download_file)) },
                 onClick = {
                     messageFiles.forEach { file ->
                         onEvent(MessagePageEvent.DownloadFile(file, message.messageId))
@@ -179,7 +179,7 @@ fun MessageDropdownMenu(
                     )
                 })
             androidx.compose.material3.DropdownMenuItem(
-                text = { Text(text = "上传到 Google Drive") },
+                text = { Text(text = stringResource(R.string.msg_upload_to_gdrive)) },
                 onClick = {
                     messageFiles.forEach { file ->
                         onEvent(MessagePageEvent.UploadFileToGoogleDrive(file, message.messageId))
@@ -210,7 +210,7 @@ fun MessageDropdownMenu(
             androidx.compose.material3.DropdownMenuItem(
                 text = {
                     Text(
-                        text = if (messageImages.isNotEmpty()) "复制文字" else stringResource(R.string.copy_to_clipboard)
+                        text = if (messageImages.isNotEmpty()) stringResource(R.string.msg_copy_text) else stringResource(R.string.copy_to_clipboard)
                     )
                 },
                 onClick = {

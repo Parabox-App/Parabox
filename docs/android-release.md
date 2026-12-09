@@ -1,0 +1,31 @@
+# Android 自动发布
+
+[Android Release 工作流](../.github/workflows/android-release.yml)在 PR 合入 `v2` 时运行。先把工作流合入仓库，再在 **Settings → Secrets and variables → Actions** 配置发布签名。
+
+| Secret | 用途 |
+| --- | --- |
+| `APP_KEYSTORE_BASE64`、`TDLIB_KEYSTORE_BASE64` | 两个 APK 对应的发布密钥库文件，编码为 Base64 |
+| `APP_KEYSTORE_PASSWORD`、`TDLIB_KEYSTORE_PASSWORD` | 密钥库密码 |
+| `APP_KEY_ALIAS`、`TDLIB_KEY_ALIAS` | 签名密钥别名 |
+| `APP_KEY_PASSWORD`、`TDLIB_KEY_PASSWORD` | 签名密钥密码 |
+| `PLAY_UPLOAD_KEYSTORE_BASE64` | Google Play 上传密钥库文件，编码为 Base64 |
+| `PLAY_UPLOAD_KEYSTORE_PASSWORD` | 上传密钥库密码 |
+| `PLAY_UPLOAD_KEY_ALIAS` | 上传密钥别名 |
+| `PLAY_UPLOAD_KEY_PASSWORD` | 上传密钥密码 |
+
+已分发的 APK 应继续使用原来的签名证书，这样用户才能覆盖安装。两个模块使用同一把密钥时，可以为两个模块填写同样的 Secret 值。
+
+在 Actions 的 **Variables** 中设置 `PLAY_UPLOAD_CERT_SHA256`，值取自 Play Console「应用完整性」中的上传密钥证书指纹。工作流会核对 AAB 的签名者。若要复用 GitHub App APK 的密钥库，先确认证书指纹与 Play 上传证书一致。
+
+## 可选的仓库变量
+
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `PARABOX_RELEASE_VERSION_BASE` | `2.0.0` | 版本名的主、次、修订号。工作流追加 `-alpha.<运行编号>` |
+| `PARABOX_RELEASE_VERSION_CODE_OFFSET` | `100000` | 两个模块的 `versionCode` 起点。实际值为偏移量加运行编号，应大于已发布的最高版本号 |
+
+版本号在构建时注入。Release 标签指向 PR 合并提交，首次运行的默认版本为 `v2.0.0-alpha.1`。日常本地构建继续使用 Gradle 文件中的默认版本号。
+
+每次发布都会上传 Parabox 和 TDLib 各三份已签名 APK，分别为 `arm64-v8a`、`armeabi-v7a` 和 `all`。通用包还包含构建所支持的 x86 平台。GitHub 根据上一标签自动生成更新日志，六份 APK 和 SHA-256 校验文件齐备后才公开预发行版。同一次运行失败后可重试。
+
+主 App 的 `Parabox-<版本>-play.aab` 使用同一次运行的版本号，目标 API 为 36，可从该次 Actions 运行的 **Artifacts** 下载。工作流校验 AAB 清单、签名和生成 APK 的 16 KB 对齐。首次上传前，在 Play Console 核对所有轨道已使用的最高 `versionCode`，必要时先调整偏移量。将 AAB 上传到 Google Play 内部测试轨道，确认签名与版本号通过校验，并在 Android 16 上验证安装和启动。
