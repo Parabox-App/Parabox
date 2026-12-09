@@ -1,0 +1,234 @@
+name: Android Release
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [v2]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      VERSION_BASE: ${{ vars.PARABOX_RELEASE_VERSION_BASE || '2.0.0' }}
+      VERSION_CODE_OFFSET: ${{ vars.PARABOX_RELEASE_VERSION_CODE_OFFSET || '100000' }}
+      BUILD_TOOLS_VERSION: '36.0.0'
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      SKIP_PUBLISH: 'false'
+
+    steps:
+      # Build only the merged revision already on the release branch.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$MERGE_SHA" refs/remotes/origin/v2
+          [[ "$(git rev-parse HEAD)" == "$MERGE_SHA" ]]
+          [[ "$VERSION_BASE" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$VERSION_CODE_OFFSET" =~ ^[0-9]{1,10}$ ]]
+          version_code=$((10#$VERSION_CODE_OFFSET + GITHUB_RUN_NUMBER))
+          (( version_code > 17 && version_code <= 2100000000 ))
+          version_name="$VERSION_BASE-alpha.$GITHUB_RUN_NUMBER"
+          tag="v$version_name"
+          {
+            printf 'VERSION_CODE=%s\n' "$version_code"
+            printf 'VERSION_NAME=%s\n' "$version_name"
+            printf 'RELEASE_TAG=%s\n' "$tag"
+          } >> "$GITHUB_ENV"
+
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            [[ "$(git rev-list -n 1 "$tag")" == "$MERGE_SHA" ]]
+          fi
+
+          if release=$(gh release view "$tag" --json isDraft,targetCommitish 2>/dev/null); then
+            [[ "$(jq -r .targetCommitish <<< "$release")" == "$MERGE_SHA" ]]
+            if [[ "$(jq -r .isDraft <<< "$release")" == false ]]; then
+              echo "SKIP_PUBLISH=true" >> "$GITHUB_ENV"
+            fi
+          fi
+
+      - uses: actions/setup-java@v5
+        if: env.SKIP_PUBLISH != 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build release APKs and Play App Bundle
+        if: env.SKIP_PUBLISH != 'true'
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-35" "platforms;android-36" "build-tools;$BUILD_TOOLS_VERSION"
+          version_args=("-PparaboxReleaseVersionCode=$VERSION_CODE" "-PparaboxReleaseVersionName=$VERSION_NAME")
+          ./gradlew --no-daemon :app:assembleRelease :extensionTdlib:assembleRelease "${version_args[@]}"
+          ./gradlew --no-daemon :app:bundleRelease -PparaboxPlayBundle=true "${version_args[@]}"
+
+      - name: Sign and verify six APKs
+        if: env.SKIP_PUBLISH != 'true'
+        env:
+          APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+          APP_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          APP_KEY_ALIAS: ${{ secrets.APP_KEY_ALIAS }}
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+          TDLIB_KEYSTORE_BASE64: ${{ secrets.TDLIB_KEYSTORE_BASE64 }}
+          TDLIB_KEYSTORE_PASSWORD: ${{ secrets.TDLIB_KEYSTORE_PASSWORD }}
+          TDLIB_KEY_ALIAS: ${{ secrets.TDLIB_KEY_ALIAS }}
+          TDLIB_KEY_PASSWORD: ${{ secrets.TDLIB_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -rf -- "$keys"' EXIT
+          mkdir -p release-assets
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+
+          sign_module() {
+            local module=$1 label=$2 prefix=$3 package_id=$4
+            local encoded="${prefix}_KEYSTORE_BASE64" store_pass="${prefix}_KEYSTORE_PASSWORD"
+            local alias="${prefix}_KEY_ALIAS" key_pass="${prefix}_KEY_PASSWORD"
+            local keystore="$keys/$prefix.keystore"
+            local variable abi suffix source output package_line
+            for variable in "$encoded" "$store_pass" "$alias" "$key_pass"; do
+              if [[ -z "${!variable}" ]]; then
+                echo "::error::Missing signing secret $variable"
+                return 1
+              fi
+            done
+            printf '%s' "${!encoded}" | base64 --decode > "$keystore"
+            for abi in arm64-v8a armeabi-v7a universal; do
+              suffix=$abi
+              if [[ "$abi" == universal ]]; then suffix=all; fi
+              source="$module/build/outputs/apk/release/$module-$abi-release-unsigned.apk"
+              output="release-assets/$label-$VERSION_NAME-$suffix.apk"
+              test -f "$source"
+              "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "${!alias}" \
+                --ks-pass "env:$store_pass" --key-pass "env:$key_pass" \
+                --v4-signing-enabled false --out "$output" "$source"
+              "$tools/apksigner" verify "$output"
+              package_line=$("$tools/aapt" dump badging "$output" | sed -n '1p')
+              [[ "$package_line" == *"name='$package_id'"* ]]
+              [[ "$package_line" == *"versionCode='$VERSION_CODE'"* ]]
+              [[ "$package_line" == *"versionName='$VERSION_NAME'"* ]]
+            done
+          }
+
+          sign_module app Parabox APP com.ojhdtapp.parabox
+          sign_module extensionTdlib Parabox-TDLib TDLIB com.ojhdt.parabox.extension.tdlib
+          (cd release-assets && sha256sum -- *.apk > SHA256SUMS.txt)
+
+      - name: Sign Play App Bundle with the upload key
+        if: env.SKIP_PUBLISH != 'true'
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          PLAY_UPLOAD_CERT_SHA256: ${{ vars.PLAY_UPLOAD_CERT_SHA256 }}
+          LC_ALL: C
+        run: |
+          set -euo pipefail
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -rf -- "$keys"' EXIT
+          for variable in PLAY_UPLOAD_KEYSTORE_BASE64 PLAY_UPLOAD_KEYSTORE_PASSWORD \
+              PLAY_UPLOAD_KEY_ALIAS PLAY_UPLOAD_KEY_PASSWORD PLAY_UPLOAD_CERT_SHA256; do
+            if [[ -z "${!variable}" ]]; then
+              echo "::error::Missing Play signing configuration $variable"
+              exit 1
+            fi
+          done
+          expected=$(printf '%s' "$PLAY_UPLOAD_CERT_SHA256" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')
+          [[ "$expected" =~ ^[0-9A-F]{64}$ ]]
+          printf '%s' "$PLAY_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$keys/upload.keystore"
+          mkdir -p play-artifacts
+          bundle="play-artifacts/Parabox-$VERSION_NAME-play.aab"
+          jarsigner -keystore "$keys/upload.keystore" \
+            -storepass:env PLAY_UPLOAD_KEYSTORE_PASSWORD -keypass:env PLAY_UPLOAD_KEY_PASSWORD \
+            -signedjar "$bundle" app/build/outputs/bundle/release/app-release.aab "$PLAY_UPLOAD_KEY_ALIAS"
+          jarsigner -verify "$bundle"
+          actual=$(keytool -J-Duser.language=en -printcert -jarfile "$bundle" |
+            awk '$1 == "SHA256:" && !found {gsub(/:/, "", $2); print toupper($2); found = 1}')
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::AAB signer does not match the Play Console upload certificate"
+            exit 1
+          fi
+
+      - name: Verify Play bundle manifest and 16 KB alignment
+        if: env.SKIP_PUBLISH != 'true'
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          checks=$(mktemp -d)
+          trap 'rm -rf -- "$checks"' EXIT
+          bundletool="$checks/bundletool.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output "$bundletool"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$bundletool" |
+            sha256sum --check
+          bundle="play-artifacts/Parabox-$VERSION_NAME-play.aab"
+          if ! java -jar "$bundletool" validate --bundle="$bundle" > "$checks/validation.txt"; then
+            cat "$checks/validation.txt"
+            exit 1
+          fi
+          java -jar "$bundletool" dump manifest --bundle="$bundle" > "$checks/manifest.xml"
+          python3 - "$checks/manifest.xml" <<'PY'
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          manifest = ET.parse(sys.argv[1]).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          assert manifest.get("package") == "com.ojhdtapp.parabox", "Unexpected AAB application ID"
+          assert manifest.get(android + "versionCode") == os.environ["VERSION_CODE"], "Unexpected AAB version code"
+          assert manifest.get(android + "versionName") == os.environ["VERSION_NAME"], "Unexpected AAB version name"
+          assert manifest.find("uses-sdk").get(android + "targetSdkVersion") == "36", "Unexpected AAB target API"
+          PY
+          java -jar "$bundletool" dump config --bundle="$bundle" > "$checks/config.txt"
+          grep -q PAGE_ALIGNMENT_16K "$checks/config.txt"
+          java -jar "$bundletool" build-apks --bundle="$bundle" --output="$checks/test.apks" \
+            --mode=universal --aapt2="$tools/aapt2"
+          unzip -p "$checks/test.apks" universal.apk > "$checks/universal.apk"
+          "$tools/zipalign" -c -P 16 4 "$checks/universal.apk"
+
+      - name: Archive signed Play App Bundle
+        if: env.SKIP_PUBLISH != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Parabox-${{ env.VERSION_NAME }}-play
+          path: play-artifacts/*.aab
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Publish GitHub prerelease and generated changelog
+        if: env.SKIP_PUBLISH != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if release=$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish 2>/dev/null); then
+            [[ "$(jq -r .targetCommitish <<< "$release")" == "$MERGE_SHA" ]]
+            if [[ "$(jq -r .isDraft <<< "$release")" == false ]]; then exit 0; fi
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          else
+            notes=(--generate-notes)
+            if previous_tag=$(git describe --tags --abbrev=0 --first-parent "$MERGE_SHA^" 2>/dev/null); then
+              notes+=(--notes-start-tag "$previous_tag")
+            fi
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --target "$MERGE_SHA" --title "Parabox $VERSION_NAME" --prerelease --draft "${notes[@]}"
+          fi
+          gh release edit "$RELEASE_TAG" --draft=false
