@@ -139,6 +139,9 @@ private enum class CropDragHandle {
 fun ImageEditorOverlay(
     visible: Boolean,
     targetUri: Uri?,
+    availableTools: List<EditorTool> = EditorTool.entries,
+    allowApplyWithoutChanges: Boolean = false,
+    fixedCropAspectRatio: Float? = null,
     onDismiss: () -> Unit,
     onApply: (oldUri: Uri, newUri: Uri) -> Unit,
 ) {
@@ -164,6 +167,9 @@ fun ImageEditorOverlay(
         }
         ImageEditorContent(
             targetUri = uri,
+            availableTools = availableTools.ifEmpty { EditorTool.entries },
+            allowApplyWithoutChanges = allowApplyWithoutChanges,
+            fixedCropAspectRatio = fixedCropAspectRatio?.takeIf { it > 0f },
             onDismiss = onDismiss,
             onApply = { newUri -> onApply(uri, newUri) },
         )
@@ -173,6 +179,9 @@ fun ImageEditorOverlay(
 @Composable
 private fun ImageEditorContent(
     targetUri: Uri,
+    availableTools: List<EditorTool>,
+    allowApplyWithoutChanges: Boolean,
+    fixedCropAspectRatio: Float?,
     onDismiss: () -> Unit,
     onApply: (Uri) -> Unit,
 ) {
@@ -186,7 +195,7 @@ private fun ImageEditorContent(
     val mosaicCache = remember(targetUri) { mutableStateMapOf<MosaicGrain, Bitmap>() }
 
     var history by remember(targetUri) { mutableStateOf(ImageEditorHistory()) }
-    var activeTool by remember(targetUri) { mutableStateOf(EditorTool.CROP) }
+    var activeTool by remember(targetUri, availableTools) { mutableStateOf(availableTools.first()) }
     var selectedAspect by remember(targetUri) { mutableStateOf(CropAspectRatio.FREE) }
     var selectedColor by remember(targetUri) { mutableStateOf(ExpressiveDrawPalette[1]) }
     var selectedDrawThickness by remember(targetUri) { mutableStateOf(BrushThickness.MEDIUM) }
@@ -216,16 +225,33 @@ private fun ImageEditorContent(
         }
     }
 
-    LaunchedEffect(targetUri) {
+    val isCropSizeLocked = fixedCropAspectRatio != null
+    fun lockedCropRectFor(bmp: Bitmap?, quarterTurns: Int): NormalizedRect {
+        val targetAspect = fixedCropAspectRatio ?: return NormalizedRect.FULL
+        if (bmp == null) return NormalizedRect.FULL
+        val turns = ((quarterTurns % 4) + 4) % 4
+        val rw = if (turns % 2 == 0) bmp.width.toFloat() else bmp.height.toFloat()
+        val rh = if (turns % 2 == 0) bmp.height.toFloat() else bmp.width.toFloat()
+        return ImageEditorMath.fitAspectRatioRect(rw / rh.coerceAtLeast(1f), targetAspect)
+    }
+
+    LaunchedEffect(targetUri, fixedCropAspectRatio) {
         isLoading = true
         val decoded = ImageEditorEngine.decodeBitmapForEditing(context, targetUri)
         sourceBitmap = decoded
         isLoading = false
         if (decoded != null) {
-            val defaultMosaic = withContext(Dispatchers.Default) {
-                ImageEditorEngine.buildMosaicBitmap(decoded, MosaicGrain.MEDIUM)
+            if (isCropSizeLocked) {
+                history = ImageEditorHistory(
+                    current = ImageEditorSnapshot(cropRect = lockedCropRectFor(decoded, 0)),
+                )
             }
-            mosaicCache[MosaicGrain.MEDIUM] = defaultMosaic
+            if (EditorTool.MOSAIC in availableTools) {
+                val defaultMosaic = withContext(Dispatchers.Default) {
+                    ImageEditorEngine.buildMosaicBitmap(decoded, MosaicGrain.MEDIUM)
+                }
+                mosaicCache[MosaicGrain.MEDIUM] = defaultMosaic
+            }
         } else {
             Toast.makeText(context, "无法加载图片", Toast.LENGTH_SHORT).show()
             onDismiss()
@@ -300,13 +326,21 @@ private fun ImageEditorContent(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     draftCropRect = null
                     selectedAspect = CropAspectRatio.FREE
-                    history = history.reset()
+                    history = if (isCropSizeLocked) {
+                        history.commit(ImageEditorSnapshot(cropRect = lockedCropRectFor(sourceBitmap, 0)))
+                    } else {
+                        history.reset()
+                    }
                 },
                 onDone = {
                     val bmp = sourceBitmap ?: return@EditorTopBar
                     if (isExporting) return@EditorTopBar
                     if (!snapshot.hasChanges) {
-                        onDismiss()
+                        if (allowApplyWithoutChanges) {
+                            onApply(targetUri)
+                        } else {
+                            onDismiss()
+                        }
                         return@EditorTopBar
                     }
                     isExporting = true
@@ -348,6 +382,7 @@ private fun ImageEditorContent(
                         cropRect = currentCropRect,
                         activeTool = activeTool,
                         selectedAspectRatio = selectedAspect,
+                        fixedCropAspectRatio = fixedCropAspectRatio,
                         selectedColor = selectedColor,
                         selectedDrawThickness = selectedDrawThickness,
                         selectedMosaicThickness = selectedMosaicThickness,
@@ -391,22 +426,24 @@ private fun ImageEditorContent(
             ) { tool ->
                 when (tool) {
                     EditorTool.CROP -> {
-                        CropSubPanel(
-                            selectedAspect = selectedAspect,
-                            onSelectAspect = { aspect ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedAspect = aspect
-                                val bmp = sourceBitmap ?: return@CropSubPanel
-                                val rotatedW = if (snapshot.normalizedTurns % 2 == 0) bmp.width else bmp.height
-                                val rotatedH = if (snapshot.normalizedTurns % 2 == 0) bmp.height else bmp.width
-                                val imageAspect = rotatedW.toFloat() / rotatedH.toFloat().coerceAtLeast(1f)
-                                val nextCrop = aspect.ratio?.let { targetRatio ->
-                                    ImageEditorMath.fitAspectRatioRect(imageAspect, targetRatio)
-                                } ?: NormalizedRect.FULL
-                                draftCropRect = null
-                                history = history.commit(snapshot.copy(cropRect = nextCrop))
-                            },
-                        )
+                        if (!isCropSizeLocked) {
+                            CropSubPanel(
+                                selectedAspect = selectedAspect,
+                                onSelectAspect = { aspect ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedAspect = aspect
+                                    val bmp = sourceBitmap ?: return@CropSubPanel
+                                    val rotatedW = if (snapshot.normalizedTurns % 2 == 0) bmp.width else bmp.height
+                                    val rotatedH = if (snapshot.normalizedTurns % 2 == 0) bmp.height else bmp.width
+                                    val imageAspect = rotatedW.toFloat() / rotatedH.toFloat().coerceAtLeast(1f)
+                                    val nextCrop = aspect.ratio?.let { targetRatio ->
+                                        ImageEditorMath.fitAspectRatioRect(imageAspect, targetRatio)
+                                    } ?: NormalizedRect.FULL
+                                    draftCropRect = null
+                                    history = history.commit(snapshot.copy(cropRect = nextCrop))
+                                },
+                            )
+                        }
                     }
 
                     EditorTool.ROTATE -> {
@@ -415,7 +452,11 @@ private fun ImageEditorContent(
                             onRotateLeft = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val nextTurns = (snapshot.normalizedTurns + 3) % 4
-                                val nextCrop = ImageEditorMath.rotateCropRect(snapshot.cropRect, 3)
+                                val nextCrop = if (isCropSizeLocked) {
+                                    lockedCropRectFor(sourceBitmap, nextTurns)
+                                } else {
+                                    ImageEditorMath.rotateCropRect(snapshot.cropRect, 3)
+                                }
                                 history = history.commit(
                                     snapshot.copy(rotationQuarterTurns = nextTurns, cropRect = nextCrop),
                                 )
@@ -423,7 +464,11 @@ private fun ImageEditorContent(
                             onRotateRight = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val nextTurns = (snapshot.normalizedTurns + 1) % 4
-                                val nextCrop = ImageEditorMath.rotateCropRect(snapshot.cropRect, 1)
+                                val nextCrop = if (isCropSizeLocked) {
+                                    lockedCropRectFor(sourceBitmap, nextTurns)
+                                } else {
+                                    ImageEditorMath.rotateCropRect(snapshot.cropRect, 1)
+                                }
                                 history = history.commit(
                                     snapshot.copy(rotationQuarterTurns = nextTurns, cropRect = nextCrop),
                                 )
@@ -467,6 +512,7 @@ private fun ImageEditorContent(
 
             // Bottom M3 Expressive Floating Toolbar
             ExpressiveFloatingToolBar(
+                tools = availableTools,
                 activeTool = activeTool,
                 onSelectTool = { tool ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -619,6 +665,7 @@ private fun EditorInteractiveViewport(
     cropRect: NormalizedRect,
     activeTool: EditorTool,
     selectedAspectRatio: CropAspectRatio,
+    fixedCropAspectRatio: Float?,
     selectedColor: Color,
     selectedDrawThickness: BrushThickness,
     selectedMosaicThickness: BrushThickness,
@@ -751,7 +798,9 @@ private fun EditorInteractiveViewport(
             }
 
             EditorTool.CROP -> {
-                Modifier.pointerInput(imageRect, selectedAspectRatio, imageAspect, snapshot.cropRect) {
+                val effectiveAspectRatio = fixedCropAspectRatio ?: selectedAspectRatio.ratio
+                val cornersOnly = fixedCropAspectRatio != null
+                Modifier.pointerInput(imageRect, effectiveAspectRatio, cornersOnly, imageAspect, snapshot.cropRect) {
                     var activeHandle: CropDragHandle? = null
                     var workingRect = snapshot.cropRect
 
@@ -764,7 +813,12 @@ private fun EditorInteractiveViewport(
                                 right = imageRect.left + workingRect.right * imageRect.width,
                                 bottom = imageRect.top + workingRect.bottom * imageRect.height,
                             )
-                            activeHandle = detectCropHandle(startOffset, cropPx, handleHitRadiusPx)
+                            activeHandle = detectCropHandle(
+                                touch = startOffset,
+                                cropPx = cropPx,
+                                hitRadius = handleHitRadiusPx,
+                                cornersOnly = cornersOnly,
+                            )
                             if (activeHandle != null) {
                                 onCropDragStart()
                                 onCropDraftChange(workingRect)
@@ -781,7 +835,7 @@ private fun EditorInteractiveViewport(
                                 handle = handle,
                                 dx = dx,
                                 dy = dy,
-                                targetAspect = selectedAspectRatio.ratio,
+                                targetAspect = effectiveAspectRatio,
                                 imageAspect = imageAspect,
                             )
                             onCropDraftChange(workingRect)
@@ -936,6 +990,7 @@ private fun detectCropHandle(
     touch: Offset,
     cropPx: Rect,
     hitRadius: Float,
+    cornersOnly: Boolean = false,
 ): CropDragHandle? {
     fun near(a: Offset, b: Offset): Boolean = hypot(a.x - b.x, a.y - b.y) <= hitRadius
     return when {
@@ -943,10 +998,10 @@ private fun detectCropHandle(
         near(touch, Offset(cropPx.right, cropPx.top)) -> CropDragHandle.TOP_RIGHT
         near(touch, Offset(cropPx.left, cropPx.bottom)) -> CropDragHandle.BOTTOM_LEFT
         near(touch, Offset(cropPx.right, cropPx.bottom)) -> CropDragHandle.BOTTOM_RIGHT
-        abs(touch.x - cropPx.left) <= hitRadius && touch.y in cropPx.top..cropPx.bottom -> CropDragHandle.LEFT
-        abs(touch.x - cropPx.right) <= hitRadius && touch.y in cropPx.top..cropPx.bottom -> CropDragHandle.RIGHT
-        abs(touch.y - cropPx.top) <= hitRadius && touch.x in cropPx.left..cropPx.right -> CropDragHandle.TOP
-        abs(touch.y - cropPx.bottom) <= hitRadius && touch.x in cropPx.left..cropPx.right -> CropDragHandle.BOTTOM
+        !cornersOnly && abs(touch.x - cropPx.left) <= hitRadius && touch.y in cropPx.top..cropPx.bottom -> CropDragHandle.LEFT
+        !cornersOnly && abs(touch.x - cropPx.right) <= hitRadius && touch.y in cropPx.top..cropPx.bottom -> CropDragHandle.RIGHT
+        !cornersOnly && abs(touch.y - cropPx.top) <= hitRadius && touch.x in cropPx.left..cropPx.right -> CropDragHandle.TOP
+        !cornersOnly && abs(touch.y - cropPx.bottom) <= hitRadius && touch.x in cropPx.left..cropPx.right -> CropDragHandle.BOTTOM
         cropPx.contains(touch) -> CropDragHandle.MOVE
         else -> null
     }
@@ -1295,6 +1350,7 @@ private fun ExpressiveOptionPill(
 
 @Composable
 private fun ExpressiveFloatingToolBar(
+    tools: List<EditorTool>,
     activeTool: EditorTool,
     onSelectTool: (EditorTool) -> Unit,
     modifier: Modifier = Modifier,
@@ -1311,7 +1367,7 @@ private fun ExpressiveFloatingToolBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EditorTool.entries.forEach { tool ->
+            tools.forEach { tool ->
                 val selected = tool == activeTool
                 val containerColor by animateColorAsState(
                     targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,

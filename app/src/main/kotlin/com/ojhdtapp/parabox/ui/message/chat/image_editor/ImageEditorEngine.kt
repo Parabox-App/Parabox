@@ -31,10 +31,11 @@ enum class EditorTool(val label: String) {
 
 enum class CropAspectRatio(val label: String, val ratio: Float?) {
     FREE("自由", null),
+    NINE_SIXTEEN("9:16", 9f / 16f),
+    THREE_FOUR("3:4", 3f / 4f),
     SQUARE("1:1", 1f),
     FOUR_THREE("4:3", 4f / 3f),
     SIXTEEN_NINE("16:9", 16f / 9f),
-    THREE_FOUR("3:4", 3f / 4f),
 }
 
 enum class MosaicGrain(val label: String, val blockDivisor: Int) {

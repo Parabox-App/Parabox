@@ -467,7 +467,20 @@ fun AppTheme(
     val mainSharedViewModel = hiltViewModel<MainSharedViewModel>()
     val mainSharedState by mainSharedViewModel.uiState.collectAsState()
     val resolvedDarkTheme = useDarkTheme ?: mainSharedState.datastore.darkMode.isDarkTheme()
+    val customMonetSeed = mainSharedState.datastore.let { ds ->
+        if (ds.chatBackgroundUri.isNotBlank() && ds.enableChatBackgroundMonet) {
+            ds.chatBackgroundSeedColor
+        } else {
+            null
+        }
+    }
+    val customMonetColors = remember(customMonetSeed, resolvedDarkTheme) {
+        customMonetSeed?.let { seed ->
+            MonetThemeGenerator.generateColorScheme(seedColor = seed, isDark = resolvedDarkTheme)
+        }
+    }
     val colors = when {
+        customMonetColors != null -> customMonetColors
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 && mainSharedState.datastore.enableDynamicColor
                 && !resolvedDarkTheme -> dynamicLightColorScheme(context)
@@ -518,12 +531,25 @@ fun ParaboxDarkDynamicTheme(
                 val theme = prefs[DataStoreKeys.SETTINGS_THEME]?.let { ordinal ->
                     Theme.entries.getOrNull(ordinal)
                 } ?: Theme.WILLOW
-                dynamic to theme
+                val bgUri = prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_URI] ?: ""
+                val bgMonet = prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_MONET] ?: false
+                val bgSeed = if (bgUri.isNotBlank() && bgMonet) {
+                    prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR]
+                } else {
+                    null
+                }
+                Triple(dynamic, theme, bgSeed)
             }
     }
-    val themePrefs by prefsFlow.collectAsState(initial = true to Theme.WILLOW)
-    val (enableDynamicColor, selectedTheme) = themePrefs
+    val themePrefs by prefsFlow.collectAsState(initial = Triple(true, Theme.WILLOW, null))
+    val (enableDynamicColor, selectedTheme, customMonetSeed) = themePrefs
+    val customMonetColors = remember(customMonetSeed) {
+        customMonetSeed?.let { seed ->
+            MonetThemeGenerator.generateColorScheme(seedColor = seed, isDark = true)
+        }
+    }
     val colors = when {
+        customMonetColors != null -> customMonetColors
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && enableDynamicColor ->
             dynamicDarkColorScheme(context)
         else -> when (selectedTheme) {

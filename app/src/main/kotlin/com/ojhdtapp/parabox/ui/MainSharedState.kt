@@ -26,7 +26,8 @@ data class MainSharedState(
     val chatPicker: ChatPicker = ChatPicker(),
     val openDateRangePicker: Boolean = false,
     val contactDetailDialogState: ContactDetailDialogState = ContactDetailDialogState(),
-    val changeLogBottomSheetState: ChangeLogBottomSheetState = ChangeLogBottomSheetState()
+    val changeLogBottomSheetState: ChangeLogBottomSheetState = ChangeLogBottomSheetState(),
+    val chatViewportAspectRatio: Float? = null,
 ): UiState{
     data class DataStore(
         val messageBadgeNum: Int = 0,
@@ -46,6 +47,12 @@ data class MainSharedState(
         val enableDynamicColor: Boolean = true,
         val useFloatingNavigation: Boolean = true,
         val enableStatusBarBlur: Boolean = true,
+        val chatBackgroundUri: String = "",
+        val chatBackgroundSeedColor: Int? = null,
+        val chatBackgroundTopLuminance: Float? = null,
+        val chatBackgroundBottomLuminance: Float? = null,
+        val enableChatBackgroundMonet: Boolean = false,
+        val enableChatBackgroundBlur: Boolean = true,
         val enableForegroundNotification: Boolean = false,
         val theme: Theme = Theme.WILLOW,
         val darkMode: DataStoreKeys.DarkMode = DataStoreKeys.DarkMode.FOLLOW_SYSTEM,

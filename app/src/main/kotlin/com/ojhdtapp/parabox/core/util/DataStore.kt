@@ -63,6 +63,12 @@ object DataStoreKeys {
     val SETTINGS_DARK_MODE = intPreferencesKey("settings_dark_mode")
     val SETTINGS_USE_FLOATING_NAVIGATION = booleanPreferencesKey("settings_use_floating_navigation")
     val SETTINGS_ENABLE_STATUS_BAR_BLUR = booleanPreferencesKey("settings_enable_status_bar_blur")
+    val SETTINGS_CHAT_BACKGROUND_URI = stringPreferencesKey("settings_chat_background_uri")
+    val SETTINGS_CHAT_BACKGROUND_SEED_COLOR = intPreferencesKey("settings_chat_background_seed_color")
+    val SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE = floatPreferencesKey("settings_chat_background_top_luminance")
+    val SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE = floatPreferencesKey("settings_chat_background_bottom_luminance")
+    val SETTINGS_CHAT_BACKGROUND_ENABLE_MONET = booleanPreferencesKey("settings_chat_background_enable_monet")
+    val SETTINGS_CHAT_BACKGROUND_ENABLE_BLUR = booleanPreferencesKey("settings_chat_background_enable_blur")
     val SETTINGS_ML_KIT_ENTITY_EXTRACTION =
         booleanPreferencesKey("settings_ml_kit_entity_extraction")
     val SETTINGS_ML_KIT_SMART_REPLY = booleanPreferencesKey("settings_ml_kit_smart_reply")

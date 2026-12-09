@@ -717,6 +717,55 @@ class MainSharedViewModel @Inject constructor(
                 return state
             }
 
+            is MainSharedEvent.SaveChatBackground -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val savedUri = persistChatBackground(event.sourceUri)
+                    if (savedUri != null) {
+                        val analysis = com.ojhdtapp.parabox.ui.theme.MonetThemeGenerator.analyzeBackground(
+                            context = context,
+                            uri = savedUri,
+                        )
+                        context.dataStore.edit { prefs ->
+                            prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_URI] = savedUri.toString()
+                            if (analysis?.seedColor != null) {
+                                prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR] = analysis.seedColor
+                            } else {
+                                prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR)
+                            }
+                            if (analysis != null) {
+                                prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE] = analysis.topLuminance
+                                prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE] = analysis.bottomLuminance
+                            } else {
+                                prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE)
+                                prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE)
+                            }
+                        }
+                    }
+                }
+                return state
+            }
+
+            is MainSharedEvent.ClearChatBackground -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    clearChatBackgroundFiles()
+                    context.dataStore.edit { prefs ->
+                        prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_URI)
+                        prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR)
+                        prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE)
+                        prefs.remove(DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE)
+                    }
+                }
+                return state
+            }
+
+            is MainSharedEvent.UpdateChatViewportAspectRatio -> {
+                val ratio = event.aspectRatio
+                if (ratio <= 0f) return state
+                val prev = state.chatViewportAspectRatio
+                if (prev != null && kotlin.math.abs(prev - ratio) < 0.005f) return state
+                return state.copy(chatViewportAspectRatio = ratio)
+            }
+
             is MainSharedEvent.LoadContactDetailDialog -> {
                 viewModelScope.launch {
                     getContact.withExtensionInfoById(event.contactId).collectLatest {
@@ -1234,6 +1283,39 @@ class MainSharedViewModel @Inject constructor(
         }.getOrNull()
     }
 
+    private fun persistChatBackground(sourceUri: Uri): Uri? {
+        return runCatching {
+            val bgDir = File(context.filesDir, "chat_background").apply { mkdirs() }
+            val destFile = File(bgDir, "chat_bg_${System.currentTimeMillis()}.jpg")
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            if (destFile.length() <= 0L) {
+                destFile.delete()
+                return null
+            }
+            bgDir.listFiles()?.forEach { old ->
+                if (old.absolutePath != destFile.absolutePath) {
+                    runCatching { old.delete() }
+                }
+            }
+            destFile.toUri()
+        }.onFailure {
+            Log.e("parabox", "Failed to persist chat background", it)
+        }.getOrNull()
+    }
+
+    private fun clearChatBackgroundFiles() {
+        runCatching {
+            val bgDir = File(context.filesDir, "chat_background")
+            bgDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
+        }.onFailure {
+            Log.e("parabox", "Failed to clear chat background files", it)
+        }
+    }
+
     private fun <T> editDataStore(key: Preferences.Key<T>, value: T) {
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.edit {
@@ -1326,6 +1408,12 @@ class MainSharedViewModel @Inject constructor(
                     enableDynamicColor = it[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true,
                     useFloatingNavigation = it[DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION] ?: true,
                     enableStatusBarBlur = it[DataStoreKeys.SETTINGS_ENABLE_STATUS_BAR_BLUR] ?: true,
+                    chatBackgroundUri = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_URI] ?: "",
+                    chatBackgroundSeedColor = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR],
+                    chatBackgroundTopLuminance = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE],
+                    chatBackgroundBottomLuminance = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE],
+                    enableChatBackgroundMonet = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_MONET] ?: false,
+                    enableChatBackgroundBlur = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_BLUR] ?: true,
                     enableForegroundNotification = it[DataStoreKeys.SETTINGS_ALLOW_FOREGROUND_NOTIFICATION]
                         ?: false,
                     theme = it[DataStoreKeys.SETTINGS_THEME]?.let { ord -> Theme.fromOrdinal(ord) }
@@ -1337,6 +1425,22 @@ class MainSharedViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collectLatest { snapshot ->
                     sendEvent(MainSharedEvent.UpdateDataStore(snapshot))
+                    if (snapshot.chatBackgroundUri.isNotBlank() &&
+                        (snapshot.chatBackgroundTopLuminance == null || snapshot.chatBackgroundBottomLuminance == null)
+                    ) {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val analysis = com.ojhdtapp.parabox.ui.theme.MonetThemeGenerator.analyzeBackground(
+                                context = context,
+                                uri = Uri.parse(snapshot.chatBackgroundUri),
+                            )
+                            if (analysis != null) {
+                                context.dataStore.edit { prefs ->
+                                    prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_TOP_LUMINANCE] = analysis.topLuminance
+                                    prefs[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_BOTTOM_LUMINANCE] = analysis.bottomLuminance
+                                }
+                            }
+                        }
+                    }
                 }
         }
     }

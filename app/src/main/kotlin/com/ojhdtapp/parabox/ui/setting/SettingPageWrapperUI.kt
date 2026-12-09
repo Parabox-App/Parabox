@@ -1,6 +1,8 @@
 package com.ojhdtapp.parabox.ui.setting
 
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -12,7 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -22,8 +28,11 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.ojhdtapp.parabox.ui.MainSharedEffect
+import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedViewModel
 import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.message.chat.image_editor.EditorTool
+import com.ojhdtapp.parabox.ui.message.chat.image_editor.ImageEditorOverlay
 import com.ojhdtapp.parabox.ui.navigation.AppNavTransitions
 import com.ojhdtapp.parabox.ui.navigation.SceneKeys
 import com.ojhdtapp.parabox.ui.navigation.SettingRoute
@@ -105,12 +114,16 @@ fun SettingPageWrapperUi(
         backNavigationBehavior = BackNavigationBehavior.PopUntilScaffoldValueChange,
         directive = paneDirective,
     )
+    var pendingBackgroundCropUri by remember { mutableStateOf<Uri?>(null) }
+    var detailPaneAspectRatio by remember { mutableStateOf<Float?>(null) }
+    val resolvedChatCropAspectRatio = mainSharedState.chatViewportAspectRatio ?: detailPaneAspectRatio
 
-    NavDisplay(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = if (layoutType == LayoutType.NORMAL) 0.dp else 16.dp),
+    Box(modifier = modifier.fillMaxSize()) {
+        NavDisplay(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = if (layoutType == LayoutType.NORMAL) 0.dp else 16.dp),
         backStack = settingBackStack,
         sceneStrategy = listDetailStrategy,
         onBack = { popSetting() },
@@ -228,12 +241,18 @@ fun SettingPageWrapperUi(
                 metadata = ListDetailSceneStrategy.detailPane(sceneKey = SceneKeys.SETTING),
             ) {
                 AppearanceSettingPage(
+                    modifier = Modifier.onSizeChanged { size ->
+                        if (size.width > 0 && size.height > 0) {
+                            detailPaneAspectRatio = size.width.toFloat() / size.height.toFloat()
+                        }
+                    },
                     state = state,
                     mainSharedState = mainSharedState,
                     layoutType = layoutType,
                     onNavigateBack = ::popSetting,
                     onEvent = viewModel::sendEvent,
                     onMainSharedEvent = mainSharedViewModel::sendEvent,
+                    onRequestCropBackground = { uri -> pendingBackgroundCropUri = uri },
                 )
             }
 
@@ -316,5 +335,19 @@ fun SettingPageWrapperUi(
                 )
             }
         },
-    )
+        )
+
+        ImageEditorOverlay(
+            visible = pendingBackgroundCropUri != null,
+            targetUri = pendingBackgroundCropUri,
+            availableTools = listOf(EditorTool.CROP, EditorTool.ROTATE),
+            allowApplyWithoutChanges = true,
+            fixedCropAspectRatio = resolvedChatCropAspectRatio,
+            onDismiss = { pendingBackgroundCropUri = null },
+            onApply = { _, newUri ->
+                pendingBackgroundCropUri = null
+                mainSharedViewModel.sendEvent(MainSharedEvent.SaveChatBackground(newUri))
+            },
+        )
+    }
 }

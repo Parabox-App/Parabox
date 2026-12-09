@@ -1,9 +1,13 @@
 package com.ojhdtapp.parabox.ui.setting.detail
 
 import android.app.LocaleManager
+import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
 import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -12,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -45,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +60,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.os.LocaleListCompat
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -77,11 +87,12 @@ fun AppearanceSettingPage(
     onNavigateBack: () -> Unit,
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
+    onRequestCropBackground: (Uri) -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
     if (layoutType == LayoutType.SPLIT) {
         Surface(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
                 .systemBarsPadding(),
             color = MaterialTheme.colorScheme.surface,
@@ -108,11 +119,13 @@ fun AppearanceSettingPage(
                     layoutType = layoutType,
                     onEvent = onEvent,
                     onMainSharedEvent = onMainSharedEvent,
+                    onRequestCropBackground = onRequestCropBackground,
                 )
             }
         }
     } else {
         Scaffold(
+            modifier = modifier,
             topBar = {
                 TopAppBar(
                     title = {
@@ -137,7 +150,8 @@ fun AppearanceSettingPage(
                 mainSharedState = mainSharedState,
                 layoutType = layoutType,
                 onEvent = onEvent,
-                onMainSharedEvent = onMainSharedEvent
+                onMainSharedEvent = onMainSharedEvent,
+                onRequestCropBackground = onRequestCropBackground,
             )
         }
     }
@@ -151,7 +165,16 @@ private fun Content(
     layoutType: LayoutType,
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
-) =
+    onRequestCropBackground: (Uri) -> Unit,
+) {
+    val backgroundPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onRequestCropBackground(uri)
+        }
+    }
+    val hasCustomBackground = mainSharedState.datastore.chatBackgroundUri.isNotBlank()
     LazyColumn(modifier = modifier) {
         item {
             SettingHeader(text = "主题")
@@ -563,4 +586,173 @@ private fun Content(
                 )
             }
         }
+        item {
+            Box {
+                val context = LocalContext.current
+                var isBackgroundMenuVisible by remember { mutableStateOf(false) }
+                CascadeDropdownMenu(
+                    expanded = isBackgroundMenuVisible,
+                    onDismissRequest = { isBackgroundMenuVisible = false },
+                    offset = DpOffset(16.dp, 0.dp),
+                    properties = PopupProperties(
+                        dismissOnBackPress = true,
+                        dismissOnClickOutside = true,
+                        focusable = true,
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("更换背景图片") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Image,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            isBackgroundMenuVisible = false
+                            backgroundPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                    )
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("恢复默认背景") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            isBackgroundMenuVisible = false
+                            onMainSharedEvent(MainSharedEvent.ClearChatBackground)
+                        },
+                    )
+                }
+                SettingItem(
+                    title = "自定义聊天背景",
+                    subTitle = if (hasCustomBackground) {
+                        "已设置自定义背景，点击更换或恢复默认"
+                    } else {
+                        "选择并裁剪图片作为聊天页背景"
+                    },
+                    selected = false,
+                    layoutType = layoutType,
+                    trailingIcon = if (hasCustomBackground) {
+                        {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(mainSharedState.datastore.chatBackgroundUri)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = "chat_background_preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(10.dp),
+                                    ),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    if (hasCustomBackground) {
+                        isBackgroundMenuVisible = true
+                    } else {
+                        backgroundPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            AnimatedVisibility(
+                visible = hasCustomBackground,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                Column {
+                    val enableBgMonet = mainSharedState.datastore.enableChatBackgroundMonet
+                    SettingItem(
+                        title = "背景图 Monet 主题色",
+                        subTitle = "根据选择的背景图片生成并应用 Monet 动态主题色",
+                        selected = false,
+                        layoutType = layoutType,
+                        trailingIcon = {
+                            Switch(
+                                thumbContent = {
+                                    if (enableBgMonet) {
+                                        Icon(
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = "check",
+                                        )
+                                    }
+                                },
+                                checked = enableBgMonet,
+                                onCheckedChange = {
+                                    onMainSharedEvent(
+                                        MainSharedEvent.UpdateSettingSwitch(
+                                            DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_MONET,
+                                            it,
+                                        )
+                                    )
+                                },
+                            )
+                        },
+                    ) {
+                        onMainSharedEvent(
+                            MainSharedEvent.UpdateSettingSwitch(
+                                DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_MONET,
+                                !enableBgMonet,
+                            )
+                        )
+                    }
+                    val enableBgBlur = mainSharedState.datastore.enableChatBackgroundBlur
+                    SettingItem(
+                        title = "标题栏与输入栏透明模糊",
+                        subTitle = "在自定义背景下对聊天页顶栏和输入栏应用毛玻璃效果",
+                        selected = false,
+                        layoutType = layoutType,
+                        trailingIcon = {
+                            Switch(
+                                thumbContent = {
+                                    if (enableBgBlur) {
+                                        Icon(
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = "check",
+                                        )
+                                    }
+                                },
+                                checked = enableBgBlur,
+                                onCheckedChange = {
+                                    onMainSharedEvent(
+                                        MainSharedEvent.UpdateSettingSwitch(
+                                            DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_BLUR,
+                                            it,
+                                        )
+                                    )
+                                },
+                            )
+                        },
+                    ) {
+                        onMainSharedEvent(
+                            MainSharedEvent.UpdateSettingSwitch(
+                                DataStoreKeys.SETTINGS_CHAT_BACKGROUND_ENABLE_BLUR,
+                                !enableBgBlur,
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
+}

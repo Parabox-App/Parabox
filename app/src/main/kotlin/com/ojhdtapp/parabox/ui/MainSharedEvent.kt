@@ -82,6 +82,9 @@ sealed interface MainSharedEvent : UiEvent {
     data class OnChatFilterListReordered(val fromIndex: Int, val toIndex: Int) : MainSharedEvent
     data class UpdateSettingSwitch(val key: Preferences.Key<Boolean>, val value: Boolean) : MainSharedEvent
     data class UpdateSettingMenu(val key: Preferences.Key<Int>, val value: Int) : MainSharedEvent
+    data class SaveChatBackground(val sourceUri: Uri) : MainSharedEvent
+    data object ClearChatBackground : MainSharedEvent
+    data class UpdateChatViewportAspectRatio(val aspectRatio: Float) : MainSharedEvent
     data class LoadContactDetailDialog(val contactId: Long) : MainSharedEvent
     data class LoadContactDetailDialogByPlatformInfo(
         val pkg: String,

@@ -73,6 +73,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,12 +85,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -110,10 +116,19 @@ import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.MessagePageViewModel
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
 import com.ojhdtapp.parabox.ui.message.chat.top_bar.NormalChatTopBar
+import com.ojhdtapp.parabox.ui.theme.LocalDarkTheme
+import com.ojhdtapp.parabox.ui.theme.MonetThemeGenerator
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.VerticalDragType
 import com.origeek.imageViewer.previewer.rememberPreviewerState
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -788,16 +803,131 @@ fun NormalChatPage(
     }
 
     val composerBackground = MaterialTheme.colorScheme.surfaceContainer
-    Box(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
+    val context = LocalContext.current
+    val isDarkTheme = LocalDarkTheme.current
+    val chatBackgroundUri = mainSharedState.datastore.chatBackgroundUri
+    val hasCustomBackground = chatBackgroundUri.isNotBlank()
+    val useTransparentBlur = hasCustomBackground && mainSharedState.datastore.enableChatBackgroundBlur
+    val barTintAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.32f else 0.62f
+    val topBarUseLightContent = remember(
+        useTransparentBlur,
+        mainSharedState.datastore.chatBackgroundTopLuminance,
+        isDarkTheme,
+        composerBackground,
+        barTintAlpha,
     ) {
+        val topLum = mainSharedState.datastore.chatBackgroundTopLuminance
+        if (!useTransparentBlur || topLum == null) {
+            null
+        } else {
+            MonetThemeGenerator.shouldUseLightContentOnBlurBar(
+                regionLuminance = topLum,
+                isDarkTheme = isDarkTheme,
+                barTintColor = composerBackground,
+                barTintAlpha = barTintAlpha,
+            )
+        }
+    }
+    val bottomBarUseLightContent = remember(
+        useTransparentBlur,
+        mainSharedState.datastore.chatBackgroundBottomLuminance,
+        isDarkTheme,
+        composerBackground,
+        barTintAlpha,
+    ) {
+        val bottomLum = mainSharedState.datastore.chatBackgroundBottomLuminance
+        if (!useTransparentBlur || bottomLum == null) {
+            null
+        } else {
+            MonetThemeGenerator.shouldUseLightContentOnBlurBar(
+                regionLuminance = bottomLum,
+                isDarkTheme = isDarkTheme,
+                barTintColor = composerBackground,
+                barTintAlpha = barTintAlpha,
+            )
+        }
+    }
+    DisposableEffect(useTransparentBlur, topBarUseLightContent, chatSearchState.isActive) {
+        val useLight = topBarUseLightContent
+        if (useTransparentBlur && !chatSearchState.isActive && useLight != null) {
+            systemUiController.setStatusBarColor(isLight = !useLight)
+        } else {
+            systemUiController.reset()
+        }
+        onDispose {
+            systemUiController.reset()
+        }
+    }
+    val chatHazeState = rememberHazeState()
+    val chatBarBlurStyle = remember(composerBackground) {
+        HazeStyle(
+            backgroundColor = composerBackground,
+            blurRadius = 20.dp,
+            noiseFactor = 0f,
+            tint = HazeTint(composerBackground.copy(alpha = 0.32f)),
+        )
+    }
+    @OptIn(ExperimentalHazeApi::class)
+    fun Modifier.chatBarBlurSurface(): Modifier {
+        return if (!useTransparentBlur) {
+            this.background(composerBackground)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            this.hazeEffect(state = chatHazeState, style = chatBarBlurStyle) {
+                this.inputScale = HazeInputScale.Fixed(0.5f)
+            }
+        } else {
+            this.background(composerBackground.copy(alpha = 0.62f))
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { size ->
+                if (size.width > 0 && size.height > 0) {
+                    onMainSharedEvent(
+                        MainSharedEvent.UpdateChatViewportAspectRatio(
+                            size.width.toFloat() / size.height.toFloat(),
+                        )
+                    )
+                }
+            }
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        if (hasCustomBackground) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (useTransparentBlur) Modifier.hazeSource(chatHazeState, zIndex = 0f)
+                        else Modifier,
+                    ),
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(chatBackgroundUri)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = "chat_background",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (isDarkTheme) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.25f)),
+                    )
+                }
+            }
+        }
         // Draw the composer surface behind the transparent system navigation bar.
         Spacer(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsBottomHeight(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .background(composerBackground),
+                .chatBarBlurSurface(),
         )
         BoxWithConstraints(
             modifier = Modifier
@@ -816,6 +946,9 @@ fun NormalChatPage(
                         chatDetail = state.chatDetail,
                         layoutType = layoutType,
                         shouldDisplayAvatar = mainSharedState.datastore.displayAvatarOnTopAppBar,
+                        useTransparentBlur = useTransparentBlur,
+                        useLightContentOnBlur = topBarUseLightContent,
+                        hazeState = chatHazeState,
                         onNavigateBack = {
                             if (state.chatDetail.selectedMessageList.isNotEmpty()) {
                                 onEvent(MessagePageEvent.ClearSelectedMessage)
@@ -833,13 +966,25 @@ fun NormalChatPage(
                         onEvent = onEvent,
                     )
                 },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
             ) { paddingValues ->
+                val topOverlayPadding = if (useTransparentBlur && showHeader) {
+                    paddingValues.calculateTopPadding()
+                } else {
+                    0.dp
+                }
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(paddingValues)
-                        .consumeWindowInsets(paddingValues)
+                        .then(
+                            if (useTransparentBlur) {
+                                Modifier.consumeWindowInsets(paddingValues)
+                            } else {
+                                Modifier
+                                    .padding(paddingValues)
+                                    .consumeWindowInsets(paddingValues)
+                            },
+                        )
                         .then(
                             if (showHeader) Modifier else Modifier.windowInsetsPadding(
                                 WindowInsets.statusBars.union(WindowInsets.displayCutout)
@@ -858,7 +1003,7 @@ fun NormalChatPage(
                         },
                         sheetContent = {
                             Crossfade(
-                                modifier = Modifier.background(composerBackground),
+                                modifier = Modifier.chatBarBlurSurface(),
                                 targetState = state.chatDetail.editAreaState.mode == EditAreaMode.LOCATION_PICKER,
                                 label = "location toolbar",
                             ) { isLocationPicker ->
@@ -882,22 +1027,22 @@ fun NormalChatPage(
                         predictiveBackEnabled = transientBackAction == null && !previewerState.canClose,
                         sheetHeight = sheetHeight,
                     ) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                val showLiveRecordingBubble = editState.mode == EditAreaMode.AUDIO_RECORDER &&
-                                    editState.audioRecorderState !is AudioRecorderState.Ready
-                                LaunchedEffect(showLiveRecordingBubble) {
-                                    if (showLiveRecordingBubble) {
-                                        lazyListState.animateScrollToItem(0)
-                                    }
-                                }
-                                SelectionContainer(modifier = Modifier.fillMaxSize()) {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize().then(imeScrollModifier),
-                                        state = lazyListState,
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        reverseLayout = true,
-                                    ) {
+                        val showLiveRecordingBubble = editState.mode == EditAreaMode.AUDIO_RECORDER &&
+                            editState.audioRecorderState !is AudioRecorderState.Ready
+                        LaunchedEffect(showLiveRecordingBubble) {
+                            if (showLiveRecordingBubble) {
+                                lazyListState.animateScrollToItem(0)
+                            }
+                        }
+
+                        val messageListContent: @Composable (Modifier, PaddingValues) -> Unit = { listContainerModifier, listPadding ->
+                            SelectionContainer(modifier = listContainerModifier) {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize().then(imeScrollModifier),
+                                    state = lazyListState,
+                                    contentPadding = listPadding,
+                                    reverseLayout = true,
+                                ) {
                                         if (showLiveRecordingBubble) {
                                             item(key = "live_recording_audio_bubble") {
                                                 com.ojhdtapp.parabox.ui.message.chat.contents_layout.LiveRecordingAudioBubble(
@@ -1008,7 +1153,10 @@ fun NormalChatPage(
                                                 }
 
                                                 is ChatPageUiModel.Divider -> {
-                                                    TimeDivider(timestamp = item.timestamp)
+                                                    TimeDivider(
+                                                        timestamp = item.timestamp,
+                                                        hasCustomBackground = hasCustomBackground,
+                                                    )
                                                 }
 
                                                 else -> Unit
@@ -1058,6 +1206,23 @@ fun NormalChatPage(
                                         }
                                     }
                                 }
+                            }
+
+                        if (useTransparentBlur) {
+                            var editAreaHeightPx by remember { mutableIntStateOf(0) }
+                            val editAreaHeightDp = with(density) { editAreaHeightPx.toDp() }
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                messageListContent(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .hazeSource(chatHazeState, zIndex = 1f),
+                                    PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = topOverlayPadding,
+                                        bottom = editAreaHeightDp,
+                                    ),
+                                )
                                 androidx.compose.animation.AnimatedVisibility(
                                     modifier = Modifier.align(Alignment.BottomEnd),
                                     visible = fabExtended,
@@ -1065,7 +1230,10 @@ fun NormalChatPage(
                                     exit = slideOutHorizontally { it * 2 },
                                 ) {
                                     FloatingActionButton(
-                                        modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
+                                        modifier = Modifier.padding(
+                                            end = 16.dp,
+                                            bottom = editAreaHeightDp + 16.dp,
+                                        ),
                                         onClick = {
                                             coroutineScope.launch {
                                                 lazyListState.animateScrollToItem(0)
@@ -1075,24 +1243,69 @@ fun NormalChatPage(
                                         Icon(imageVector = Icons.Outlined.ArrowDownward, contentDescription = "to_latest")
                                     }
                                 }
+                                EditArea(
+                                    containerModifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .onSizeChanged { editAreaHeightPx = it.height },
+                                    useTransparentBlur = true,
+                                    useLightContentOnBlur = bottomBarUseLightContent,
+                                    hazeState = chatHazeState,
+                                    compact = compact,
+                                    editorRequester = editorRequester,
+                                    previewerState = previewerState,
+                                    reversePreviewLayout = !state.chatDetail.infoAreaState.expanded,
+                                    onEditorFocusChanged = { editorFocused = it },
+                                    state = editState,
+                                    onQuoteReplyClick = { quoteUid ->
+                                        jumpToMessageByUid(quoteUid)
+                                    },
+                                    onEvent = onEvent,
+                                )
                             }
+                        } else {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    messageListContent(
+                                        Modifier.fillMaxSize(),
+                                        PaddingValues(horizontal = 16.dp),
+                                    )
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        modifier = Modifier.align(Alignment.BottomEnd),
+                                        visible = fabExtended,
+                                        enter = slideInHorizontally { it * 2 },
+                                        exit = slideOutHorizontally { it * 2 },
+                                    ) {
+                                        FloatingActionButton(
+                                            modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
+                                            onClick = {
+                                                coroutineScope.launch {
+                                                    lazyListState.animateScrollToItem(0)
+                                                }
+                                            },
+                                        ) {
+                                            Icon(imageVector = Icons.Outlined.ArrowDownward, contentDescription = "to_latest")
+                                        }
+                                    }
+                                }
 
-                            EditArea(
-                                modifier = Modifier.background(composerBackground),
-                                compact = compact,
-                                editorRequester = editorRequester,
-                                previewerState = previewerState,
-                                reversePreviewLayout = !state.chatDetail.infoAreaState.expanded,
-                                onEditorFocusChanged = { editorFocused = it },
-                                state = editState,
-                                onQuoteReplyClick = { quoteUid ->
-                                    jumpToMessageByUid(quoteUid)
-                                },
-                                onEvent = onEvent,
-                            )
+                                EditArea(
+                                    modifier = Modifier.background(composerBackground),
+                                    compact = compact,
+                                    editorRequester = editorRequester,
+                                    previewerState = previewerState,
+                                    reversePreviewLayout = !state.chatDetail.infoAreaState.expanded,
+                                    onEditorFocusChanged = { editorFocused = it },
+                                    state = editState,
+                                    onQuoteReplyClick = { quoteUid ->
+                                        jumpToMessageByUid(quoteUid)
+                                    },
+                                    onEvent = onEvent,
+                                )
+                            }
                         }
                     }
                     AnimatedVisibility(
+                        modifier = Modifier.padding(top = topOverlayPadding),
                         visible = chatSearchState.isActive,
                         enter = expandVertically(
                             animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),

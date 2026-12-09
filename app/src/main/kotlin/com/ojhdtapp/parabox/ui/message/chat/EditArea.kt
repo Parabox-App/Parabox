@@ -1,6 +1,7 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
 import android.Manifest
+import android.os.Build
 import android.view.inputmethod.EditorInfo
 import android.util.Log
 import android.view.MotionEvent
@@ -23,6 +24,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.content.MediaType
@@ -143,6 +145,12 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.rememberPreviewerState
 import com.origeek.imageViewer.viewer.detectTransformGestures
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.flow.collectLatest
 import org.apache.commons.io.FileUtils
 import java.io.File
@@ -160,11 +168,15 @@ private val inlineChatInput = PlatformTextInputInterceptor { request, nextHandle
 
 @OptIn(
     ExperimentalPermissionsApi::class, ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class,
-    ExperimentalMaterial3Api::class
+    ExperimentalMaterial3Api::class, ExperimentalHazeApi::class
 )
 @Composable
 fun EditArea(
     modifier: Modifier = Modifier,
+    containerModifier: Modifier = Modifier,
+    useTransparentBlur: Boolean = false,
+    useLightContentOnBlur: Boolean? = null,
+    hazeState: HazeState? = null,
     state: MessagePageState.EditAreaState,
     compact: Boolean,
     editorRequester: FocusRequester,
@@ -306,12 +318,57 @@ fun EditArea(
             }
         )
     }
+    val editAreaShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val barSurfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    val applyBlur = useTransparentBlur && hazeState != null
+    val adaptiveContentColor by animateColorAsState(
+        targetValue = when {
+            applyBlur && useLightContentOnBlur == true -> Color.White
+            applyBlur && useLightContentOnBlur == false -> Color(0xFF1C1B1F)
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        label = "edit_area_content_color",
+    )
+    val adaptiveSecondaryContentColor by animateColorAsState(
+        targetValue = when {
+            applyBlur && useLightContentOnBlur == true -> Color.White.copy(alpha = 0.72f)
+            applyBlur && useLightContentOnBlur == false -> Color(0xFF1C1B1F).copy(alpha = 0.68f)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "edit_area_secondary_content_color",
+    )
+    val surfaceModifier = if (applyBlur && hazeState != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurStyle = remember(barSurfaceColor) {
+                HazeStyle(
+                    backgroundColor = barSurfaceColor,
+                    blurRadius = 20.dp,
+                    noiseFactor = 0f,
+                    tint = HazeTint(barSurfaceColor.copy(alpha = 0.32f)),
+                )
+            }
+            containerModifier
+                .clip(editAreaShape)
+                .hazeEffect(state = hazeState, style = blurStyle) {
+                    this.inputScale = HazeInputScale.Fixed(0.5f)
+                }
+        } else {
+            containerModifier
+                .clip(editAreaShape)
+                .background(barSurfaceColor.copy(alpha = 0.62f))
+        }
+    } else {
+        containerModifier
+    }
     Surface(
-        shape = (RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-        tonalElevation = 3.dp
+        modifier = surfaceModifier,
+        shape = editAreaShape,
+        color = if (applyBlur) Color.Transparent else MaterialTheme.colorScheme.surface,
+        contentColor = adaptiveContentColor,
+        tonalElevation = if (applyBlur) 0.dp else 3.dp,
     ) {
         Row(
-            modifier = modifier
+            modifier = (if (applyBlur) Modifier else modifier)
                 .fillMaxWidth()
                 .padding(vertical = verticalPadding), verticalAlignment = Alignment.Bottom
         ) {
@@ -425,10 +482,20 @@ fun EditArea(
                     .padding(end = 16.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                val inputBackground by animateColorAsState(targetValue = if (state.mode == EditAreaMode.AUDIO_RECORDER) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                val inputBackground by animateColorAsState(
+                    targetValue = when {
+                        state.mode == EditAreaMode.AUDIO_RECORDER -> MaterialTheme.colorScheme.primaryContainer
+                        applyBlur && useLightContentOnBlur == true -> Color.White.copy(alpha = 0.18f)
+                        applyBlur && useLightContentOnBlur == false -> Color.Black.copy(alpha = 0.08f)
+                        applyBlur -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    label = "edit_area_input_bg",
+                )
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = inputBackground,
+                    contentColor = adaptiveContentColor,
                 ) {
                     AnimatedContent(
                         modifier = Modifier
@@ -464,7 +531,7 @@ fun EditArea(
                                     Icon(
                                         imageVector = Icons.Outlined.Search,
                                         contentDescription = "搜索地点",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = adaptiveSecondaryContentColor,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Box(
@@ -475,7 +542,7 @@ fun EditArea(
                                             Text(
                                                 text = "搜索地点或兴趣点",
                                                 style = MaterialTheme.typography.bodyLarge,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = adaptiveSecondaryContentColor,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -488,7 +555,7 @@ fun EditArea(
                                             modifier = Modifier.fillMaxWidth(),
                                             singleLine = true,
                                             textStyle = MaterialTheme.typography.bodyLarge.merge(
-                                                TextStyle(color = MaterialTheme.colorScheme.onSurface)
+                                                TextStyle(color = adaptiveContentColor)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -516,7 +583,7 @@ fun EditArea(
                                                 Icon(
                                                     imageVector = Icons.Outlined.Close,
                                                     contentDescription = "清除搜索",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    tint = adaptiveSecondaryContentColor,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -782,7 +849,7 @@ fun EditArea(
                                             lineLimits = if (compact) TextFieldLineLimits.MultiLine(maxHeightInLines = 2)
                                                 else TextFieldLineLimits.Default,
                                             textStyle = MaterialTheme.typography.bodyLarge.merge(
-                                                TextStyle(color = MaterialTheme.colorScheme.onSurface)
+                                                TextStyle(color = adaptiveContentColor)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             decorator = object : TextFieldDecorator {
@@ -812,7 +879,7 @@ fun EditArea(
                                                         placeholder = {
                                                             Text(
                                                                 text = stringResource(R.string.input_placeholder),
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                color = adaptiveSecondaryContentColor,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Clip,
                                                             )
