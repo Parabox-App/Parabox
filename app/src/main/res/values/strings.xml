@@ -392,10 +392,10 @@
     <string name="avatar_updated">Avatar updated</string>
     <string name="extension_disconnected">Lost connection to extension</string>
     <string name="fcm_disconnected">Lost connection to FCM server</string>
-    <string name="backup_text">Please select a storage path</string>
-    <string name="backup_failed">Backup failed. Error code: %1$d</string>
-    <string name="restore_success">Restore complete; restarting soon</string>
-    <string name="restore_failed">Restore failed. Error code: %1$d</string>
+    <string name="backup_text">Backup saved</string>
+    <string name="backup_failed">Backup failed</string>
+    <string name="restore_success">Restore is ready and will be applied the next time Parabox starts</string>
+    <string name="restore_failed">Restore failed</string>
     <string name="reset_extension_connection_success">Extension connection reset</string>
     <string name="extension_banned">Extensions are disabled. Please select the appropriate working mode.</string>
     <string name="audio_interrupted">Audio playback was interrupted</string>

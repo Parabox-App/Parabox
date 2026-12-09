@@ -3,6 +3,7 @@ package com.ojhdtapp.parabox.ui.setting.detail
 import android.Manifest
 import android.os.Build
 import android.widget.Toast
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -49,7 +50,7 @@ import com.ojhdtapp.parabox.MainActivity
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.LocalCacheUtil
-import com.ojhdtapp.parabox.core.util.backup.LocalRoomBackup
+import com.ojhdtapp.parabox.data.local.DatabaseBackup
 import com.ojhdtapp.parabox.core.util.launchNotificationSetting
 import com.ojhdtapp.parabox.core.util.toSizeString
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -60,7 +61,7 @@ import com.ojhdtapp.parabox.ui.setting.SettingItem
 import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
-import de.raphaelebner.roomdatabasebackup.core.RoomBackup
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -153,9 +154,47 @@ private fun Content(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val roomBackup = LocalRoomBackup.current
     val cacheUtil = LocalCacheUtil.current
-    val appDatabase = (LocalContext.current as? MainActivity)?.appDatabase
+    val appDatabase = (context as? MainActivity)?.appDatabase
+    var databaseOperationRunning by remember { mutableStateOf(false) }
+    val backupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null && appDatabase != null && !databaseOperationRunning) {
+            databaseOperationRunning = true
+            coroutineScope.launch {
+                try {
+                    DatabaseBackup.export(context, appDatabase, uri)
+                    Toast.makeText(context, R.string.backup_text, Toast.LENGTH_SHORT).show()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.e("DatabaseBackup", "Database export failed", error)
+                    Toast.makeText(context, R.string.backup_failed, Toast.LENGTH_LONG).show()
+                } finally {
+                    databaseOperationRunning = false
+                }
+            }
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !databaseOperationRunning) {
+            databaseOperationRunning = true
+            coroutineScope.launch {
+                try {
+                    DatabaseBackup.stageRestore(context, uri)
+                    Toast.makeText(context, R.string.restore_success, Toast.LENGTH_LONG).show()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.e("DatabaseBackup", "Database import failed", error)
+                    Toast.makeText(context, R.string.restore_failed, Toast.LENGTH_LONG).show()
+                } finally {
+                    databaseOperationRunning = false
+                }
+            }
+        }
+    }
     val cacheSize by cacheUtil.cacheSizeStateFlow.collectAsState()
     var cleaningCache by remember {
         mutableStateOf(false)
@@ -172,6 +211,7 @@ private fun Content(
         item {
             SettingItem(
                 title = stringResource(R.string.backup_title),
+                disabled = databaseOperationRunning || appDatabase == null,
                 subTitle = stringResource(R.string.backup_subtitle),
                 leadingIcon = {
                     Icon(
@@ -182,34 +222,13 @@ private fun Content(
                 },
                 selected = false, layoutType = layoutType
             ) {
-                if (appDatabase != null) {
-                    roomBackup.database(appDatabase)
-                        .enableLogDebug(true)
-                        .backupLocation(RoomBackup.BACKUP_FILE_LOCATION_CUSTOM_DIALOG)
-                        .apply {
-                            onCompleteListener { success, message, exitCode ->
-                                if (success) {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.backup_text),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.backup_failed, exitCode),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
-                        }
-                        .backup()
-                }
+                backupLauncher.launch("Parabox-backup-${java.time.LocalDate.now()}.sqlite3")
             }
         }
         item {
             SettingItem(
                 title = stringResource(R.string.restore_title),
+                disabled = databaseOperationRunning,
                 subTitle = stringResource(R.string.restore_subtitle),
                 leadingIcon = {
                     Icon(
@@ -220,29 +239,7 @@ private fun Content(
                 },
                 selected = false, layoutType = layoutType
             ) {
-                if (appDatabase != null) {
-                    roomBackup.database(appDatabase)
-                        .enableLogDebug(true)
-                        .backupLocation(RoomBackup.BACKUP_FILE_LOCATION_CUSTOM_DIALOG)
-                        .apply {
-                            onCompleteListener { success, message, exitCode ->
-                                if (success) {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.restore_success),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.restore_failed, exitCode),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
-                        }
-                        .restore()
-                }
+                restoreLauncher.launch(arrayOf("*/*"))
             }
         }
         item {

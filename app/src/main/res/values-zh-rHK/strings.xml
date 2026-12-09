@@ -394,10 +394,10 @@
     <string name="avatar_updated">頭像已更新</string>
     <string name="extension_disconnected">與擴充功能的連線已中斷</string>
     <string name="fcm_disconnected">與 FCM 伺服器的連線已中斷</string>
-    <string name="backup_text">請選擇儲存路徑</string>
-    <string name="backup_failed">備份失敗 錯誤代碼：%1$d</string>
-    <string name="restore_success">還原完成，即將重新啟動</string>
-    <string name="restore_failed">還原失敗 錯誤代碼：%1$d</string>
+    <string name="backup_text">備份已儲存</string>
+    <string name="backup_failed">備份失敗</string>
+    <string name="restore_success">備份已就緒，將在 Parabox 下次啟動時還原</string>
+    <string name="restore_failed">還原失敗</string>
     <string name="reset_extension_connection_success">已重設擴充功能連線</string>
     <string name="extension_banned">擴充功能已被停用，請正確選擇工作模式。</string>
     <string name="audio_interrupted">播放中的音訊已中斷</string>

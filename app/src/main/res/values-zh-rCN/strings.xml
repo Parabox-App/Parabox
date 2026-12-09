@@ -394,10 +394,10 @@
     <string name="avatar_updated">头像已更新</string>
     <string name="extension_disconnected">与扩展的连接断开</string>
     <string name="fcm_disconnected">与 FCM 服务器连接断开</string>
-    <string name="backup_text">请选择存储路径</string>
-    <string name="backup_failed">备份失败 错误代码: %1$d</string>
-    <string name="restore_success">恢复完成 即将重启</string>
-    <string name="restore_failed">恢复失败 错误代码: %1$d</string>
+    <string name="backup_text">备份已保存</string>
+    <string name="backup_failed">备份失败</string>
+    <string name="restore_success">备份已就绪，将在 Parabox 下次启动时恢复</string>
+    <string name="restore_failed">恢复失败</string>
     <string name="reset_extension_connection_success">已重置扩展连接</string>
     <string name="extension_banned">扩展功能已被禁用，请正确选择工作模式。</string>
     <string name="audio_interrupted">播放中的音频已中断</string>

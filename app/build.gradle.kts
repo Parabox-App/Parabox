@@ -228,8 +228,11 @@ dependencies {
     implementation("androidx.room:room-paging:$roomVersion")
     testImplementation("androidx.room:room-testing:$roomVersion")
 
-    // Room DB backup
-    implementation("de.raphaelebner:roomdatabasebackup:1.0.0-beta14")
+    constraints {
+        implementation("com.google.crypto.tink:tink-android:1.8.0") {
+            because("Removing the backup library must not downgrade Tink for the remaining consumers")
+        }
+    }
 
     // log
     runtimeOnly("com.celeral:log4j2-android:1.0.0")

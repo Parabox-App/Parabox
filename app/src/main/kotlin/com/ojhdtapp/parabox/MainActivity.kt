@@ -78,7 +78,6 @@ import com.ojhdtapp.parabox.core.util.audio.AudioPlayer
 import com.ojhdtapp.parabox.core.util.audio.AudioRecorder
 import com.ojhdtapp.parabox.core.util.audio.LocalAudioPlayer
 import com.ojhdtapp.parabox.core.util.audio.LocalAudioRecorder
-import com.ojhdtapp.parabox.core.util.backup.LocalRoomBackup
 import com.ojhdtapp.parabox.data.local.AppDatabase
 import com.ojhdtapp.parabox.domain.cloud.LocalCloudService
 import com.ojhdtapp.parabox.domain.service.ExtensionServiceConnection
@@ -139,7 +138,6 @@ import com.ojhdtapp.parabox.ui.theme.LocalFontSize
 import com.ojhdtapp.parabox.ui.theme.isDarkTheme
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxCloudService
 import dagger.hilt.android.AndroidEntryPoint
-import de.raphaelebner.roomdatabasebackup.core.RoomBackup
 import kotlinx.coroutines.flow.collectLatest
 import javax.inject.Inject
 
@@ -163,15 +161,12 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var extensionManager: ExtensionManager
 
-    lateinit var roomBackup: RoomBackup
-
     private lateinit var extensionServiceConnection: ExtensionServiceConnection
     private lateinit var playAppUpdateUtil: PlayAppUpdateUtil
 
     @OptIn(ExperimentalMaterial3AdaptiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        roomBackup = RoomBackup(this)
         extensionServiceConnection = ExtensionServiceConnection(baseContext)
         lifecycle.addObserver(extensionServiceConnection)
         lifecycle.addObserver(notificationUtil)
@@ -266,7 +261,6 @@ class MainActivity : AppCompatActivity() {
                         LocalSystemUiController provides SystemUiController(this),
                         LocalMinimumInteractiveComponentSize provides 32.dp,
                         LocalFontSize provides FontSize(),
-                        LocalRoomBackup provides roomBackup,
                         LocalCacheUtil provides CacheUtil(applicationContext),
                         LocalPlayAppUpdateUtil provides playAppUpdateUtil,
                         LocalCloudService provides cloudService,

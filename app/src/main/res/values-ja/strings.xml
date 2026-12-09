@@ -392,10 +392,10 @@
     <string name="avatar_updated">アバターを更新しました</string>
     <string name="extension_disconnected">拡張機能との接続が切断されました</string>
     <string name="fcm_disconnected">FCM サーバーとの接続が切断されました</string>
-    <string name="backup_text">保存先を選択してください</string>
-    <string name="backup_failed">バックアップ失敗 エラーコード：%1$d</string>
-    <string name="restore_success">復元が完了しました。まもなく再起動します</string>
-    <string name="restore_failed">復元失敗 エラーコード：%1$d</string>
+    <string name="backup_text">バックアップを保存しました</string>
+    <string name="backup_failed">バックアップに失敗しました</string>
+    <string name="restore_success">次回 Parabox を起動したときに復元されます</string>
+    <string name="restore_failed">復元に失敗しました</string>
     <string name="reset_extension_connection_success">拡張機能の接続をリセットしました</string>
     <string name="extension_banned">拡張機能は無効化されています。適切な動作モードを選択してください。</string>
     <string name="audio_interrupted">再生中の音声が中断されました</string>
