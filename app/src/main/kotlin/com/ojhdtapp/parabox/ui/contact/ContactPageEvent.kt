@@ -7,7 +7,11 @@ import com.ojhdtapp.parabox.ui.base.UiEvent
 
 sealed interface ContactPageEvent : UiEvent {
     data class LoadContactDetail(val contactWithExtensionInfo: ContactWithExtensionInfo) : ContactPageEvent
-//    data class UpdateContactDetailDisplay(val shouldDisplay: Boolean) : ContactPageEvent
     data object ToggleFriendOnly : ContactPageEvent
+    data class SetFriendOnly(val friendOnly: Boolean) : ContactPageEvent
+    data class SelectConnectionFilter(val connectionId: Long?) : ContactPageEvent
+    data object ResetFilters : ContactPageEvent
+    data object RefreshContacts : ContactPageEvent
+    data class SetRefreshing(val isRefreshing: Boolean) : ContactPageEvent
     data class UpdateContactRelativeChatList(val chatList: List<Chat>, val loadState: LoadState) : ContactPageEvent
 }

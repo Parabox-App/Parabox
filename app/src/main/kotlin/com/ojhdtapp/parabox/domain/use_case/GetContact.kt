@@ -32,6 +32,10 @@ class GetContact @Inject constructor(
         return repository.getContactByPlatformInfo(pkg, uid, fallbackName, chatId)
     }
 
+    fun observeAllWithExtensionInfo(): Flow<List<ContactWithExtensionInfo>> {
+        return repository.observeAllContactsWithExtensionInfo()
+    }
+
     fun pagingSource(friendOnly: Boolean): Flow<PagingData<ContactWithExtensionInfo>> {
         return Pager(
             PagingConfig(

@@ -19,6 +19,7 @@ interface ContactRepository {
         fallbackName: String? = null,
         chatId: Long? = null,
     ): Flow<Resource<Contact>>
+    fun observeAllContactsWithExtensionInfo(): Flow<List<ContactWithExtensionInfo>>
     fun getContactPagingSource() : PagingSource<Int, ContactEntity>
     fun getContactWithExtensionInfoPagingSource(friendOnly: Boolean) : PagingSource<Int, ContactWithExtensionInfoEntity>
     fun getContactInChatWithExtensionInfoPagingSource(chatIds: List<Long>) : PagingSource<Int, ContactWithExtensionInfoEntity>

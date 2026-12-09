@@ -45,7 +45,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -671,6 +674,18 @@ class ExtensionManager @Inject constructor(
             .find { it.connectionId == connectionId }
             ?: return 0
         return syncContactsInternal(conn, force = force)
+    }
+
+    suspend fun syncAllActiveContacts(force: Boolean = true): Int {
+        val activeConnections = _connectionFlow.value
+            .filterIsInstance<Connection.ConnectionSuccess>()
+        if (activeConnections.isEmpty()) return 0
+        return coroutineScope {
+            activeConnections
+                .map { conn -> async { syncContactsInternal(conn, force = force) } }
+                .awaitAll()
+                .sum()
+        }
     }
 
     private suspend fun syncContactsInternal(

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.PersonAddAlt
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -103,7 +105,10 @@ fun ContactDetailPage(
         ) {
             Crossfade(targetState = state.contactDetail.contactWithExtensionInfo == null, label = "") {
                 if (it) {
-                    ContactDetailPlaceholder(modifier = modifier)
+                    ContactDetailPlaceholder(
+                        modifier = modifier,
+                        withStatusBarPadding = false,
+                    )
                 } else {
                     ContactDetailPageContent(
                         state = state,
@@ -131,23 +136,47 @@ fun ContactDetailPage(
 @Composable
 fun ContactDetailPlaceholder(
     modifier: Modifier = Modifier,
+    withStatusBarPadding: Boolean = true,
 ) {
     Surface(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .then(if (withStatusBarPadding) Modifier.statusBarsPadding() else Modifier),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            Surface(
+                modifier = Modifier.size(64.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.PersonOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "选择联系人",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "点击左侧列表查看联系人详情与关联群组",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -427,7 +456,7 @@ private fun ContactDetailPageContent(
                                 Column {
                                     state.contactDetail.relativeChatState.chatList.forEach {
                                         RelativeChatItem(chat = it) {
-
+                                            onMainSharedEvent(MainSharedEvent.LoadMessage(it))
                                         }
                                     }
                                 }
@@ -435,7 +464,11 @@ private fun ContactDetailPageContent(
                         }
 
                     }
-                    Spacer(modifier = Modifier.height(560.dp))
+                    Spacer(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .height(32.dp)
+                    )
                 }
             }
         }

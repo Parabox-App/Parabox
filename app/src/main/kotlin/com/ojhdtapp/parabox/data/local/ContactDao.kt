@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.data.local.entity.ContactEntity
 import com.ojhdtapp.parabox.data.local.entity.ContactFriendStatusUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactFriendSyncUpdate
 import com.ojhdtapp.parabox.data.local.entity.ContactWithExtensionInfoEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ContactDao {
@@ -79,13 +80,30 @@ interface ContactDao {
     fun getContactPagingSource(): PagingSource<Int, ContactEntity>
 
     @Transaction
-    @Query("SELECT * FROM contact_entity " +
-            "ORDER BY name collate localized")
+    @Query(
+        "SELECT contact_entity.* FROM contact_entity " +
+            "INNER JOIN connection_info_entity ON contact_entity.connectionId = connection_info_entity.connectionId " +
+            "WHERE contact_entity.uid != '__parabox_self__' " +
+            "ORDER BY contact_entity.name collate localized"
+    )
+    fun observeAllContactsWithExtensionInfo(): Flow<List<ContactWithExtensionInfoEntity>>
+
+    @Transaction
+    @Query(
+        "SELECT contact_entity.* FROM contact_entity " +
+            "INNER JOIN connection_info_entity ON contact_entity.connectionId = connection_info_entity.connectionId " +
+            "WHERE contact_entity.uid != '__parabox_self__' " +
+            "ORDER BY contact_entity.name collate localized"
+    )
     fun getContactWithExtensionInfoPagingSource(): PagingSource<Int, ContactWithExtensionInfoEntity>
 
     @Transaction
-    @Query("SELECT * FROM contact_entity WHERE isFriend " +
-            "ORDER BY name collate localized")
+    @Query(
+        "SELECT contact_entity.* FROM contact_entity " +
+            "INNER JOIN connection_info_entity ON contact_entity.connectionId = connection_info_entity.connectionId " +
+            "WHERE contact_entity.isFriend AND contact_entity.uid != '__parabox_self__' " +
+            "ORDER BY contact_entity.name collate localized"
+    )
     fun getFriendWithExtensionInfoPagingSource(): PagingSource<Int, ContactWithExtensionInfoEntity>
 
     @Transaction

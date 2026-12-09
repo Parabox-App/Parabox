@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.domain.repository.ContactRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
@@ -116,6 +117,12 @@ class ContactRepositoryImpl @Inject constructor(
                 e.printStackTrace()
                 emit(Resource.Error("unknown error"))
             }
+        }
+    }
+
+    override fun observeAllContactsWithExtensionInfo(): Flow<List<ContactWithExtensionInfo>> {
+        return db.contactDao.observeAllContactsWithExtensionInfo().map { list ->
+            list.map { it.toContactWithExtensionInfo() }
         }
     }
 
