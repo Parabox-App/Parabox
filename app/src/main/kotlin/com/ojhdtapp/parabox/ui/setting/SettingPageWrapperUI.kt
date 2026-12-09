@@ -290,8 +290,19 @@ fun SettingPageWrapperUi(
                     mainSharedState = mainSharedState,
                     layoutType = layoutType,
                     onNavigateBack = ::popSetting,
+                    onOpenCloudDetail = { provider -> pushSubSetting(SettingRoute.CloudDetail(provider)) },
                     onEvent = viewModel::sendEvent,
                     onMainSharedEvent = mainSharedViewModel::sendEvent,
+                )
+            }
+
+            entry<SettingRoute.CloudDetail>(
+                metadata = ListDetailSceneStrategy.detailPane(sceneKey = SceneKeys.SETTING),
+            ) { key ->
+                com.ojhdtapp.parabox.ui.cloud.CloudServiceDetailPage(
+                    provider = key.provider,
+                    layoutType = layoutType,
+                    onNavigateBack = ::popSetting,
                 )
             }
 

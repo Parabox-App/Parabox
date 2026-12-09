@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDone
@@ -60,6 +61,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.ojhdtapp.parabox.core.util.FileUtil
+import com.ojhdtapp.parabox.domain.cloud.CloudProviderType
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveAccountState
 import com.ojhdtapp.parabox.domain.cloud.OneDriveAccountState
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -78,6 +80,7 @@ fun CloudSettingPage(
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
     onNavigateBack: () -> Unit,
+    onOpenCloudDetail: (CloudProviderType) -> Unit = {},
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
     cloudViewModel: CloudSettingViewModel = hiltViewModel(),
@@ -159,6 +162,7 @@ fun CloudSettingPage(
                         onOneDriveSignIn = onOneDriveSignIn,
                         onOneDriveRefresh = cloudViewModel::refreshOneDrive,
                         onOneDriveSignOut = cloudViewModel::signOutOneDrive,
+                        onOpenCloudDetail = onOpenCloudDetail,
                     )
                 }
             }
@@ -197,6 +201,7 @@ fun CloudSettingPage(
                 onOneDriveSignIn = onOneDriveSignIn,
                 onOneDriveRefresh = cloudViewModel::refreshOneDrive,
                 onOneDriveSignOut = cloudViewModel::signOutOneDrive,
+                onOpenCloudDetail = onOpenCloudDetail,
             )
         }
     }
@@ -213,6 +218,7 @@ private fun CloudSettingContent(
     onOneDriveSignIn: () -> Unit,
     onOneDriveRefresh: () -> Unit,
     onOneDriveSignOut: () -> Unit,
+    onOpenCloudDetail: (CloudProviderType) -> Unit,
 ) {
     val hasConnected = googleDriveState.isSignedIn || oneDriveState.isSignedIn
     val hasDisconnected = !googleDriveState.isSignedIn || !oneDriveState.isSignedIn
@@ -256,6 +262,7 @@ private fun CloudSettingContent(
                             errorMessage = googleDriveState.errorMessage,
                             onRefresh = onGoogleRefresh,
                             onSignOut = onGoogleSignOut,
+                            onClick = { onOpenCloudDetail(CloudProviderType.GOOGLE_DRIVE) },
                         )
                     }
                 } else {
@@ -275,6 +282,7 @@ private fun CloudSettingContent(
                             errorMessage = oneDriveState.errorMessage,
                             onRefresh = onOneDriveRefresh,
                             onSignOut = onOneDriveSignOut,
+                            onClick = { onOpenCloudDetail(CloudProviderType.ONEDRIVE) },
                         )
                     }
                 }
@@ -398,6 +406,7 @@ private fun ConnectedCloudProviderCard(
     errorMessage: String?,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
+    onClick: () -> Unit = {},
 ) {
     val usedFraction = if (totalSpace > 0L) {
         (usedSpace.toFloat() / totalSpace.toFloat()).coerceIn(0f, 1f)
@@ -408,6 +417,7 @@ private fun ConnectedCloudProviderCard(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        onClick = onClick,
     ) {
         Column(
             modifier = Modifier
@@ -482,6 +492,12 @@ private fun ConnectedCloudProviderCard(
                 IconButton(onClick = onSignOut) {
                     Icon(imageVector = Icons.AutoMirrored.Outlined.Logout, contentDescription = "退出登录")
                 }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = "查看云端文件",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
             LinearProgressIndicator(

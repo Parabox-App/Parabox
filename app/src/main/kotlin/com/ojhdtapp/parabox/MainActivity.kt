@@ -321,6 +321,20 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
+                    fun openCloudDetail(provider: com.ojhdtapp.parabox.domain.cloud.CloudProviderType) {
+                        if (menuBackStack.firstOrNull() != MenuRoute.FileList) {
+                            menuBackStack.clear()
+                            menuBackStack.add(MenuRoute.FileList)
+                        }
+                        val target = MenuRoute.CloudDetail(provider)
+                        if (menuBackStack.lastOrNull() != target) {
+                            if (menuBackStack.lastOrNull() is MenuRoute.CloudDetail) {
+                                menuBackStack.removeLastOrNull()
+                            }
+                            menuBackStack.add(target)
+                        }
+                    }
+
                     fun popMenuBack() {
                         if (menuBackStack.size > 1) {
                             menuBackStack.removeLastOrNull()
@@ -585,7 +599,19 @@ class MainActivity : AppCompatActivity() {
                                                         mainSharedState = mainSharedState,
                                                         layoutType = layoutType,
                                                         onOpenCloudSettings = { openSettings(com.ojhdtapp.parabox.ui.setting.Setting.CLOUD) },
+                                                        onOpenCloudDetail = ::openCloudDetail,
                                                         onMainSharedEvent = mainSharedViewModel::sendEvent,
+                                                    )
+                                                }
+
+                                                entry<MenuRoute.CloudDetail>(
+                                                    metadata = AppNavTransitions.menuTabMetadata(MenuTab.File),
+                                                ) { key ->
+                                                    com.ojhdtapp.parabox.ui.cloud.CloudServiceDetailPage(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        provider = key.provider,
+                                                        layoutType = LayoutType.NORMAL,
+                                                        onNavigateBack = ::popMenuBack,
                                                     )
                                                 }
 

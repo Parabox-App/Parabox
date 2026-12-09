@@ -36,6 +36,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -285,6 +286,8 @@ class OneDriveManager @Inject constructor(
             val usedSpace = quota?.optLong("used", 0L) ?: 0L
 
             val appFolderJson = runCatching {
+                fetchGraphJson(token, "${GRAPH_BASE_URL}me/drive/root:/Parabox")
+            }.getOrNull() ?: runCatching {
                 fetchGraphJson(token, "${GRAPH_BASE_URL}me/drive/special/approot")
             }.getOrNull()
             val appUsedSpace = appFolderJson?.optLong("size", 0L) ?: 0L
@@ -414,6 +417,130 @@ class OneDriveManager @Inject constructor(
             }
             scope.launch { refreshDriveInfo() }
             remoteItemId ?: throw IllegalStateException("OneDrive 上传完成但未返回文件 ID")
+        }
+    }
+
+    /**
+     * Lists all files uploaded by Parabox inside `/Parabox` on Microsoft OneDrive.
+     */
+    suspend fun listUploadedFiles(): Result<List<CloudFileItem>> = withContext(Dispatchers.IO) {
+        val token = authResult?.accessToken?.takeIf { it.isNotBlank() }
+            ?: return@withContext Result.failure(IllegalStateException("请先登录 Microsoft OneDrive"))
+
+        runCatching {
+            val items = mutableListOf<CloudFileItem>()
+            var nextUrl: String? =
+                "${GRAPH_BASE_URL}me/drive/root:/Parabox:/children?\$select=id,name,size,file,lastModifiedDateTime&\$orderby=lastModifiedDateTime%20desc&\$top=200"
+
+            while (!nextUrl.isNullOrBlank()) {
+                val req = Request.Builder()
+                    .url(nextUrl)
+                    .addHeader("Authorization", "Bearer $token")
+                    .get()
+                    .build()
+                val json = httpClient.newCall(req).execute().use { resp ->
+                    if (resp.code == 404) {
+                        return@runCatching emptyList()
+                    }
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("获取 OneDrive 文件列表失败 (HTTP ${resp.code})")
+                    }
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isBlank()) null else JSONObject(body)
+                } ?: break
+
+                val values = json.optJSONArray("value")
+                if (values != null) {
+                    for (i in 0 until values.length()) {
+                        val obj = values.optJSONObject(i) ?: continue
+                        val fileObj = obj.optJSONObject("file") ?: continue // skip folders
+                        val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
+                        val name = obj.optString("name").ifBlank { id }
+                        val size = obj.optLong("size", 0L)
+                        val mime = fileObj.optString("mimeType").ifBlank { "application/octet-stream" }
+                        val modifiedMs = CloudFileFilterHelper.parseIso8601ToEpochMillis(
+                            obj.optString("lastModifiedDateTime"),
+                        )
+                        items += CloudFileItem(
+                            id = id,
+                            name = name,
+                            sizeBytes = size,
+                            mimeType = mime,
+                            modifiedTimeMillis = modifiedMs,
+                            provider = CloudProviderType.ONEDRIVE,
+                        )
+                    }
+                }
+                nextUrl = json.optString("@odata.nextLink").takeIf { it.isNotBlank() }
+            }
+            items
+        }
+    }
+
+    /**
+     * Downloads a OneDrive file by [fileId] to [destFile] with streaming progress callbacks.
+     */
+    suspend fun downloadFile(
+        fileId: String,
+        destFile: File,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val token = authResult?.accessToken?.takeIf { it.isNotBlank() }
+            ?: return@withContext Result.failure(IllegalStateException("请先登录 Microsoft OneDrive"))
+
+        runCatching {
+            destFile.parentFile?.mkdirs()
+            val req = Request.Builder()
+                .url("${GRAPH_BASE_URL}me/drive/items/$fileId/content")
+                .addHeader("Authorization", "Bearer $token")
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("OneDrive 下载失败 (HTTP ${resp.code})")
+                }
+                val body = resp.body ?: throw IllegalStateException("OneDrive 返回空响应")
+                val totalBytes = body.contentLength().coerceAtLeast(0L)
+                var downloaded = 0L
+                val buffer = ByteArray(64 * 1024)
+                body.byteStream().use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            onProgress(downloaded, maxOf(totalBytes, downloaded))
+                        }
+                    }
+                }
+                val finalSize = destFile.length()
+                onProgress(finalSize, maxOf(totalBytes, finalSize))
+            }
+            destFile
+        }
+    }
+
+    /**
+     * Deletes a OneDrive file by [fileId] and refreshes quota statistics.
+     */
+    suspend fun deleteFile(fileId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val token = authResult?.accessToken?.takeIf { it.isNotBlank() }
+            ?: return@withContext Result.failure(IllegalStateException("请先登录 Microsoft OneDrive"))
+
+        runCatching {
+            val req = Request.Builder()
+                .url("${GRAPH_BASE_URL}me/drive/items/$fileId")
+                .addHeader("Authorization", "Bearer $token")
+                .delete()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 404) {
+                    throw IllegalStateException("OneDrive 删除失败 (HTTP ${resp.code})")
+                }
+            }
+            scope.launch { refreshDriveInfo() }
+            Unit
         }
     }
 

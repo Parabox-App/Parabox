@@ -18,6 +18,8 @@ import com.ojhdtapp.parabox.data.local.entity.TransferDirection
 import com.ojhdtapp.parabox.data.local.entity.TransferMediaType
 import com.ojhdtapp.parabox.data.local.entity.TransferStatus
 import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
+import com.ojhdtapp.parabox.domain.cloud.CloudFileCategory
+import com.ojhdtapp.parabox.domain.cloud.CloudFileItem
 import com.ojhdtapp.parabox.domain.cloud.GoogleDriveManager
 import com.ojhdtapp.parabox.domain.cloud.OneDriveManager
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
@@ -165,6 +167,26 @@ class TransferManager @Inject constructor(
         database.transferTaskDao.upsert(entity)
         scheduleFileDownloadWorker(taskId)
         return entity
+    }
+
+    suspend fun enqueueCloudFileDownload(item: CloudFileItem): TransferTaskEntity {
+        val mediaType = when (item.category) {
+            CloudFileCategory.VIDEO -> TransferMediaType.VIDEO
+            CloudFileCategory.IMAGE -> TransferMediaType.IMAGE
+            else -> TransferMediaType.FILE
+        }
+        return enqueueDownload(
+            resourceInfo = ParaboxResourceInfo.ParaboxRemoteInfo.DriveRemoteInfo(
+                uuid = item.id,
+                cloudPath = "/Parabox/${item.name}",
+                driveType = item.provider.serviceCode,
+            ),
+            fileName = item.name,
+            fileSize = item.sizeBytes,
+            mimeType = item.mimeType,
+            mediaType = mediaType,
+            connectionName = item.provider.displayName,
+        )
     }
 
     suspend fun enqueueGoogleDriveUpload(

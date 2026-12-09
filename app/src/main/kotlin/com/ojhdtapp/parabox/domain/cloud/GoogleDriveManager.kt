@@ -287,6 +287,61 @@ class GoogleDriveManager @Inject constructor(
         }
     }
 
+    /**
+     * Lists all non-folder files uploaded by Parabox inside the `"Parabox"` folder on Google Drive.
+     */
+    suspend fun listUploadedFiles(): Result<List<CloudFileItem>> = withContext(Dispatchers.IO) {
+        val drive = getDriveService()
+            ?: return@withContext Result.failure(IllegalStateException("请先登录 Google Drive"))
+
+        runCatching {
+            val folderId = _state.value.workFolderId?.takeIf { it.isNotBlank() }
+                ?: ensureWorkFolderId(drive)
+                ?: return@runCatching emptyList()
+
+            val items = mutableListOf<CloudFileItem>()
+            var pageToken: String? = null
+            do {
+                val result = drive.files().list()
+                    .setQ("'$folderId' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'")
+                    .setSpaces("drive")
+                    .setOrderBy("modifiedTime desc")
+                    .setPageSize(100)
+                    .setFields("nextPageToken, files(id, name, mimeType, size, modifiedTime, thumbnailLink)")
+                    .setPageToken(pageToken)
+                    .execute()
+                result.files?.forEach { f ->
+                    val id = f.id?.takeIf { it.isNotBlank() } ?: return@forEach
+                    items += CloudFileItem(
+                        id = id,
+                        name = f.name.orEmpty().ifBlank { id },
+                        sizeBytes = f.getSize() ?: 0L,
+                        mimeType = f.mimeType.orEmpty().ifBlank { "application/octet-stream" },
+                        modifiedTimeMillis = f.modifiedTime?.value ?: 0L,
+                        provider = CloudProviderType.GOOGLE_DRIVE,
+                        thumbnailUrl = f.thumbnailLink?.takeIf { it.isNotBlank() },
+                    )
+                }
+                pageToken = result.nextPageToken
+            } while (!pageToken.isNullOrBlank())
+            items
+        }
+    }
+
+    /**
+     * Permanently deletes a file from Google Drive by [fileId] and refreshes quota statistics.
+     */
+    suspend fun deleteFile(fileId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val drive = getDriveService()
+            ?: return@withContext Result.failure(IllegalStateException("请先登录 Google Drive"))
+
+        runCatching {
+            drive.files().delete(fileId).execute()
+            scope.launch { refreshDriveInfo() }
+            Unit
+        }
+    }
+
     private fun getDriveService(): Drive? {
         val account = runCatching { GoogleSignIn.getLastSignedInAccount(context) }.getOrNull() ?: return null
         val credential = GoogleAccountCredential.usingOAuth2(

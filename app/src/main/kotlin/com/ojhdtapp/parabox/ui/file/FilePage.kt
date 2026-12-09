@@ -176,6 +176,7 @@ fun FilePage(
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
     onOpenCloudSettings: () -> Unit = {},
+    onOpenCloudDetail: (com.ojhdtapp.parabox.domain.cloud.CloudProviderType) -> Unit = {},
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
     val context = LocalContext.current
@@ -500,6 +501,7 @@ fun FilePage(
                             horizontalPadding = 16.dp,
                             cardColor = rightCardColor,
                             onOpenCloudSettings = onOpenCloudSettings,
+                            onOpenCloudDetail = onOpenCloudDetail,
                             onEvent = viewModel::onEvent,
                         )
                         workTransferSection(
@@ -537,6 +539,7 @@ fun FilePage(
                     horizontalPadding = horizontalPadding,
                     cardColor = cardColor,
                     onOpenCloudSettings = onOpenCloudSettings,
+                    onOpenCloudDetail = onOpenCloudDetail,
                     onEvent = viewModel::onEvent,
                 )
                 workTransferSection(
@@ -572,6 +575,7 @@ private fun LazyListScope.workCloudSection(
     horizontalPadding: Dp,
     cardColor: Color,
     onOpenCloudSettings: () -> Unit,
+    onOpenCloudDetail: (com.ojhdtapp.parabox.domain.cloud.CloudProviderType) -> Unit,
     onEvent: (FilePageEvent) -> Unit,
 ) {
     item(key = "section_cloud_header") {
@@ -661,7 +665,7 @@ private fun LazyListScope.workCloudSection(
                         isRefreshing = state.googleDrive.isRefreshing,
                         errorMessage = state.googleDrive.errorMessage,
                         onRefreshClick = { onEvent(FilePageEvent.RefreshGoogleDrive) },
-                        onCardClick = onOpenCloudSettings,
+                        onCardClick = { onOpenCloudDetail(com.ojhdtapp.parabox.domain.cloud.CloudProviderType.GOOGLE_DRIVE) },
                     )
                 }
             } else {
@@ -681,7 +685,7 @@ private fun LazyListScope.workCloudSection(
                         isRefreshing = state.oneDrive.isRefreshing,
                         errorMessage = state.oneDrive.errorMessage,
                         onRefreshClick = { onEvent(FilePageEvent.RefreshOneDrive) },
-                        onCardClick = onOpenCloudSettings,
+                        onCardClick = { onOpenCloudDetail(com.ojhdtapp.parabox.domain.cloud.CloudProviderType.ONEDRIVE) },
                     )
                 }
             }

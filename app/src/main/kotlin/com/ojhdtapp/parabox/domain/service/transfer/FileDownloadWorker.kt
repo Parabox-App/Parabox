@@ -54,6 +54,7 @@ class FileDownloadWorker(
     private val database: AppDatabase get() = entryPoint.database()
     private val extensionManager: ExtensionManager get() = entryPoint.extensionManager()
     private val googleDriveManager: GoogleDriveManager get() = entryPoint.googleDriveManager()
+    private val oneDriveManager: OneDriveManager get() = entryPoint.oneDriveManager()
     private val fileUtil: FileUtil get() = entryPoint.fileUtil()
     private val notificationUtil: NotificationUtil get() = entryPoint.notificationUtil()
 
@@ -228,11 +229,26 @@ class FileDownloadWorker(
                 }
             }
             is ParaboxResourceInfo.ParaboxRemoteInfo.DriveRemoteInfo -> {
-                val res = googleDriveManager.downloadFile(
-                    fileId = effectiveInfo.uuid,
-                    destFile = partFile,
-                    onProgress = { _, _ -> },
-                )
+                val res = when (effectiveInfo.driveType) {
+                    OneDriveManager.SERVICE_CODE -> oneDriveManager.downloadFile(
+                        fileId = effectiveInfo.uuid,
+                        destFile = partFile,
+                        onProgress = { downloaded, total ->
+                            kotlinx.coroutines.runBlocking {
+                                onProgress(downloaded, total)
+                            }
+                        },
+                    )
+                    else -> googleDriveManager.downloadFile(
+                        fileId = effectiveInfo.uuid,
+                        destFile = partFile,
+                        onProgress = { downloaded, total ->
+                            kotlinx.coroutines.runBlocking {
+                                onProgress(downloaded, total)
+                            }
+                        },
+                    )
+                }
                 res.getOrThrow()
             }
             is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> {
