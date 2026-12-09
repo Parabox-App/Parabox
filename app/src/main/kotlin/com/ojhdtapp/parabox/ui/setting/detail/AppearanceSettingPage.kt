@@ -681,7 +681,7 @@ private fun Content(
                 Column {
                     val enableBgMonet = mainSharedState.datastore.enableChatBackgroundMonet
                     SettingItem(
-                        title = "背景图 Monet 主题色",
+                        title = "根据聊天背景生成应用色彩",
                         subTitle = "根据选择的背景图片生成并应用 Monet 动态主题色",
                         selected = false,
                         layoutType = layoutType,
@@ -717,8 +717,8 @@ private fun Content(
                     }
                     val enableBgBlur = mainSharedState.datastore.enableChatBackgroundBlur
                     SettingItem(
-                        title = "标题栏与输入栏透明模糊",
-                        subTitle = "在自定义背景下对聊天页顶栏和输入栏应用毛玻璃效果",
+                        title = "UI组件毛玻璃效果",
+                        subTitle = "对聊天页顶栏和输入栏应用毛玻璃效果",
                         selected = false,
                         layoutType = layoutType,
                         trailingIcon = {
