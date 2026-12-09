@@ -4,5 +4,5 @@ import com.ojhdtapp.parabox.data.local.ConnectionInfo
 
 data class ContactWithExtensionInfo(
     val contact: Contact,
-    val connectionInfo: ConnectionInfo
+    val connectionInfo: ConnectionInfo?
 )

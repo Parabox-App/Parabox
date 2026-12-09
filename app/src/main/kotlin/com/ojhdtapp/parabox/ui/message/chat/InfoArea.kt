@@ -803,7 +803,7 @@ fun InfoContactArea(
                     lastName = (index - 1).takeIf { it >= 0 }
                         ?.let { contactLazyPagingItems.peek(it) }?.contact?.name,
                     avatarModel = item.contact.avatar.getModel(),
-                    extName = item.connectionInfo.alias,
+                    extName = item.connectionInfo?.alias.orEmpty(),
                 ) {
                     onShowContactDetail(item)
                 }

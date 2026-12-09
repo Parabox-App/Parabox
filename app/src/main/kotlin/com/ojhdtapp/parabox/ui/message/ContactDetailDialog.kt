@@ -208,50 +208,52 @@ fun ContactDetailDialog(
                             }
                             Spacer(modifier = Modifier.height(24.dp))
 
-                            Card(
-                                onClick = {},
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        modifier = Modifier.padding(16.dp),
-                                        imageVector = Icons.Outlined.LibraryAdd,
-                                        contentDescription = "extension source"
-                                    )
-                                    Text(text = "源信息", style = MaterialTheme.typography.titleMedium)
-                                }
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                            contactDetailDialogState.contactWithExtensionInfo.connectionInfo?.let { connectionInfo ->
+                                Card(
+                                    onClick = {},
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
                                 ) {
-                                    Column {
-                                        Text(
-                                            text = contactDetailDialogState.contactWithExtensionInfo.connectionInfo.name,
-                                            maxLines = 1
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            modifier = Modifier.padding(16.dp),
+                                            imageVector = Icons.Outlined.LibraryAdd,
+                                            contentDescription = "extension source"
                                         )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = contactDetailDialogState.contactWithExtensionInfo.connectionInfo.pkg,
-                                            maxLines = 1,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Text(text = "源信息", style = MaterialTheme.typography.titleMedium)
                                     }
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
-                                        Text(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            text = contactDetailDialogState.contactWithExtensionInfo.connectionInfo.alias,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1
-                                        )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = connectionInfo.name,
+                                                maxLines = 1
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = connectionInfo.pkg,
+                                                maxLines = 1,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.weight(1f))
+                                        Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
+                                            Text(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                text = connectionInfo.alias,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(8.dp))
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
                             Card(
                                 onClick = {},
                                 modifier = Modifier

@@ -90,8 +90,8 @@ fun ContactListItemRow(
     )
 
     val contact = contactWithExtensionInfo.contact
-    val connectionLabel = contactWithExtensionInfo.connectionInfo.alias
-        .ifBlank { contactWithExtensionInfo.connectionInfo.name }
+    val connectionLabel = contactWithExtensionInfo.connectionInfo
+        ?.let { it.alias.ifBlank { it.name } }.orEmpty()
 
     Surface(
         modifier = modifier.fillMaxWidth(),
