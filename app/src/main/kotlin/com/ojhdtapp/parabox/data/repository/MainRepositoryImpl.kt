@@ -100,7 +100,7 @@ class MainRepositoryImpl @Inject constructor(
                 var originalChatType: Int = msg.chat.type
 
                 db.withTransaction {
-                    val chatEntity = buildChatEntity(msg, info)
+                    val chatEntity = buildChatEntity(msg.chat, info.pkg, info.connectionId)
                     resolvedChatId = db.chatDao.checkChat(chatEntity.pkg, info.connectionId, chatEntity.uid)
                         ?: db.chatDao.insertChat(chatEntity)
 
@@ -369,7 +369,7 @@ class MainRepositoryImpl @Inject constructor(
                 }
 
                 for (msg in finalToInsert) {
-                    val chatEntity = buildChatEntity(msg, info)
+                    val chatEntity = buildChatEntity(msg.chat, info.pkg, info.connectionId)
                     val resolvedChatId = chatIdByUid[chatEntity.uid]
                         ?: (db.chatDao.checkChat(chatEntity.pkg, info.connectionId, chatEntity.uid)
                             ?: db.chatDao.insertChat(chatEntity)).also { id ->

@@ -35,6 +35,7 @@ import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ImageUtil.getCircledBitmap
 import com.ojhdtapp.parabox.data.local.AppDatabase
 import com.ojhdtapp.parabox.data.local.ConnectionInfo
+import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.receiver.MarkAsReadReceiver
@@ -275,6 +276,11 @@ class NotificationUtil @Inject constructor(
             val drained = pendingEntriesByChat.remove(chatId) ?: return@launch
             if (drained.isEmpty()) return@launch
             notifyMutex.withLock {
+                val chat = database.chatDao.getChatByIdWithoutObserve(chatId) ?: return@withLock
+                if (!chat.isNotificationEnabled) {
+                    scheduleShortcutUpdate()
+                    return@withLock
+                }
                 // Append intermediate messages to tempMessageMap without decoding bitmaps until the final post
                 val last = drained.last()
                 if (drained.size > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -300,7 +306,7 @@ class NotificationUtil @Inject constructor(
                 sendNewMessageNotificationInternal(
                     messageId = last.messageId,
                     contactId = last.contactId,
-                    chatId = chatId,
+                    chat = chat.toChat(),
                     connectionInfo = last.connectionInfo,
                     fromChat = false,
                 )
@@ -316,20 +322,21 @@ class NotificationUtil @Inject constructor(
         fromChat: Boolean = false,
     ) {
         notifyMutex.withLock {
-            sendNewMessageNotificationInternal(messageId, contactId, chatId, connectionInfo, fromChat)
+            val chat = database.chatDao.getChatByIdWithoutObserve(chatId) ?: return@withLock
+            if (!fromChat && !chat.isNotificationEnabled) return@withLock
+            sendNewMessageNotificationInternal(messageId, contactId, chat.toChat(), connectionInfo, fromChat)
         }
     }
 
     private suspend fun sendNewMessageNotificationInternal(
         messageId: Long,
         contactId: Long,
-        chatId: Long,
+        chat: Chat,
         connectionInfo: ConnectionInfo,
-        fromChat: Boolean = false,
+        fromChat: Boolean,
     ) {
         val message = database.messageDao.getMessageById(messageId)?.toMessage() ?: return
         val contact = database.contactDao.getContactById(contactId)?.toContact() ?: return
-        val chat = database.chatDao.getChatByIdWithoutObserve(chatId)?.toChat() ?: return
         val channelId = "${connectionInfo.pkg}_${connectionInfo.connectionId}_${connectionInfo.alias}"
         createNotificationChannel(
             channelId = channelId,

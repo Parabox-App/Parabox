@@ -28,3 +28,9 @@ include(":Parabox Development Kit")
 include(":app:hidden-api")
 include(":extensionDemo")
 include(":extensionTdlib")
+if (file("extensionQq").exists()) {
+    include(":extensionQq")
+}
+if (file("extensionWechat").exists()) {
+    include(":extensionWechat")
+}
