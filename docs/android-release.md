@@ -1,6 +1,8 @@
 # Android 自动发布
 
-[Android Release 工作流](../.github/workflows/android-release.yml)监听 `v2` 的推送。只有推送所指向的提交确实由合入 `v2` 的 PR 产生，才会构建和发布。在 **Settings → Secrets and variables → Actions** 配置发布签名，再把工作流合入仓库。
+[Android Release 工作流](../.github/workflows/android-release.yml)监听 `v2` 的推送。只有推送所指向的提交确实由合入 `v2` 的 PR 产生，才会构建和发布。在 **Settings → Environments → release** 下配置签名 Secrets，再把工作流合入仓库。作业默认绑定 `release` 环境，也支持已有的仓库级 Secrets。
+
+使用其他 Environment 名称时，在 **Settings → Secrets and variables → Actions → Variables** 新建仓库变量 `PARABOX_RELEASE_ENVIRONMENT`，填写该环境名称。该变量须位于仓库级，工作流用它选择环境。若环境限制部署分支，请允许 `v2`。若配置了 Required reviewers，发布作业会等待审批后运行。
 
 | Secret | 用途 |
 | --- | --- |
@@ -15,12 +17,13 @@
 
 已分发的 APK 应继续使用原来的签名证书，这样用户才能覆盖安装。两个模块使用同一把密钥时，可以为两个模块填写同样的 Secret 值。
 
-在 Actions 的 **Variables** 中设置 `PLAY_UPLOAD_CERT_SHA256`，值取自 Play Console「应用完整性」中的上传密钥证书指纹。工作流会核对 AAB 的签名者。若要复用 GitHub App APK 的密钥库，先确认证书指纹与 Play 上传证书一致。
+在 **Settings → Environments → release → Environment variables** 中配置下表变量。使用其他环境名称时，在相应环境下配置。工作流在步骤执行时读取这些值，此时环境变量已可用。
 
-## 可选的仓库变量
+## Environment variables
 
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
+| `PLAY_UPLOAD_CERT_SHA256` | 必填 | Play Console「应用完整性」中的上传密钥证书 SHA-256，工作流会核对 AAB 的签名者 |
 | `PARABOX_RELEASE_VERSION_BASE` | `2.0.0` | 版本名的主、次、修订号。工作流追加 `-alpha.<运行编号>` |
 | `PARABOX_RELEASE_VERSION_CODE_OFFSET` | `100000` | 两个模块的 `versionCode` 起点。实际值为偏移量加运行编号，应大于已发布的最高版本号 |
 

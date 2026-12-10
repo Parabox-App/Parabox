@@ -10,13 +10,13 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-24.04
+    environment:
+      name: ${{ vars.PARABOX_RELEASE_ENVIRONMENT || 'release' }}
     timeout-minutes: 45
     permissions:
       contents: write
       pull-requests: read
     env:
-      VERSION_BASE: ${{ vars.PARABOX_RELEASE_VERSION_BASE || '2.0.0' }}
-      VERSION_CODE_OFFSET: ${{ vars.PARABOX_RELEASE_VERSION_CODE_OFFSET || '100000' }}
       BUILD_TOOLS_VERSION: '36.0.0'
       MERGE_SHA: ${{ github.sha }}
       SKIP_PUBLISH: 'false'
@@ -51,6 +51,8 @@ jobs:
         if: env.SKIP_PUBLISH != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_BASE: ${{ vars.PARABOX_RELEASE_VERSION_BASE || '2.0.0' }}
+          VERSION_CODE_OFFSET: ${{ vars.PARABOX_RELEASE_VERSION_CODE_OFFSET || '100000' }}
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$MERGE_SHA" refs/remotes/origin/v2
