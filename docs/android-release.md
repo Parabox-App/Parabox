@@ -1,6 +1,6 @@
 # Android 自动发布
 
-[Android Release 工作流](../.github/workflows/android-release.yml)在 PR 合入 `v2` 时运行。先把工作流合入仓库，再在 **Settings → Secrets and variables → Actions** 配置发布签名。
+[Android Release 工作流](../.github/workflows/android-release.yml)监听 `v2` 的推送。只有推送所指向的提交确实由合入 `v2` 的 PR 产生，才会构建和发布。在 **Settings → Secrets and variables → Actions** 配置发布签名，再把工作流合入仓库。
 
 | Secret | 用途 |
 | --- | --- |
