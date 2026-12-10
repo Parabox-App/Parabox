@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: write
@@ -85,11 +85,21 @@ jobs:
           java-version: '21'
           cache: gradle
 
+      - name: Set up Android SDK
+        if: env.SKIP_PUBLISH != 'true'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;${{ env.BUILD_TOOLS_VERSION }}'
+          log-accepted-android-sdk-licenses: 'false'
+
       - name: Build release APKs and Play App Bundle
         if: env.SKIP_PUBLISH != 'true'
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-35" "platforms;android-36" "build-tools;$BUILD_TOOLS_VERSION"
+          command -v sdkmanager
+          for tool in aapt aapt2 apksigner zipalign; do
+            test -x "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/$tool"
+          done
           version_args=("-PparaboxReleaseVersionCode=$VERSION_CODE" "-PparaboxReleaseVersionName=$VERSION_NAME")
           ./gradlew --no-daemon :app:assembleRelease :extensionTdlib:assembleRelease "${version_args[@]}"
           ./gradlew --no-daemon :app:bundleRelease -PparaboxPlayBundle=true "${version_args[@]}"
@@ -188,11 +198,12 @@ jobs:
         if: env.SKIP_PUBLISH != 'true'
         run: |
           set -euo pipefail
+          umask 077
           tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
           checks=$(mktemp -d)
           trap 'rm -rf -- "$checks"' EXIT
           bundletool="$checks/bundletool.jar"
-          curl --fail --silent --show-error --location --retry 3 \
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 30 --max-time 300 \
             https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
             --output "$bundletool"
           printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$bundletool" |
@@ -217,8 +228,12 @@ jobs:
           PY
           java -jar "$bundletool" dump config --bundle="$bundle" > "$checks/config.txt"
           grep -q PAGE_ALIGNMENT_16K "$checks/config.txt"
+          keytool -genkeypair -keystore "$checks/validation.p12" -storetype PKCS12 \
+            -alias validation -storepass android -keypass android \
+            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Bundle validation"
           java -jar "$bundletool" build-apks --bundle="$bundle" --output="$checks/test.apks" \
-            --mode=universal --aapt2="$tools/aapt2"
+            --mode=universal --aapt2="$tools/aapt2" --ks="$checks/validation.p12" \
+            --ks-key-alias=validation --ks-pass=pass:android --key-pass=pass:android
           unzip -p "$checks/test.apks" universal.apk > "$checks/universal.apk"
           "$tools/zipalign" -c -P 16 4 "$checks/universal.apk"
 
