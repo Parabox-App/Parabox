@@ -1,8 +1,7 @@
 name: Android Release
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [v2]
 
 permissions:
@@ -10,27 +9,46 @@ permissions:
 
 jobs:
   release:
-    if: github.event.pull_request.merged
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: write
+      pull-requests: read
     env:
       VERSION_BASE: ${{ vars.PARABOX_RELEASE_VERSION_BASE || '2.0.0' }}
       VERSION_CODE_OFFSET: ${{ vars.PARABOX_RELEASE_VERSION_CODE_OFFSET || '100000' }}
       BUILD_TOOLS_VERSION: '36.0.0'
-      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      MERGE_SHA: ${{ github.sha }}
       SKIP_PUBLISH: 'false'
 
     steps:
+      - name: Confirm push was caused by a merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            pulls=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$MERGE_SHA/pulls")
+            if jq -e --arg sha "$MERGE_SHA" \
+              'any(.[][]; .base.ref == "v2" and .merged_at != null and .merge_commit_sha == $sha)' \
+              <<< "$pulls" > /dev/null; then
+              exit 0
+            fi
+            if (( attempt < 3 )); then sleep 5; fi
+          done
+          echo "No merged PR to v2 for $MERGE_SHA. Skipping release."
+          echo "SKIP_PUBLISH=true" >> "$GITHUB_ENV"
+
       # Build only the merged revision already on the release branch.
       - uses: actions/checkout@v6
+        if: env.SKIP_PUBLISH != 'true'
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Resolve release version
+        if: env.SKIP_PUBLISH != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
