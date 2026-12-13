@@ -1,0 +1,35 @@
+<resources>
+    <string name="setup_welcome">歡迎使用 Parabox</string>
+    <string name="setup_intro">把不同平台的對話，放在一起。</string>
+    <string name="setup_start">開始</string>
+    <string name="setup_skip">略過設定</string>
+    <string name="setup_skip_body">你可以稍後在設定中連接帳戶和調整偏好。</string>
+    <string name="setup_extensions">連接你的訊息平台</string>
+    <string name="setup_ext_body">選擇擴充功能並登入，稍後也可以新增更多帳戶。</string>
+    <string name="setup_empty">請先安裝來源可信的 Parabox 擴充功能，再重新整理列表。</string>
+    <string name="setup_later">稍後再說</string>
+    <string name="setup_notify">不錯過重要訊息</string>
+    <string name="setup_notify_body">即使沒有開啟 Parabox，也能收到新訊息提示。</string>
+    <string name="setup_allow">允許通知</string>
+    <string name="setup_settings">前往設定</string>
+    <string name="setup_battery">保持訊息連接</string>
+    <string name="setup_battery_body">電池最佳化可能導致訊息延遲。允許 Parabox 在背景執行有助於擴充功能保持連接，亦可能增加耗電量。</string>
+    <string name="setup_power">設定背景執行</string>
+    <string name="setup_appearance">打造你的 Parabox</string>
+    <string name="setup_finish">一切就緒</string>
+    <string name="setup_enter">進入 Parabox</string>
+    <string name="setup_count">已設定 %1$d 個訊息平台</string>
+    <string name="setup_none">隨時可以在設定中新增帳戶。</string>
+    <string name="setup_failed">儲存失敗，請重試。</string>
+    <string name="setup_unavailable">此裝置無法開啟該設定。</string>
+    <string name="setup_login_error">無法載入登入步驟，請返回重試。</string>
+    <string name="setup_classic">標準</string>
+    <string name="setup_floating">懸浮</string>
+    <string name="setup_light">淺色</string>
+    <string name="setup_dark">深色</string>
+    <string name="setup_system">跟隨系統</string>
+    <string name="setup_replay">重新體驗引導</string>
+    <string name="setup_return">返回設定</string>
+    <string name="setup_notify_on">已允許通知</string>
+    <string name="setup_power_on">已允許背景執行</string>
+</resources>

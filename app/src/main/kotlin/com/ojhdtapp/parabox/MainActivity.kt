@@ -6,6 +6,8 @@ import com.ojhdtapp.parabox.ui.file.FilePage
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import com.ojhdtapp.parabox.ui.guide.GuideHost
+import com.ojhdtapp.parabox.ui.guide.GuideViewModel
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -40,6 +42,9 @@ import androidx.window.core.layout.WindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,7 +143,11 @@ import com.ojhdtapp.parabox.ui.theme.LocalFontSize
 import com.ojhdtapp.parabox.ui.theme.isDarkTheme
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxCloudService
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -164,9 +173,58 @@ class MainActivity : AppCompatActivity() {
     private lateinit var extensionServiceConnection: ExtensionServiceConnection
     private lateinit var playAppUpdateUtil: PlayAppUpdateUtil
 
+    private sealed interface PendingChatLaunch {
+        val token: Long
+
+        data class ByChatId(
+            val chatId: Long,
+            override val token: Long = System.nanoTime(),
+        ) : PendingChatLaunch
+
+        data class ByPlatformKey(
+            val pkg: String,
+            val connectionId: Long,
+            val chatUid: String,
+            override val token: Long = System.nanoTime(),
+        ) : PendingChatLaunch
+    }
+
+    private val pendingChatLaunch = MutableStateFlow<PendingChatLaunch?>(null)
+
+    private fun extractPendingChatLaunch(intent: Intent?): PendingChatLaunch? {
+        if (intent == null) return null
+        val data = intent.data
+        if (data?.scheme == "parabox" && data.host == "chat") {
+            val chatId = data.lastPathSegment?.toLongOrNull()
+            if (chatId != null && chatId > 0L) {
+                return PendingChatLaunch.ByChatId(chatId)
+            }
+        }
+        val extraChatId = intent.getLongExtra(NotificationUtil.EXTRA_CHAT_ID, -1L)
+        if (extraChatId > 0L) {
+            return PendingChatLaunch.ByChatId(extraChatId)
+        }
+        val pkg = intent.getStringExtra(NotificationUtil.EXTRA_CHAT_PKG).orEmpty()
+        val connectionId = intent.getLongExtra(NotificationUtil.EXTRA_CONNECTION_ID, -1L)
+        val chatUid = intent.getStringExtra(NotificationUtil.EXTRA_CHAT_UID).orEmpty()
+        if (pkg.isNotBlank() && connectionId > 0L && chatUid.isNotBlank()) {
+            return PendingChatLaunch.ByPlatformKey(pkg, connectionId, chatUid)
+        }
+        return null
+    }
+
+    private fun consumeNotificationIntent(intent: Intent?) {
+        extractPendingChatLaunch(intent)?.let { request ->
+            pendingChatLaunch.value = request
+        }
+    }
+
     @OptIn(ExperimentalMaterial3AdaptiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null || savedInstanceState.getBoolean("pendingChat")) {
+            consumeNotificationIntent(intent)
+        }
         extensionServiceConnection = ExtensionServiceConnection(baseContext)
         lifecycle.addObserver(extensionServiceConnection)
         lifecycle.addObserver(notificationUtil)
@@ -217,6 +275,14 @@ class MainActivity : AppCompatActivity() {
 
         window.decorView.setViewTreeNavigationEventDispatcherOwner(this)
 
+        val guideModel = androidx.lifecycle.ViewModelProvider(this)[GuideViewModel::class.java]
+        window.decorView.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (guideModel.state.value.loading) return false
+                window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
         setContent {
             val mainSharedViewModel = hiltViewModel<MainSharedViewModel>()
             val messagePageViewModel = hiltViewModel<MessagePageViewModel>()
@@ -266,6 +332,21 @@ class MainActivity : AppCompatActivity() {
                         LocalCloudService provides cloudService,
                     ),
                 ) {
+                    val guide by guideModel.state.collectAsStateWithLifecycle()
+                    if (guide.loading) return@CompositionLocalProvider
+                    val homeAlpha = remember { Animatable(if (guide.stack.isEmpty()) 1f else 0f) }
+                    val navigationState = rememberSaveableStateHolder()
+                    if (guide.stack.isNotEmpty()) {
+                        val settings by settingPageViewModel.uiState.collectAsStateWithLifecycle()
+                        GuideHost(guideModel, guide, settings, mainSharedState,
+                            settingPageViewModel::sendEvent, mainSharedViewModel::sendEvent)
+                        return@CompositionLocalProvider
+                    }
+                    LaunchedEffect(homeAlpha) {
+                        if (homeAlpha.value < 1f) homeAlpha.animateTo(1f)
+                    }
+                    // Keep the settings destination, scroll position and menu stack during a replay.
+                    navigationState.SaveableStateProvider("appNavigation") {
                     val rootBackStack = rememberNavBackStack(RootRoute.Main)
                     val menuBackStack = rememberNavBackStack(MenuRoute.MessageList)
                     val lifecycleOwner = LocalLifecycleOwner.current
@@ -355,6 +436,40 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
+                    // Handle notification / shortcut deep-links into a specific conversation
+                    LaunchedEffect(Unit) {
+                        pendingChatLaunch.filterNotNull().collect { request ->
+                            pendingChatLaunch.value = null
+                            val chatEntity = withContext(Dispatchers.IO) {
+                                when (request) {
+                                    is PendingChatLaunch.ByChatId -> {
+                                        appDatabase.chatDao.getChatByIdWithoutObserve(request.chatId)
+                                    }
+                                    is PendingChatLaunch.ByPlatformKey -> {
+                                        val resolvedId = appDatabase.chatDao.checkChat(
+                                            pkg = request.pkg,
+                                            extensionId = request.connectionId,
+                                            uid = request.chatUid,
+                                        )
+                                        resolvedId?.let { appDatabase.chatDao.getChatByIdWithoutObserve(it) }
+                                    }
+                                }
+                            }
+                            if (chatEntity != null) {
+                                val chat = chatEntity.toChat()
+                                if (mainSharedState.search.isActive) {
+                                    mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(false))
+                                }
+                                while (rootBackStack.size > 1) {
+                                    rootBackStack.removeLastOrNull()
+                                }
+                                notificationUtil.clearNotification(chat.chatId.toInt())
+                                messagePageViewModel.sendEvent(MessagePageEvent.LoadMessage(chat))
+                                openChatDetail()
+                            }
+                        }
+                    }
+
                     // Global shared navigation effects
                     LaunchedEffect(Unit) {
                         mainSharedViewModel.uiEffect
@@ -397,15 +512,6 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     // Global Predictive Back Dialogs & M3 ModalBottomSheet
-                    ChatPickerDialog(
-                        openDialog = mainSharedState.chatPicker.showDialog,
-                        data = mainSharedState.chatPicker.result,
-                        query = mainSharedState.chatPicker.query,
-                        onQueryChange = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatQueryInput(it)) },
-                        loadState = mainSharedState.chatPicker.loadState,
-                        onConfirm = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(it)) },
-                        onDismiss = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(null)) },
-                    )
                     ContactPickerDialog(
                         openDialog = mainSharedState.contactPicker.showDialog,
                         data = mainSharedState.contactPicker.result,
@@ -420,10 +526,6 @@ class MainActivity : AppCompatActivity() {
                         onConfirm = { start, end -> mainSharedViewModel.sendEvent(MainSharedEvent.PickDateRangeDone(start to end)) },
                         onDismiss = { mainSharedViewModel.sendEvent(MainSharedEvent.PickDateRangeDone(null)) },
                     )
-                    ContactDetailDialog(
-                        contactDetailDialogState = mainSharedState.contactDetailDialogState,
-                        onEvent = mainSharedViewModel::sendEvent,
-                    )
                     ChangeLogBottomSheet(
                         changeLogBottomSheetState = mainSharedState.changeLogBottomSheetState,
                         onEvent = mainSharedViewModel::sendEvent,
@@ -434,7 +536,7 @@ class MainActivity : AppCompatActivity() {
                     val showStatusBarBlur = mainSharedState.datastore.enableStatusBarBlur && !suppressStatusBarBlur
 
                     // Unified Root Navigation 3 NavDisplay (Main <-> Settings with M3 Predictive Back)
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = homeAlpha.value }) {
                     NavDisplay(
                         modifier = Modifier
                             .fillMaxSize()
@@ -709,6 +811,7 @@ class MainActivity : AppCompatActivity() {
                                     mainSharedViewModel = mainSharedViewModel,
                                     viewModel = settingPageViewModel,
                                     onExitSettings = ::exitSettings,
+                                    onOpenGuide = guideModel::replay,
                                 )
                             }
                         },
@@ -718,10 +821,29 @@ class MainActivity : AppCompatActivity() {
                         enabled = showStatusBarBlur,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
+                    ContactDetailDialog(
+                        contactDetailDialogState = mainSharedState.contactDetailDialogState,
+                        onEvent = mainSharedViewModel::sendEvent,
+                    )
+                    ChatPickerDialog(
+                        openDialog = mainSharedState.chatPicker.showDialog,
+                        data = mainSharedState.chatPicker.result,
+                        query = mainSharedState.chatPicker.query,
+                        onQueryChange = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatQueryInput(it)) },
+                        loadState = mainSharedState.chatPicker.loadState,
+                        onConfirm = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(it)) },
+                        onDismiss = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(null)) },
+                    )
+                    }
                     }
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("pendingChat", pendingChatLaunch.value != null)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onStop() {
@@ -739,9 +861,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         if (intent.data?.host == "update") {
             playAppUpdateUtil.completeUpdate()
+            return
         }
+        consumeNotificationIntent(intent)
     }
 
 }

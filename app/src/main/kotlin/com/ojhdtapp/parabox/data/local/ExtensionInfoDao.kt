@@ -12,6 +12,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ExtensionInfoDao {
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM connection_info_entity)
+            OR EXISTS(SELECT 1 FROM chat_entity)
+            OR EXISTS(SELECT 1 FROM contact_entity)
+            OR EXISTS(SELECT 1 FROM message_entity)
+            OR EXISTS(SELECT 1 FROM automation_rule_entity)
+    """)
+    suspend fun hasUserData(): Boolean
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertConnectionInfo(connectionInfo: ConnectionInfoEntity): Long
 

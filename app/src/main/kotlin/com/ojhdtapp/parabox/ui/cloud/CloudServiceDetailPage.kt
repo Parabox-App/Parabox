@@ -92,6 +92,9 @@ import com.ojhdtapp.parabox.domain.cloud.CloudFileSortOrder
 import com.ojhdtapp.parabox.domain.cloud.CloudProviderType
 import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
+import com.ojhdtapp.parabox.ui.setting.SettingDetailScaffold
+import com.ojhdtapp.parabox.ui.setting.SettingExpressiveColors
+import com.ojhdtapp.parabox.ui.setting.settingCardShape
 import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -217,101 +220,39 @@ fun CloudServiceDetailPage(
         }
     }
 
-    if (layoutType == LayoutType.SPLIT) {
-        Surface(
-            modifier = modifier
-                .fillMaxSize()
-                .systemBarsPadding(),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.surface,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = stringResource(R.string.file_cd_back),
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = provider.displayName,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(
-                            onClick = { viewModel.refreshFiles(isPullToRefresh = true) },
-                            enabled = !uiState.isLoading && !uiState.isRefreshing,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = stringResource(R.string.file_cd_refresh),
-                            )
-                        }
-                    }
-                    contentBody(Modifier.weight(1f).fillMaxWidth())
-                }
-            }
-        }
-    } else {
-        Scaffold(
-            modifier = modifier,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            modifier = Modifier.padding(start = 4.dp),
-                            text = provider.displayName,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = stringResource(R.string.file_cd_back),
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = { viewModel.refreshFiles(isPullToRefresh = true) },
-                            enabled = !uiState.isLoading && !uiState.isRefreshing,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = stringResource(R.string.file_cd_refresh),
-                            )
-                        }
-                    },
+    SettingDetailScaffold(
+        modifier = modifier,
+        title = provider.displayName,
+        layoutType = layoutType,
+        showBackInSplit = true,
+        onNavigateBack = onNavigateBack,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        actions = {
+            FilledTonalIconButton(
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .size(40.dp),
+                shape = CircleShape,
+                onClick = { viewModel.refreshFiles(isPullToRefresh = true) },
+                enabled = !uiState.isLoading && !uiState.isRefreshing,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = SettingExpressiveColors.navButtonContainerColor(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Icon(
+                    modifier = Modifier.size(20.dp),
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = stringResource(R.string.file_cd_refresh),
                 )
-            },
-        ) { innerPadding ->
-            contentBody(
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            )
-        }
+            }
+        },
+    ) { innerPadding ->
+        contentBody(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        )
     }
 }
 
@@ -380,7 +321,7 @@ private fun CloudServiceDetailBody(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        color = SettingExpressiveColors.cardContainerColor(),
                     ) {
                         Column(
                             modifier = Modifier
@@ -438,7 +379,7 @@ private fun CloudServiceDetailBody(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        color = SettingExpressiveColors.cardContainerColor(),
                     ) {
                         Column(
                             modifier = Modifier
@@ -489,14 +430,7 @@ private fun CloudServiceDetailBody(
                     items = visibleFiles,
                     key = { _, item -> item.id },
                 ) { index, item ->
-                    val topRadius = if (index == 0) 24.dp else 3.dp
-                    val bottomRadius = if (index == visibleFiles.lastIndex) 24.dp else 3.dp
-                    val shape = RoundedCornerShape(
-                        topStart = topRadius,
-                        topEnd = topRadius,
-                        bottomStart = bottomRadius,
-                        bottomEnd = bottomRadius,
-                    )
+                    val shape = settingCardShape(index, visibleFiles.size)
                     CloudFileRowCard(
                         item = item,
                         shape = shape,
@@ -537,7 +471,7 @@ private fun CloudAccountSummaryCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = SettingExpressiveColors.cardContainerColor(),
     ) {
         Column(
             modifier = Modifier
@@ -755,8 +689,8 @@ private fun CloudFilterHeader(
                 }
             },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedContainerColor = SettingExpressiveColors.cardContainerColor(),
+                unfocusedContainerColor = SettingExpressiveColors.cardContainerColor(),
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = Color.Transparent,
             ),
@@ -855,7 +789,7 @@ private fun CloudFileRowCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = SettingExpressiveColors.cardContainerColor(),
         onClick = { if (!isDeleting) onDownloadOrOpen() },
     ) {
         Column(

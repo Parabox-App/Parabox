@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,31 +93,38 @@ fun ForwardViewerOverlay(
 ) {
     val viewer = state.forwardViewerState
     val isVisible = viewer.visible && viewer.stack.isNotEmpty()
+    // Preserve last non-empty stack during exit animation so the card fades out cleanly with the scrim
+    var lastStack by remember { mutableStateOf(viewer.stack) }
+    if (isVisible) {
+        lastStack = viewer.stack
+    }
     val backProgress = remember { Animatable(0f) }
     var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
 
+    // Reset backProgress only when opening or switching stack depth while staying visible;
+    // never snap back to 0f when closing, otherwise AnimatedVisibility flashes back to full scale/alpha.
     LaunchedEffect(isVisible, viewer.stack.size) {
-        if (!isVisible) {
+        if (isVisible) {
             backProgress.snapTo(0f)
         }
     }
 
     // Only intercept predictive back when no higher-priority media/location previewer is open
     val canInterceptBack = isVisible && !previewerState.canClose && !state.locationPreviewerState.visible
-    PredictiveBackHandler(enabled = canInterceptBack) { backEvents ->
-        try {
-            backEvents.collect { event ->
-                swipeEdge = event.swipeEdge
-                backProgress.snapTo(PredictiveBackDefaults.Easing.transform(event.progress))
+    if (canInterceptBack) {
+        PredictiveBackHandler(enabled = true) { backEvents ->
+            try {
+                backEvents.collect { event ->
+                    swipeEdge = event.swipeEdge
+                    backProgress.snapTo(PredictiveBackDefaults.Easing.transform(event.progress))
+                }
+                onEvent(MessagePageEvent.PopForwardViewer)
+            } catch (e: CancellationException) {
+                backProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                )
             }
-            backProgress.animateTo(1f, animationSpec = tween(durationMillis = 110))
-            onEvent(MessagePageEvent.PopForwardViewer)
-            backProgress.snapTo(0f)
-        } catch (e: CancellationException) {
-            backProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-            )
         }
     }
 
@@ -143,14 +151,16 @@ fun ForwardViewerOverlay(
                 .navigationBarsPadding(),
             contentAlignment = Alignment.Center,
         ) {
-            val depth = viewer.stack.size
-            val currentForward = viewer.stack.lastOrNull() ?: return@Box
+            val activeStack = if (isVisible) viewer.stack else lastStack
+            val depth = activeStack.size
+            val currentForward = activeStack.lastOrNull() ?: return@Box
             val title = currentForward.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.msg_chat_history_title)
 
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth(if (layoutType == LayoutType.SPLIT) 0.72f else 0.94f)
+                    .padding(horizontal = if (layoutType == LayoutType.SPLIT) 32.dp else 12.dp, vertical = 16.dp)
                     .widthIn(max = 620.dp)
+                    .fillMaxWidth()
                     .fillMaxHeight(if (layoutType == LayoutType.SPLIT) 0.9f else 0.86f)
                     .graphicsLayer {
                         val scale = lerp(1f, PredictiveBackDefaults.DialogMinScale, currentProgress)
@@ -343,8 +353,8 @@ private fun ForwardLayerMessageList(
         ) { index, item ->
             val prev = messageItems.getOrNull(index - 1)
             val next = messageItems.getOrNull(index + 1)
-            val isFirst = prev == null || !prev.sender.platformEqual(item.sender)
-            val isLast = next == null || !next.sender.platformEqual(item.sender)
+            val isFirst = !isSameForwardSender(prev?.sender, item.sender)
+            val isLast = !isSameForwardSender(next?.sender, item.sender)
 
             MessageItem(
                 state = state,
@@ -373,4 +383,15 @@ private fun ForwardLayerMessageList(
             )
         }
     }
+}
+
+/**
+ * Determines whether two adjacent nodes inside a merged forward belong to the same sender.
+ * In addition to [Contact.platformEqual] (`pkg` + `uid`), also requires matching display `name`,
+ * because some platforms (e.g. QQ MultiMsg privacy masking with UIN `1094950020`) assign the
+ * same placeholder UID to distinct senders while preserving their display names.
+ */
+internal fun isSameForwardSender(a: Contact?, b: Contact?): Boolean {
+    if (a == null || b == null) return false
+    return a.platformEqual(b) && a.name == b.name
 }

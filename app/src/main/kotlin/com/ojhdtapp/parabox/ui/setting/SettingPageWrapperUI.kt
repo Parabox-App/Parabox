@@ -3,8 +3,13 @@ package com.ojhdtapp.parabox.ui.setting
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
@@ -63,6 +68,7 @@ fun SettingPageWrapperUi(
     mainSharedViewModel: MainSharedViewModel,
     viewModel: SettingPageViewModel,
     onExitSettings: () -> Unit,
+    onOpenGuide: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
     val mainSharedState by mainSharedViewModel.uiState.collectAsState()
@@ -122,7 +128,8 @@ fun SettingPageWrapperUi(
         NavDisplay(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(SettingExpressiveColors.pageContainerColor())
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = if (layoutType == LayoutType.NORMAL) 0.dp else 16.dp),
         backStack = settingBackStack,
         sceneStrategy = listDetailStrategy,
@@ -136,6 +143,7 @@ fun SettingPageWrapperUi(
                     sceneKey = SceneKeys.SETTING,
                     detailPlaceholder = {
                         GeneralSettingPage(
+                            onOpenGuide = onOpenGuide,
                             state = state,
                             mainSharedState = mainSharedState,
                             layoutType = layoutType,
@@ -147,13 +155,10 @@ fun SettingPageWrapperUi(
                 ),
             ) {
                 SettingPage(
-                    viewModel = viewModel,
-                    mainSharedState = mainSharedState,
                     layoutType = layoutType,
                     selectedCategory = selectedCategory,
                     onSelectCategory = ::selectCategory,
                     onExitSettings = onExitSettings,
-                    onMainSharedEvent = mainSharedViewModel::sendEvent,
                 )
             }
 
@@ -161,6 +166,7 @@ fun SettingPageWrapperUi(
                 metadata = ListDetailSceneStrategy.detailPane(sceneKey = SceneKeys.SETTING),
             ) {
                 GeneralSettingPage(
+                    onOpenGuide = onOpenGuide,
                     state = state,
                     mainSharedState = mainSharedState,
                     layoutType = layoutType,

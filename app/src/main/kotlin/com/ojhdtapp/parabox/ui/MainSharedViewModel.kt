@@ -366,10 +366,14 @@ class MainSharedViewModel @Inject constructor(
             is MainSharedEvent.SubmitStartChat -> {
                 val distinctExts = event.contacts.map { it.pkg to it.connectionId }.distinct()
                 if (event.contacts.isEmpty()) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_select_at_least_one_contact)))
+                    val errMsg = context.getString(R.string.msg_error_select_at_least_one_contact)
+                    event.onError?.let { cb -> viewModelScope.launch(Dispatchers.Main) { cb(errMsg) } }
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = errMsg))
                 }
                 if (distinctExts.size > 1) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_contacts_same_connection)))
+                    val errMsg = context.getString(R.string.msg_error_contacts_same_connection)
+                    event.onError?.let { cb -> viewModelScope.launch(Dispatchers.Main) { cb(errMsg) } }
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = errMsg))
                 }
                 val (pkg, connectionId) = distinctExts.first()
                 viewModelScope.launch(Dispatchers.IO) {
@@ -377,12 +381,16 @@ class MainSharedViewModel @Inject constructor(
                         .filterIsInstance<Connection.ConnectionSuccess>()
                         .firstOrNull { it.connectionId == connectionId }
                     if (conn == null) {
+                        val errMsg = context.getString(R.string.msg_error_connection_offline)
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = context.getString(R.string.msg_error_connection_offline),
+                                errorMessage = errMsg,
                             )
                         )
+                        withContext(Dispatchers.Main) {
+                            event.onError?.invoke(errMsg)
+                        }
                         return@launch
                     }
                     val (result, createdParaboxChat) = conn.createChat(
@@ -401,6 +409,9 @@ class MainSharedViewModel @Inject constructor(
                                 errorMessage = errMsg,
                             )
                         )
+                        withContext(Dispatchers.Main) {
+                            event.onError?.invoke(errMsg)
+                        }
                         return@launch
                     }
                     val localChat = chatRepository.createOrGetChatFromExtension(
@@ -420,12 +431,16 @@ class MainSharedViewModel @Inject constructor(
                             event.onSuccess(localChat)
                         }
                     } else {
+                        val errMsg = context.getString(R.string.msg_error_local_save_chat_failed)
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = context.getString(R.string.msg_error_local_save_chat_failed),
+                                errorMessage = errMsg,
                             )
                         )
+                        withContext(Dispatchers.Main) {
+                            event.onError?.invoke(errMsg)
+                        }
                     }
                 }
                 return state.copy(
@@ -672,6 +687,7 @@ class MainSharedViewModel @Inject constructor(
             }
 
             is MainSharedEvent.OnChatFilterAdded -> {
+                if (event.filter in state.datastore.enabledChatFilterList) return state
                 val newFilterList = state.datastore.enabledChatFilterList.toMutableList().apply {
                     add(event.filter)
                 }
@@ -680,7 +696,11 @@ class MainSharedViewModel @Inject constructor(
                     DataStoreKeys.CHAT_FILTERS,
                     jsonString
                 )
-                return state
+                return state.copy(
+                    datastore = state.datastore.copy(
+                        enabledChatFilterList = newFilterList
+                    )
+                )
             }
 
             is MainSharedEvent.OnChatFilterRemoved -> {
@@ -692,11 +712,22 @@ class MainSharedViewModel @Inject constructor(
                     DataStoreKeys.CHAT_FILTERS,
                     jsonString
                 )
-                return state
+                return state.copy(
+                    datastore = state.datastore.copy(
+                        enabledChatFilterList = newFilterList
+                    )
+                )
             }
 
             is MainSharedEvent.OnChatFilterListReordered -> {
-                val newList = state.datastore.enabledChatFilterList.toMutableList().apply {
+                val currentList = state.datastore.enabledChatFilterList
+                if (event.fromIndex !in currentList.indices ||
+                    event.toIndex !in currentList.indices ||
+                    event.fromIndex == event.toIndex
+                ) {
+                    return state
+                }
+                val newList = currentList.toMutableList().apply {
                     val item = removeAt(event.fromIndex)
                     add(event.toIndex, item)
                 }
@@ -705,7 +736,11 @@ class MainSharedViewModel @Inject constructor(
                     DataStoreKeys.CHAT_FILTERS,
                     jsonString
                 )
-                return state
+                return state.copy(
+                    datastore = state.datastore.copy(
+                        enabledChatFilterList = newList
+                    )
+                )
             }
 
             is MainSharedEvent.UpdateSettingSwitch -> {
@@ -863,40 +898,28 @@ class MainSharedViewModel @Inject constructor(
             }
 
             is MainSharedEvent.ShowChangeLog -> {
-                if (event.show) {
-                    if (state.changeLogBottomSheetState.loadState in listOf(LoadState.LOADING, LoadState.ERROR)) {
-                        viewModelScope.launch {
-                            try {
-                                val res = FirebaseUtil.getChangeLogFromFireStore()
-                                sendEvent(
-                                    MainSharedEvent.GetChangeLogDone(
-                                        res = res,
-                                        isSuccess = true
-                                    )
-                                )
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                                sendEvent(
-                                    MainSharedEvent.GetChangeLogDone(
-                                        res = emptyList(),
-                                        isSuccess = false
-                                    )
-                                )
-                            }
+                val sheet = state.changeLogBottomSheetState
+                val load = event.show && sheet.loadState != LoadState.SUCCESS &&
+                    changeLogJob?.isActive != true
+                if (load) {
+                    changeLogJob = viewModelScope.launch {
+                        val result = try {
+                            MainSharedEvent.GetChangeLogDone(FirebaseUtil.getChangeLogFromFireStore(), true)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Exception) {
+                            android.util.Log.w("parabox", "Failed to load changelog", error)
+                            MainSharedEvent.GetChangeLogDone(emptyList(), false)
                         }
+                        sendEvent(result)
                     }
-                    return state.copy(
-                        changeLogBottomSheetState = state.changeLogBottomSheetState.copy(
-                            showBottomSheet = true
-                        )
-                    )
-                } else {
-                    return state.copy(
-                        changeLogBottomSheetState = state.changeLogBottomSheetState.copy(
-                            showBottomSheet = false
-                        )
-                    )
                 }
+                return state.copy(
+                    changeLogBottomSheetState = sheet.copy(
+                        showBottomSheet = event.show,
+                        loadState = if (load) LoadState.LOADING else sheet.loadState,
+                    )
+                )
             }
 
             is MainSharedEvent.GetChangeLogDone -> {
@@ -1013,6 +1036,7 @@ class MainSharedViewModel @Inject constructor(
         }
     }
 
+    private var changeLogJob: Job? = null
     private var realSearchJob: Job? = null
 
     private suspend fun realSearch(input: String, withLimit: Boolean) {

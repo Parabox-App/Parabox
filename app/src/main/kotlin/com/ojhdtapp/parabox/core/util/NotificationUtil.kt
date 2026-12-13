@@ -84,6 +84,8 @@ class NotificationUtil @Inject constructor(
         const val KEY_TEXT_REPLY = "key_text_reply"
         const val EXTRA_CHAT_ID = "extra_chat_id"
         const val EXTRA_CONNECTION_ID = "extra_connection_id"
+        const val EXTRA_CHAT_PKG = "extra_chat_pkg"
+        const val EXTRA_CHAT_UID = "extra_chat_uid"
 
         const val PLAY_APP_UPDATE_CHANNEL_ID = "play_app_update_channel"
         const val PLAY_APP_UPDATE_NOTIFICATION_ID = 9997
@@ -378,11 +380,14 @@ class NotificationUtil @Inject constructor(
             Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
                 data = launchUri
+                putExtra(EXTRA_CHAT_ID, chat.chatId)
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }.let {
                 PendingIntent.getActivity(
-                    context, 0, it,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    context,
+                    chat.chatId.toInt(),
+                    it,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 )
             }
         val replyPendingIntent: PendingIntent =
@@ -613,11 +618,14 @@ class NotificationUtil @Inject constructor(
             val launchPendingIntent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
                 data = launchUri
+                putExtra(EXTRA_CHAT_ID, chat.chatId)
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }.let {
                 PendingIntent.getActivity(
-                    context, 0, it,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    context,
+                    chat.chatId.toInt(),
+                    it,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 )
             }
             val replyPendingIntent = PendingIntent.getBroadcast(
@@ -901,19 +909,38 @@ class NotificationUtil @Inject constructor(
             channelName = connectionInfo.alias,
             channelDescription = context.getString(R.string.core_notif_channel_desc_connection, connectionInfo.name, connectionInfo.alias)
         )
+        val notifId = PUSH_PREVIEW_NOTIFICATION_BASE_ID +
+            ((connectionInfo.connectionId.toString() + ":" + chatUid).hashCode() and 0x7FFF)
+        val previewPendingIntent = if (chatUid.isNotBlank()) {
+            Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                data = "parabox://chat_lookup/${connectionInfo.connectionId}/${Uri.encode(chatUid)}".toUri()
+                putExtra(EXTRA_CHAT_PKG, connectionInfo.pkg)
+                putExtra(EXTRA_CONNECTION_ID, connectionInfo.connectionId)
+                putExtra(EXTRA_CHAT_UID, chatUid)
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }.let {
+                PendingIntent.getActivity(
+                    context,
+                    notifId,
+                    it,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            }
+        } else {
+            createMainLauncherPendingIntent()
+        }
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
             .setContentTitle(title.ifBlank { connectionInfo.alias })
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(createMainLauncherPendingIntent())
+            .setContentIntent(previewPendingIntent)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setShowWhen(true)
             .setWhen(if (timestamp > 0L) timestamp else System.currentTimeMillis())
             .build()
-        val notifId = PUSH_PREVIEW_NOTIFICATION_BASE_ID +
-            ((connectionInfo.connectionId.toString() + ":" + chatUid).hashCode() and 0x7FFF)
         notificationManager.notify(notifId, notification)
     }
 

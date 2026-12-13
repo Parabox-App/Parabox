@@ -260,6 +260,9 @@ dependencies {
     // Phone number parsing & validation (CN & international)
     implementation("com.googlecode.libphonenumber:libphonenumber:8.13.52")
 
+    // Firestore's OkHttp transport and the extension framework share gRPC internals.
+    implementation(platform("io.grpc:grpc-bom:1.68.1"))
+
     // Firebase
     implementation(platform("com.google.firebase:firebase-bom:33.4.0"))
     implementation("com.google.firebase:firebase-analytics-ktx")

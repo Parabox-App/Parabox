@@ -1,0 +1,35 @@
+<resources>
+    <string name="setup_welcome">欢迎使用 Parabox</string>
+    <string name="setup_intro">把不同平台的对话，放在一起。</string>
+    <string name="setup_start">开始</string>
+    <string name="setup_skip">跳过引导</string>
+    <string name="setup_skip_body">你可以稍后在设置中连接账号和调整偏好。</string>
+    <string name="setup_extensions">连接你的消息平台</string>
+    <string name="setup_ext_body">选择扩展并登录，稍后也可以添加更多账号。</string>
+    <string name="setup_empty">请先安装来源可信的 Parabox 扩展，再刷新列表。</string>
+    <string name="setup_later">稍后再说</string>
+    <string name="setup_notify">不错过重要消息</string>
+    <string name="setup_notify_body">即使没有打开 Parabox，也能收到新消息提醒。</string>
+    <string name="setup_allow">允许通知</string>
+    <string name="setup_settings">前往设置</string>
+    <string name="setup_battery">保持消息连接</string>
+    <string name="setup_battery_body">电池优化可能导致消息延迟。允许 Parabox 在后台运行有助于扩展保持连接，也可能增加耗电量。</string>
+    <string name="setup_power">设置后台运行</string>
+    <string name="setup_appearance">打造你的 Parabox</string>
+    <string name="setup_finish">一切就绪</string>
+    <string name="setup_enter">进入 Parabox</string>
+    <string name="setup_count">已配置 %1$d 个消息平台</string>
+    <string name="setup_none">随时可以在设置中添加账号。</string>
+    <string name="setup_failed">保存失败，请重试。</string>
+    <string name="setup_unavailable">此设备无法打开该设置。</string>
+    <string name="setup_login_error">无法加载登录步骤，请返回重试。</string>
+    <string name="setup_classic">标准</string>
+    <string name="setup_floating">悬浮</string>
+    <string name="setup_light">浅色</string>
+    <string name="setup_dark">深色</string>
+    <string name="setup_system">跟随系统</string>
+    <string name="setup_replay">重新体验引导</string>
+    <string name="setup_return">返回设置</string>
+    <string name="setup_notify_on">已允许通知</string>
+    <string name="setup_power_on">已允许后台运行</string>
+</resources>

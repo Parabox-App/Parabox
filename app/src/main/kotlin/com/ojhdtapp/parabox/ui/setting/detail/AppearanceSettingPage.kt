@@ -10,52 +10,37 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
@@ -66,18 +51,17 @@ import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
-import com.ojhdtapp.parabox.ui.setting.Setting
+import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.setting.SettingDetailScaffold
+import com.ojhdtapp.parabox.ui.setting.SettingGroupPosition
 import com.ojhdtapp.parabox.ui.setting.SettingHeader
 import com.ojhdtapp.parabox.ui.setting.SettingItem
-import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
 import com.ojhdtapp.parabox.ui.theme.Theme
 import com.ojhdtapp.parabox.ui.theme.applyAppNightMode
-import kotlinx.coroutines.launch
 import me.saket.cascade.CascadeDropdownMenu
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceSettingPage(
     modifier: Modifier = Modifier,
@@ -89,77 +73,32 @@ fun AppearanceSettingPage(
     onMainSharedEvent: (MainSharedEvent) -> Unit,
     onRequestCropBackground: (Uri) -> Unit = {},
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    if (layoutType == LayoutType.SPLIT) {
-        Surface(
-            modifier = modifier
-                .fillMaxSize()
-                .systemBarsPadding(),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        text = stringResource(R.string.setting_category_appearance),
-                        style = MaterialTheme.typography.headlineMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Content(
-                    modifier = Modifier.weight(1f),
-                    state = state,
-                    mainSharedState = mainSharedState,
-                    layoutType = layoutType,
-                    onEvent = onEvent,
-                    onMainSharedEvent = onMainSharedEvent,
-                    onRequestCropBackground = onRequestCropBackground,
-                )
-            }
-        }
-    } else {
-        Scaffold(
-            modifier = modifier,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            modifier = Modifier.padding(start = 8.dp),
-                            text = stringResource(R.string.setting_category_appearance),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(imageVector = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "back")
-                        }
-                    },
-                )
-            }
-        ) { innerPadding ->
-            Content(
-                modifier = Modifier.padding(innerPadding),
-                state = state,
-                mainSharedState = mainSharedState,
-                layoutType = layoutType,
-                onEvent = onEvent,
-                onMainSharedEvent = onMainSharedEvent,
-                onRequestCropBackground = onRequestCropBackground,
-            )
-        }
+    SettingDetailScaffold(
+        modifier = modifier,
+        title = stringResource(R.string.setting_category_appearance),
+        layoutType = layoutType,
+        onNavigateBack = onNavigateBack,
+    ) { innerPadding ->
+        Content(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding(),
+                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+            ),
+            state = state,
+            mainSharedState = mainSharedState,
+            layoutType = layoutType,
+            onEvent = onEvent,
+            onMainSharedEvent = onMainSharedEvent,
+            onRequestCropBackground = onRequestCropBackground,
+        )
     }
 }
 
 @Composable
 private fun Content(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues,
     state: SettingPageState,
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
@@ -175,9 +114,15 @@ private fun Content(
         }
     }
     val hasCustomBackground = mainSharedState.datastore.chatBackgroundUri.isNotBlank()
-    LazyColumn(modifier = modifier) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = contentPadding,
+    ) {
         item {
-            SettingHeader(text = stringResource(R.string.user_interface_theme))
+            SettingHeader(
+                text = stringResource(R.string.user_interface_theme),
+                isFirst = true,
+            )
         }
         item {
             SettingItem(
@@ -185,6 +130,7 @@ private fun Content(
                 subTitle = stringResource(R.string.user_interface_monet_subtitle_off),
                 selected = false,
                 layoutType = layoutType,
+                position = SettingGroupPosition.TOP,
                 trailingIcon = {
                     Switch(
                         thumbContent = {
@@ -192,24 +138,26 @@ private fun Content(
                                 Icon(
                                     modifier = Modifier.size(SwitchDefaults.IconSize),
                                     imageVector = Icons.Outlined.Check,
-                                    contentDescription = "check"
+                                    contentDescription = "check",
                                 )
                             }
                         },
                         checked = mainSharedState.datastore.enableDynamicColor,
                         onCheckedChange = {
-                        onMainSharedEvent(
-                            MainSharedEvent.UpdateSettingSwitch(
-                                DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR,
-                                it
+                            onMainSharedEvent(
+                                MainSharedEvent.UpdateSettingSwitch(
+                                    DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR,
+                                    it,
+                                )
                             )
-                        )
-                    })
-                }) {
+                        },
+                    )
+                },
+            ) {
                 onMainSharedEvent(
                     MainSharedEvent.UpdateSettingSwitch(
                         DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR,
-                        !mainSharedState.datastore.enableDynamicColor
+                        !mainSharedState.datastore.enableDynamicColor,
                     )
                 )
             }
@@ -218,7 +166,7 @@ private fun Content(
             AnimatedVisibility(
                 visible = !mainSharedState.datastore.enableDynamicColor,
                 enter = expandVertically(),
-                exit = shrinkVertically()
+                exit = shrinkVertically(),
             ) {
                 Box {
                     var isMenuVisible by remember {
@@ -231,7 +179,7 @@ private fun Content(
                         properties = PopupProperties(
                             dismissOnBackPress = true,
                             dismissOnClickOutside = true,
-                            focusable = true
+                            focusable = true,
                         ),
                         shape = MaterialTheme.shapes.medium,
                     ) {
@@ -242,7 +190,7 @@ private fun Content(
                                     onMainSharedEvent(
                                         MainSharedEvent.UpdateSettingMenu(
                                             DataStoreKeys.SETTINGS_THEME,
-                                            it.ordinal
+                                            it.ordinal,
                                         )
                                     )
                                     isMenuVisible = false
@@ -254,7 +202,7 @@ private fun Content(
                                             .clip(CircleShape)
                                             .background(it.primaryColor)
                                     )
-                                }
+                                },
                             )
                         }
                     }
@@ -263,6 +211,7 @@ private fun Content(
                         subTitle = stringResource(id = mainSharedState.datastore.theme.nameResId),
                         selected = false,
                         layoutType = layoutType,
+                        position = SettingGroupPosition.MIDDLE,
                     ) {
                         isMenuVisible = true
                     }
@@ -282,7 +231,7 @@ private fun Content(
                     properties = PopupProperties(
                         dismissOnBackPress = true,
                         dismissOnClickOutside = true,
-                        focusable = true
+                        focusable = true,
                     ),
                     shape = MaterialTheme.shapes.medium,
                 ) {
@@ -293,12 +242,12 @@ private fun Content(
                                 onMainSharedEvent(
                                     MainSharedEvent.UpdateSettingMenu(
                                         DataStoreKeys.SETTINGS_DARK_MODE,
-                                        it.ordinal
+                                        it.ordinal,
                                     )
                                 )
                                 applyAppNightMode(context, it)
                                 isMenuVisible = false
-                            }
+                            },
                         )
                     }
                 }
@@ -307,6 +256,7 @@ private fun Content(
                     subTitle = stringResource(id = mainSharedState.datastore.darkMode.nameResId),
                     selected = false,
                     layoutType = layoutType,
+                    position = SettingGroupPosition.MIDDLE,
                 ) {
                     isMenuVisible = true
                 }
@@ -354,6 +304,7 @@ private fun Content(
                     ),
                     selected = false,
                     layoutType = layoutType,
+                    position = SettingGroupPosition.MIDDLE,
                 ) {
                     showNavigationStyleMenu = true
                 }
@@ -366,6 +317,7 @@ private fun Content(
                 subTitle = stringResource(R.string.status_bar_blur_subtitle),
                 selected = false,
                 layoutType = layoutType,
+                position = SettingGroupPosition.BOTTOM,
                 trailingIcon = {
                     Switch(
                         thumbContent = {
@@ -435,7 +387,7 @@ private fun Content(
                     properties = PopupProperties(
                         dismissOnBackPress = true,
                         dismissOnClickOutside = true,
-                        focusable = true
+                        focusable = true,
                     ),
                     shape = MaterialTheme.shapes.medium,
                 ) {
@@ -451,7 +403,7 @@ private fun Content(
                                 )
                             }
                             isMenuVisible = false
-                        }
+                        },
                     )
                     languageSelectionMap.forEach {
                         androidx.compose.material3.DropdownMenuItem(
@@ -466,7 +418,7 @@ private fun Content(
                                     )
                                 }
                                 isMenuVisible = false
-                            }
+                            },
                         )
                     }
                 }
@@ -475,6 +427,7 @@ private fun Content(
                     subTitle = currentLanguageLabel,
                     selected = false,
                     layoutType = layoutType,
+                    position = SettingGroupPosition.SINGLE,
                 ) {
                     isMenuVisible = true
                 }
@@ -489,6 +442,7 @@ private fun Content(
                 subTitle = stringResource(R.string.setting_marquee_chat_name_subtitle),
                 selected = false,
                 layoutType = layoutType,
+                position = SettingGroupPosition.SINGLE,
                 trailingIcon = {
                     Switch(
                         thumbContent = {
@@ -496,7 +450,7 @@ private fun Content(
                                 Icon(
                                     modifier = Modifier.size(SwitchDefaults.IconSize),
                                     imageVector = Icons.Outlined.Check,
-                                    contentDescription = "check"
+                                    contentDescription = "check",
                                 )
                             }
                         },
@@ -505,17 +459,17 @@ private fun Content(
                             onMainSharedEvent(
                                 MainSharedEvent.UpdateSettingSwitch(
                                     DataStoreKeys.SETTINGS_ENABLE_MARQUEE_EFFECT_ON_CHAT_NAME,
-                                    it
+                                    it,
                                 )
                             )
-                        }
+                        },
                     )
-                }
+                },
             ) {
                 onMainSharedEvent(
                     MainSharedEvent.UpdateSettingSwitch(
                         DataStoreKeys.SETTINGS_ENABLE_MARQUEE_EFFECT_ON_CHAT_NAME,
-                        !mainSharedState.datastore.enableMarqueeEffectOnChatName
+                        !mainSharedState.datastore.enableMarqueeEffectOnChatName,
                     )
                 )
             }
@@ -529,6 +483,7 @@ private fun Content(
                 subTitle = stringResource(R.string.setting_display_avatar_subtitle),
                 selected = false,
                 layoutType = layoutType,
+                position = SettingGroupPosition.TOP,
                 trailingIcon = {
                     Switch(
                         thumbContent = {
@@ -536,7 +491,7 @@ private fun Content(
                                 Icon(
                                     modifier = Modifier.size(SwitchDefaults.IconSize),
                                     imageVector = Icons.Outlined.Check,
-                                    contentDescription = "check"
+                                    contentDescription = "check",
                                 )
                             }
                         },
@@ -545,17 +500,17 @@ private fun Content(
                             onMainSharedEvent(
                                 MainSharedEvent.UpdateSettingSwitch(
                                     DataStoreKeys.SETTINGS_DISPLAY_AVATAR_ON_TOP_APPBAR,
-                                    it
+                                    it,
                                 )
                             )
-                        }
+                        },
                     )
-                }
+                },
             ) {
                 onMainSharedEvent(
                     MainSharedEvent.UpdateSettingSwitch(
                         DataStoreKeys.SETTINGS_DISPLAY_AVATAR_ON_TOP_APPBAR,
-                        !mainSharedState.datastore.displayAvatarOnTopAppBar
+                        !mainSharedState.datastore.displayAvatarOnTopAppBar,
                     )
                 )
             }
@@ -566,6 +521,7 @@ private fun Content(
                 subTitle = stringResource(R.string.setting_display_msg_time_subtitle),
                 selected = false,
                 layoutType = layoutType,
+                position = SettingGroupPosition.MIDDLE,
                 trailingIcon = {
                     Switch(
                         thumbContent = {
@@ -573,7 +529,7 @@ private fun Content(
                                 Icon(
                                     modifier = Modifier.size(SwitchDefaults.IconSize),
                                     imageVector = Icons.Outlined.Check,
-                                    contentDescription = "check"
+                                    contentDescription = "check",
                                 )
                             }
                         },
@@ -582,17 +538,17 @@ private fun Content(
                             onMainSharedEvent(
                                 MainSharedEvent.UpdateSettingSwitch(
                                     DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG,
-                                    it
+                                    it,
                                 )
                             )
-                        }
+                        },
                     )
-                }
+                },
             ) {
                 onMainSharedEvent(
                     MainSharedEvent.UpdateSettingSwitch(
                         DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG,
-                        !mainSharedState.datastore.displayTimeOnEachMsg
+                        !mainSharedState.datastore.displayTimeOnEachMsg,
                     )
                 )
             }
@@ -650,6 +606,7 @@ private fun Content(
                     },
                     selected = false,
                     layoutType = layoutType,
+                    position = if (hasCustomBackground) SettingGroupPosition.MIDDLE else SettingGroupPosition.BOTTOM,
                     trailingIcon = if (hasCustomBackground) {
                         {
                             AsyncImage(
@@ -661,11 +618,11 @@ private fun Content(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .border(
                                         width = 1.dp,
                                         color = MaterialTheme.colorScheme.outlineVariant,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                     ),
                             )
                         }
@@ -696,6 +653,7 @@ private fun Content(
                         subTitle = stringResource(R.string.setting_chat_background_monet_subtitle),
                         selected = false,
                         layoutType = layoutType,
+                        position = SettingGroupPosition.MIDDLE,
                         trailingIcon = {
                             Switch(
                                 thumbContent = {
@@ -732,6 +690,7 @@ private fun Content(
                         subTitle = stringResource(R.string.setting_chat_background_blur_subtitle),
                         selected = false,
                         layoutType = layoutType,
+                        position = SettingGroupPosition.BOTTOM,
                         trailingIcon = {
                             Switch(
                                 thumbContent = {
