@@ -687,6 +687,7 @@ class MainSharedViewModel @Inject constructor(
             }
 
             is MainSharedEvent.OnChatFilterAdded -> {
+                if (event.filter in state.datastore.enabledChatFilterList) return state
                 val newFilterList = state.datastore.enabledChatFilterList.toMutableList().apply {
                     add(event.filter)
                 }
@@ -695,7 +696,11 @@ class MainSharedViewModel @Inject constructor(
                     DataStoreKeys.CHAT_FILTERS,
                     jsonString
                 )
-                return state
+                return state.copy(
+                    datastore = state.datastore.copy(
+                        enabledChatFilterList = newFilterList
+                    )
+                )
             }
 
             is MainSharedEvent.OnChatFilterRemoved -> {
@@ -707,11 +712,22 @@ class MainSharedViewModel @Inject constructor(
                     DataStoreKeys.CHAT_FILTERS,
                     jsonString
                 )
-                return state
+                return state.copy(
+                    datastore = state.datastore.copy(
+                        enabledChatFilterList = newFilterList
+                    )
+                )
             }
 
             is MainSharedEvent.OnChatFilterListReordered -> {
-                val newList = state.datastore.enabledChatFilterList.toMutableList().apply {
+                val currentList = state.datastore.enabledChatFilterList
+                if (event.fromIndex !in currentList.indices ||
+                    event.toIndex !in currentList.indices ||
+                    event.fromIndex == event.toIndex
+                ) {
+                    return state
+                }
+                val newList = currentList.toMutableList().apply {
                     val item = removeAt(event.fromIndex)
                     add(event.toIndex, item)
                 }
@@ -720,7 +736,11 @@ class MainSharedViewModel @Inject constructor(
                     DataStoreKeys.CHAT_FILTERS,
                     jsonString
                 )
-                return state
+                return state.copy(
+                    datastore = state.datastore.copy(
+                        enabledChatFilterList = newList
+                    )
+                )
             }
 
             is MainSharedEvent.UpdateSettingSwitch -> {

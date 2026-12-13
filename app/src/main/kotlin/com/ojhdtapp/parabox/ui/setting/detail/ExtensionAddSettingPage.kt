@@ -60,6 +60,7 @@ import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
 import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.setting.SettingDetailScaffold
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitAction
@@ -84,71 +85,25 @@ fun ExtensionAddSettingPage(
             }
         }
     }
-    if (layoutType == LayoutType.SPLIT) {
-        Surface(
+    SettingDetailScaffold(
+        modifier = modifier,
+        title = state.initActionState.name ?: stringResource(R.string.extension),
+        layoutType = layoutType,
+        showBackInSplit = true,
+        onNavigateBack = onNavigateBack,
+    ) { innerPadding ->
+        ExtensionWizardSteps(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding(),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        text = state.initActionState.name ?: stringResource(R.string.extension),
-                        style = MaterialTheme.typography.headlineMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                ExtensionWizardSteps(
-                    modifier = Modifier.weight(1f),
-                    state = state,
-                    onFinish = {
-                        finishedSuccessfully = true
-                        onEvent(SettingPageEvent.InitNewExtensionConnectionDone(true))
-                        onNavigateBack()
-                    },
-                    onEvent = onEvent,
-                )
-            }
-        }
-    } else {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            modifier = Modifier.padding(start = 8.dp),
-                            text = state.initActionState.name ?: stringResource(R.string.extension),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(imageVector = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "back")
-                        }
-                    },
-                )
-            }
-        ) { innerPadding ->
-            ExtensionWizardSteps(
-                modifier = Modifier.padding(innerPadding),
-                state = state,
-                onFinish = {
-                    finishedSuccessfully = true
-                    onEvent(SettingPageEvent.InitNewExtensionConnectionDone(true))
-                    onNavigateBack()
-                },
-                onEvent = onEvent,
-            )
-        }
+                .padding(innerPadding),
+            state = state,
+            onFinish = {
+                finishedSuccessfully = true
+                onEvent(SettingPageEvent.InitNewExtensionConnectionDone(true))
+                onNavigateBack()
+            },
+            onEvent = onEvent,
+        )
     }
 }
 

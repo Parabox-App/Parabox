@@ -512,15 +512,6 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     // Global Predictive Back Dialogs & M3 ModalBottomSheet
-                    ChatPickerDialog(
-                        openDialog = mainSharedState.chatPicker.showDialog,
-                        data = mainSharedState.chatPicker.result,
-                        query = mainSharedState.chatPicker.query,
-                        onQueryChange = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatQueryInput(it)) },
-                        loadState = mainSharedState.chatPicker.loadState,
-                        onConfirm = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(it)) },
-                        onDismiss = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(null)) },
-                    )
                     ContactPickerDialog(
                         openDialog = mainSharedState.contactPicker.showDialog,
                         data = mainSharedState.contactPicker.result,
@@ -833,6 +824,15 @@ class MainActivity : AppCompatActivity() {
                     ContactDetailDialog(
                         contactDetailDialogState = mainSharedState.contactDetailDialogState,
                         onEvent = mainSharedViewModel::sendEvent,
+                    )
+                    ChatPickerDialog(
+                        openDialog = mainSharedState.chatPicker.showDialog,
+                        data = mainSharedState.chatPicker.result,
+                        query = mainSharedState.chatPicker.query,
+                        onQueryChange = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatQueryInput(it)) },
+                        loadState = mainSharedState.chatPicker.loadState,
+                        onConfirm = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(it)) },
+                        onDismiss = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(null)) },
                     )
                     }
                     }

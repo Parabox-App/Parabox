@@ -1,71 +1,39 @@
 package com.ojhdtapp.parabox.ui.setting.detail
 
-import android.app.LocaleManager
-import android.os.Build
-import android.os.LocaleList
-import android.util.Log
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
-import androidx.core.os.LocaleListCompat
 import com.ojhdtapp.parabox.R
-import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.optBooleanOrNull
 import com.ojhdtapp.parabox.core.util.optStringOrNull
 import com.ojhdtapp.parabox.ui.MainSharedEvent
@@ -74,18 +42,16 @@ import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
 import com.ojhdtapp.parabox.ui.common.PredictiveBackGuardContainer
 import com.ojhdtapp.parabox.ui.common.TextInputDialog
+import com.ojhdtapp.parabox.ui.setting.SettingDetailScaffold
+import com.ojhdtapp.parabox.ui.setting.SettingGroupPosition
 import com.ojhdtapp.parabox.ui.setting.SettingHeader
 import com.ojhdtapp.parabox.ui.setting.SettingItem
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
-import com.ojhdtapp.parabox.ui.theme.Theme
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.config_item.ParaboxConfigItem
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitActionResult
-import kotlinx.coroutines.launch
-import me.saket.cascade.CascadeDropdownMenu
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtensionConfigSettingPage(
     modifier: Modifier = Modifier,
@@ -98,6 +64,13 @@ fun ExtensionConfigSettingPage(
 ) {
     val context = LocalContext.current
     var showConfirmDialogIfModified by remember { mutableStateOf(false) }
+    val handleBack = {
+        if (state.configState.modified) {
+            showConfirmDialogIfModified = true
+        } else {
+            onNavigateBack()
+        }
+    }
     if (showConfirmDialogIfModified) {
         ParaboxAlertDialog(
             onDismissRequest = { showConfirmDialogIfModified = false },
@@ -130,107 +103,54 @@ fun ExtensionConfigSettingPage(
         enabled = state.configState.modified,
         onIntercepted = { showConfirmDialogIfModified = true },
     ) {
-        if (layoutType == LayoutType.SPLIT) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .systemBarsPadding(),
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(24.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
+        SettingDetailScaffold(
+            modifier = modifier,
+            title = state.configState.originalConnection?.name ?: stringResource(R.string.connection),
+            layoutType = layoutType,
+            showBackInSplit = true,
+            onNavigateBack = handleBack,
+            actions = {
+                FilledTonalButton(
+                    modifier = Modifier.padding(end = 12.dp),
+                    onClick = {
+                        onEvent(SettingPageEvent.SubmitConnectionConfig)
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.setting_config_changes_applied),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 32.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = {
-                            if (state.configState.modified) {
-                                showConfirmDialogIfModified = true
-                            } else {
-                                onNavigateBack()
-                            }
-                        }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            color = MaterialTheme.colorScheme.onSurface,
-                            text = state.configState.originalConnection?.name ?: stringResource(R.string.connection),
-                            style = MaterialTheme.typography.headlineMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Button(
-                            onClick = {
-                                onEvent(SettingPageEvent.SubmitConnectionConfig)
-                                Toast.makeText(context, context.getString(R.string.setting_config_changes_applied), Toast.LENGTH_SHORT).show()
-                            }) {
-                            Text(text = stringResource(R.string.save))
-                        }
-                    }
-                    Content(
-                        modifier = Modifier.weight(1f),
-                        state = state,
-                        mainSharedState = mainSharedState,
-                        layoutType = layoutType,
-                        onEvent = onEvent,
-                        onMainSharedEvent = onMainSharedEvent,
-                    )
+                    Text(text = stringResource(R.string.save))
                 }
-            }
-        } else {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                modifier = Modifier.padding(start = 8.dp),
-                                text = state.configState.originalConnection?.name ?: stringResource(R.string.connection),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = {
-                                if (state.configState.modified) {
-                                    showConfirmDialogIfModified = true
-                                } else {
-                                    onNavigateBack()
-                                }
-                            }) {
-                                Icon(imageVector = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "back")
-                            }
-                        },
-                        actions = {
-                            TextButton(onClick = {
-                                onEvent(SettingPageEvent.SubmitConnectionConfig)
-                                Toast.makeText(context, context.getString(R.string.setting_config_changes_applied), Toast.LENGTH_SHORT).show()
-                            }) {
-                                Text(text = stringResource(R.string.save))
-                            }
-                        }
-                    )
+            },
+            splitActions = {
+                Button(
+                    onClick = {
+                        onEvent(SettingPageEvent.SubmitConnectionConfig)
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.setting_config_changes_applied),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.save))
                 }
-            ) { innerPadding ->
-                Content(
-                    modifier = Modifier.padding(innerPadding),
-                    state = state,
-                    mainSharedState = mainSharedState,
-                    layoutType = layoutType,
-                    onEvent = onEvent,
-                    onMainSharedEvent = onMainSharedEvent
-                )
-            }
+            },
+        ) { innerPadding ->
+            Content(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                ),
+                state = state,
+                mainSharedState = mainSharedState,
+                layoutType = layoutType,
+                onEvent = onEvent,
+                onMainSharedEvent = onMainSharedEvent,
+            )
         }
     }
 }
@@ -238,18 +158,33 @@ fun ExtensionConfigSettingPage(
 @Composable
 private fun Content(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues,
     state: SettingPageState,
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    LazyColumn(modifier = modifier) {
-        items(items = state.configState.configList) { paraboxConfig ->
+    val configList = state.configState.configList
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = contentPadding,
+    ) {
+        itemsIndexed(items = configList) { index, paraboxConfig ->
+            val prevIsItem = index > 0 && configList[index - 1] !is ParaboxConfigItem.Category
+            val nextIsItem = index < configList.lastIndex && configList[index + 1] !is ParaboxConfigItem.Category
+            val position = when {
+                prevIsItem && nextIsItem -> SettingGroupPosition.MIDDLE
+                prevIsItem -> SettingGroupPosition.BOTTOM
+                nextIsItem -> SettingGroupPosition.TOP
+                else -> SettingGroupPosition.SINGLE
+            }
             when (paraboxConfig) {
                 is ParaboxConfigItem.Category -> {
-                    SettingHeader(text = paraboxConfig.title)
+                    SettingHeader(
+                        text = paraboxConfig.title,
+                        isFirst = index == 0,
+                    )
                 }
 
                 is ParaboxConfigItem.TextInputConfigItem -> {
@@ -283,14 +218,16 @@ private fun Content(
                         },
                         onDismiss = {
                             openDialog = false
-                        }
+                        },
                     )
                     SettingItem(
                         title = paraboxConfig.title,
                         subTitle = state.configState.cacheExtra?.optStringOrNull(paraboxConfig.key)?.takeIf { it.isNotBlank() }
-                            ?: paraboxConfig.description.takeIf { it.isNotBlank() } ?: stringResource(R.string.setting_config_empty_value),
+                            ?: paraboxConfig.description.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.setting_config_empty_value),
                         selected = false,
                         layoutType = layoutType,
+                        position = position,
                     ) {
                         openDialog = true
                     }
@@ -308,19 +245,31 @@ private fun Content(
                         subTitle = paraboxConfig.description,
                         selected = false,
                         layoutType = layoutType,
+                        position = position,
                         trailingIcon = {
                             Switch(
+                                thumbContent = {
+                                    if (checked) {
+                                        Icon(
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = "check",
+                                        )
+                                    }
+                                },
                                 checked = checked,
                                 onCheckedChange = {
                                     checked = it
                                     onEvent(SettingPageEvent.WriteConnectionConfigCache(paraboxConfig, it))
-                                })
-                        }
+                                },
+                            )
+                        },
                     ) {
                         checked = !checked
                         onEvent(
                             SettingPageEvent.WriteConnectionConfigCache(
-                                paraboxConfig, checked
+                                paraboxConfig,
+                                checked,
                             )
                         )
                     }
@@ -383,6 +332,7 @@ private fun Content(
                         subTitle = currentValue.ifBlank { paraboxConfig.description },
                         selected = false,
                         layoutType = layoutType,
+                        position = position,
                     ) {
                         openDialog = true
                     }
@@ -429,6 +379,7 @@ private fun Content(
                         subTitle = paraboxConfig.description,
                         selected = false,
                         layoutType = layoutType,
+                        position = position,
                     ) {
                         if (confirmModel != null) {
                             openConfirm = true

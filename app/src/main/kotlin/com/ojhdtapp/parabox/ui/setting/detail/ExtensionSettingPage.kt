@@ -92,8 +92,12 @@ import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
 import com.ojhdtapp.parabox.ui.common.RoundedCornerDropdownMenu
 import com.ojhdtapp.parabox.ui.navigation.SettingRoute
+import com.ojhdtapp.parabox.ui.setting.ExpressiveBackIconButton
+import com.ojhdtapp.parabox.ui.setting.SettingDetailScaffold
+import com.ojhdtapp.parabox.ui.setting.SettingExpressiveColors
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
+import com.ojhdtapp.parabox.ui.setting.settingCardShape
 import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxConnectionStatus
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -126,116 +130,62 @@ fun ExtensionSettingPage(
         }
     }
 
-    if (layoutType == LayoutType.SPLIT) {
-        Surface(
-            modifier = modifier
-                .fillMaxSize()
-                .systemBarsPadding(),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
+    SettingDetailScaffold(
+        modifier = modifier,
+        title = stringResource(R.string.setting_category_extension),
+        layoutType = layoutType,
+        onNavigateBack = onNavigateBack,
+        actions = {
+            FilledTonalIconButton(
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .size(40.dp),
+                shape = CircleShape,
+                onClick = triggerRefresh,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = SettingExpressiveColors.navButtonContainerColor(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Icon(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 24.dp, end = 20.dp, top = 28.dp, bottom = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        text = stringResource(R.string.setting_category_extension),
-                        style = MaterialTheme.typography.headlineMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    FilledTonalButton(
-                        onClick = triggerRefresh,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Icon(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .rotate(refreshRotation.value),
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.setting_extension_refresh_cd),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.refresh))
-                    }
-                }
-                ExtensionSettingContent(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
-                    state = state,
-                    onRefresh = triggerRefresh,
-                    onNavigateTo = onNavigateTo,
-                    onEvent = onEvent,
+                        .size(20.dp)
+                        .rotate(refreshRotation.value),
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = stringResource(R.string.setting_extension_refresh_cd),
                 )
             }
-        }
-    } else {
-        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-        Scaffold(
-            modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-            containerColor = MaterialTheme.colorScheme.surface,
-            topBar = {
-                LargeTopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.setting_category_extension),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                            )
-                        }
-                    },
-                    actions = {
-                        FilledTonalIconButton(
-                            modifier = Modifier.padding(end = 8.dp),
-                            onClick = triggerRefresh,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Icon(
-                                modifier = Modifier.rotate(refreshRotation.value),
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = stringResource(R.string.setting_extension_refresh_cd),
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                    scrollBehavior = scrollBehavior,
+        },
+        splitActions = {
+            FilledTonalButton(
+                onClick = triggerRefresh,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Icon(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(refreshRotation.value),
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = stringResource(R.string.setting_extension_refresh_cd),
                 )
-            },
-        ) { innerPadding ->
-            ExtensionSettingContent(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 28.dp,
-                ),
-                state = state,
-                onRefresh = triggerRefresh,
-                onNavigateTo = onNavigateTo,
-                onEvent = onEvent,
-            )
-        }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = stringResource(R.string.refresh))
+            }
+        },
+    ) { innerPadding ->
+        ExtensionSettingContent(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = innerPadding.calculateTopPadding() + 8.dp,
+                bottom = innerPadding.calculateBottomPadding() + 28.dp,
+            ),
+            state = state,
+            onRefresh = triggerRefresh,
+            onNavigateTo = onNavigateTo,
+            onEvent = onEvent,
+        )
     }
 }
 
@@ -299,12 +249,7 @@ internal fun Connection.currentDisplayStatus(context: Context): ConnectionDispla
     is Connection.ConnectionSuccess -> getStatus().value.toDisplayStatus(context)
 }
 
-internal fun groupedCardShape(index: Int, count: Int): Shape = when {
-    count <= 1 -> RoundedCornerShape(24.dp)
-    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-    index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-    else -> RoundedCornerShape(6.dp)
-}
+internal fun groupedCardShape(index: Int, count: Int): Shape = settingCardShape(index, count)
 
 @Composable
 private fun ExtensionSettingContent(
@@ -714,7 +659,7 @@ internal fun ConnectionListItem(
                 onLongClick = { menuExpanded = true },
             )),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = SettingExpressiveColors.cardContainerColor(),
     ) {
         Row(
             modifier = Modifier
@@ -922,7 +867,7 @@ internal fun ExtensionListItem(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = SettingExpressiveColors.cardContainerColor(),
         onClick = onClick,
         enabled = isEnabled,
     ) {
@@ -1021,7 +966,7 @@ private fun EmptyConnectionsCard() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = SettingExpressiveColors.cardContainerColor(),
     ) {
         Row(
             modifier = Modifier
@@ -1069,7 +1014,7 @@ private fun EmptyExtensionsCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = SettingExpressiveColors.cardContainerColor(),
     ) {
         Column(
             modifier = Modifier

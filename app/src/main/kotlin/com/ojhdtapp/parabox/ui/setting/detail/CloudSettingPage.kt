@@ -69,9 +69,12 @@ import com.ojhdtapp.parabox.domain.cloud.OneDriveAccountState
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
 import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.setting.SettingDetailScaffold
+import com.ojhdtapp.parabox.ui.setting.SettingExpressiveColors
 import com.ojhdtapp.parabox.ui.setting.SettingHeader
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
+import com.ojhdtapp.parabox.ui.setting.settingCardShape
 import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,86 +129,27 @@ fun CloudSettingPage(
         }
     }
 
-    if (layoutType == LayoutType.SPLIT) {
-        Surface(
-            modifier = modifier
+    SettingDetailScaffold(
+        modifier = modifier,
+        title = stringResource(R.string.cloud_service),
+        layoutType = layoutType,
+        onNavigateBack = onNavigateBack,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+        CloudSettingContent(
+            modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding(),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.surface,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            text = stringResource(R.string.cloud_service),
-                            style = MaterialTheme.typography.headlineMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    CloudSettingContent(
-                        modifier = Modifier.weight(1f),
-                        googleDriveState = googleDriveState,
-                        oneDriveState = oneDriveState,
-                        onGoogleSignIn = onGoogleSignIn,
-                        onGoogleRefresh = cloudViewModel::refreshGoogleDrive,
-                        onGoogleSignOut = { cloudViewModel.signOutGoogleDrive(context) },
-                        onOneDriveSignIn = onOneDriveSignIn,
-                        onOneDriveRefresh = cloudViewModel::refreshOneDrive,
-                        onOneDriveSignOut = cloudViewModel::signOutOneDrive,
-                        onOpenCloudDetail = onOpenCloudDetail,
-                    )
-                }
-            }
-        }
-    } else {
-        Scaffold(
-            modifier = modifier,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            modifier = Modifier.padding(start = 8.dp),
-                            text = stringResource(R.string.cloud_service),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(imageVector = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "back")
-                        }
-                    },
-                )
-            },
-        ) { innerPadding ->
-            CloudSettingContent(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                googleDriveState = googleDriveState,
-                oneDriveState = oneDriveState,
-                onGoogleSignIn = onGoogleSignIn,
-                onGoogleRefresh = cloudViewModel::refreshGoogleDrive,
-                onGoogleSignOut = { cloudViewModel.signOutGoogleDrive(context) },
-                onOneDriveSignIn = onOneDriveSignIn,
-                onOneDriveRefresh = cloudViewModel::refreshOneDrive,
-                onOneDriveSignOut = cloudViewModel::signOutOneDrive,
-                onOpenCloudDetail = onOpenCloudDetail,
-            )
-        }
+                .padding(innerPadding),
+            googleDriveState = googleDriveState,
+            oneDriveState = oneDriveState,
+            onGoogleSignIn = onGoogleSignIn,
+            onGoogleRefresh = cloudViewModel::refreshGoogleDrive,
+            onGoogleSignOut = { cloudViewModel.signOutGoogleDrive(context) },
+            onOneDriveSignIn = onOneDriveSignIn,
+            onOneDriveRefresh = cloudViewModel::refreshOneDrive,
+            onOneDriveSignOut = cloudViewModel::signOutOneDrive,
+            onOpenCloudDetail = onOpenCloudDetail,
+        )
     }
 }
 
@@ -232,21 +176,17 @@ private fun CloudSettingContent(
     ) {
         if (hasConnected) {
             item(key = "header_connected") {
-                SettingHeader(text = stringResource(R.string.setting_cloud_connected_header))
+                SettingHeader(
+                    text = stringResource(R.string.setting_cloud_connected_header),
+                    isFirst = true,
+                )
             }
             val connectedProviders = buildList {
                 if (googleDriveState.isSignedIn) add("gdrive")
                 if (oneDriveState.isSignedIn) add("onedrive")
             }
             connectedProviders.forEachIndexed { idx, provider ->
-                val topRadius = if (idx == 0) 24.dp else 3.dp
-                val bottomRadius = if (idx == connectedProviders.lastIndex) 24.dp else 3.dp
-                val shape = RoundedCornerShape(
-                    topStart = topRadius,
-                    topEnd = topRadius,
-                    bottomStart = bottomRadius,
-                    bottomEnd = bottomRadius,
-                )
+                val shape = settingCardShape(idx, connectedProviders.size)
                 if (provider == "gdrive") {
                     item(key = "connected_gdrive") {
                         ConnectedCloudProviderCard(
@@ -293,21 +233,17 @@ private fun CloudSettingContent(
 
         if (hasDisconnected) {
             item(key = "header_available") {
-                SettingHeader(text = stringResource(R.string.setting_cloud_available_header))
+                SettingHeader(
+                    text = stringResource(R.string.setting_cloud_available_header),
+                    isFirst = !hasConnected,
+                )
             }
             val availableProviders = buildList {
                 if (!googleDriveState.isSignedIn) add("gdrive")
                 if (!oneDriveState.isSignedIn) add("onedrive")
             }
             availableProviders.forEachIndexed { idx, provider ->
-                val topRadius = if (idx == 0) 24.dp else 3.dp
-                val bottomRadius = if (idx == availableProviders.lastIndex) 24.dp else 3.dp
-                val shape = RoundedCornerShape(
-                    topStart = topRadius,
-                    topEnd = topRadius,
-                    bottomStart = bottomRadius,
-                    bottomEnd = bottomRadius,
-                )
+                val shape = settingCardShape(idx, availableProviders.size)
                 if (provider == "gdrive") {
                     item(key = "available_gdrive") {
                         DisconnectedCloudProviderCard(
@@ -349,7 +285,7 @@ private fun DisconnectedCloudProviderCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = SettingExpressiveColors.cardContainerColor(),
     ) {
         Row(
             modifier = Modifier
@@ -418,7 +354,7 @@ private fun ConnectedCloudProviderCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = SettingExpressiveColors.cardContainerColor(),
         onClick = onClick,
     ) {
         Column(

@@ -1,34 +1,18 @@
 package com.ojhdtapp.parabox.ui.setting.detail
 
-import android.Manifest
-import android.os.Build
-import android.widget.Toast
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,28 +21,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
 import com.ojhdtapp.parabox.MainActivity
 import com.ojhdtapp.parabox.R
-import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.LocalCacheUtil
-import com.ojhdtapp.parabox.data.local.DatabaseBackup
-import com.ojhdtapp.parabox.core.util.launchNotificationSetting
 import com.ojhdtapp.parabox.core.util.toSizeString
+import com.ojhdtapp.parabox.data.local.DatabaseBackup
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
-import com.ojhdtapp.parabox.ui.setting.Setting
+import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.setting.SettingDetailScaffold
+import com.ojhdtapp.parabox.ui.setting.SettingGroupPosition
 import com.ojhdtapp.parabox.ui.setting.SettingHeader
 import com.ojhdtapp.parabox.ui.setting.SettingItem
-import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
 import kotlinx.coroutines.CancellationException
@@ -66,7 +44,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StorageSettingPage(
     modifier: Modifier = Modifier,
@@ -77,75 +54,31 @@ fun StorageSettingPage(
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    if (layoutType == LayoutType.SPLIT) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding(),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        text = stringResource(R.string.setting_category_storage),
-                        style = MaterialTheme.typography.headlineMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Content(
-                    modifier = Modifier.weight(1f),
-                    state = state,
-                    mainSharedState = mainSharedState,
-                    layoutType = layoutType,
-                    onEvent = onEvent,
-                    onMainSharedEvent = onMainSharedEvent,
-                )
-            }
-        }
-    } else {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            modifier = Modifier.padding(start = 8.dp),
-                            text = stringResource(R.string.setting_category_storage),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(imageVector = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "back")
-                        }
-                    },
-                )
-            }
-        ) { innerPadding ->
-            Content(
-                modifier = Modifier.padding(innerPadding),
-                state = state,
-                mainSharedState = mainSharedState,
-                layoutType = layoutType,
-                onEvent = onEvent,
-                onMainSharedEvent = onMainSharedEvent
-            )
-        }
+    SettingDetailScaffold(
+        modifier = modifier,
+        title = stringResource(R.string.setting_category_storage),
+        layoutType = layoutType,
+        onNavigateBack = onNavigateBack,
+    ) { innerPadding ->
+        Content(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding(),
+                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+            ),
+            state = state,
+            mainSharedState = mainSharedState,
+            layoutType = layoutType,
+            onEvent = onEvent,
+            onMainSharedEvent = onMainSharedEvent,
+        )
     }
 }
 
-@OptIn(ExperimentalPermissionsApi::class)
 @Composable
 private fun Content(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues,
     state: SettingPageState,
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
@@ -202,10 +135,14 @@ private fun Content(
     LaunchedEffect(Unit) {
         cacheUtil.getCacheSize()
     }
-    LazyColumn(modifier = modifier) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = contentPadding,
+    ) {
         item {
             SettingHeader(
                 text = stringResource(id = R.string.backup_and_restore),
+                isFirst = true,
             )
         }
         item {
@@ -217,10 +154,12 @@ private fun Content(
                     Icon(
                         imageVector = Icons.Outlined.FileOpen,
                         contentDescription = "backup",
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                selected = false, layoutType = layoutType
+                selected = false,
+                layoutType = layoutType,
+                position = SettingGroupPosition.TOP,
             ) {
                 backupLauncher.launch("Parabox-backup-${java.time.LocalDate.now()}.sqlite3")
             }
@@ -234,10 +173,12 @@ private fun Content(
                     Icon(
                         imageVector = Icons.Outlined.Restore,
                         contentDescription = "restore",
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                selected = false, layoutType = layoutType
+                selected = false,
+                layoutType = layoutType,
+                position = SettingGroupPosition.BOTTOM,
             ) {
                 restoreLauncher.launch(arrayOf("*/*"))
             }
@@ -256,10 +197,12 @@ private fun Content(
                     Icon(
                         imageVector = Icons.Outlined.DeleteSweep,
                         contentDescription = "clean cache",
-                        tint = if (cleaningCache) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onSurface
+                        tint = if (cleaningCache) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                selected = false, layoutType = layoutType
+                selected = false,
+                layoutType = layoutType,
+                position = SettingGroupPosition.SINGLE,
             ) {
                 if (!cleaningCache) {
                     coroutineScope.launch(Dispatchers.IO) {

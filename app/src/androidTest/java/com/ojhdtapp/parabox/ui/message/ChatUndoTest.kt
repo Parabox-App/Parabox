@@ -5,9 +5,11 @@ import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.data.local.AppDatabase
+import com.ojhdtapp.parabox.data.local.Converters
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.repository.ChatRepositoryImpl
 import com.ojhdtapp.parabox.domain.use_case.UpdateChat
+import com.ojhdtapp.parabox.domain.util.GsonParser
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -31,7 +33,9 @@ class ChatUndoTest {
         initial: ChatEntity = original,
         undo: Boolean = true,
     ) {
-        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .addTypeConverter(Converters(GsonParser()))
+            .build()
         try {
             db.chatDao.insertChat(initial)
             val update = UpdateChat(ChatRepositoryImpl(context, db))

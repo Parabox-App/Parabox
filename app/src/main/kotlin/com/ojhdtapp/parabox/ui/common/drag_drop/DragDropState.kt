@@ -1,82 +1,102 @@
 package com.ojhdtapp.parabox.ui.common.drag_drop
 
-import android.util.Log
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 class DragDropState internal constructor(
     val state: LazyListState,
     val itemsCountBeforeDrag: Int,
     val dragItemCount: Int,
-    private val scope: CoroutineScope,
-    private val onSwap: (Int, Int) -> Unit
+    private val onSwap: (Int, Int) -> Unit,
 ) {
     var currentIndexOfDraggedItem by mutableStateOf<Int?>(null)
     var targetIndex by mutableStateOf<Int?>(null)
-    var initialOffsets: Pair<Int, Int>? by mutableStateOf(null)
-    var draggedDistance by mutableStateOf(0f)
+    var initialOffsets by mutableStateOf<Pair<Int, Int>?>(null)
+    var draggedDistance by mutableFloatStateOf(0f)
+
+    private val draggableStartIndex: Int
+        get() = itemsCountBeforeDrag
+    private val draggableEndIndex: Int
+        get() = itemsCountBeforeDrag + dragItemCount - 1
+
     internal val draggingItemOffset: Float
-        get() = initialOffsets?.first?.plus(draggedDistance) ?: 0f
+        get() = (initialOffsets?.first ?: 0) + draggedDistance
+
     internal val draggingItemSize: Int
-        get() = initialOffsets?.second?.minus(initialOffsets?.first ?: 0) ?: 0
+        get() = initialOffsets?.let { it.second - it.first } ?: 0
 
+    val isDragging: Boolean
+        get() = currentIndexOfDraggedItem != null
 
-    fun onDragStart(offset: Offset) {
-        Log.d("DragDropState", "onDragStart: $offset")
-        state.layoutInfo.visibleItemsInfo
-            .firstOrNull { item -> offset.y.toInt() in item.offset..(item.offset + item.size) }
-            ?.also {
-                Log.d("DragDropState", "currentIndexOfDraggedItem: ${it.index};draggingItemInitialOffset: ${it.offset}")
-                currentIndexOfDraggedItem = it.index
-                initialOffsets = it.offset to it.offsetEnd
-            }
+    fun onDragStart(offset: Offset): Boolean {
+        if (dragItemCount <= 1) return false
+        val touchY = offset.y.toInt() - state.layoutInfo.beforeContentPadding
+        val matched = state.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+            item.index in draggableStartIndex..draggableEndIndex &&
+                touchY in item.offset..(item.offset + item.size)
+        } ?: return false
+
+        currentIndexOfDraggedItem = matched.index
+        targetIndex = matched.index
+        initialOffsets = matched.offset to matched.offsetEnd
+        draggedDistance = 0f
+        return true
+    }
+
+    fun onDrag(offset: Offset): Boolean {
+        val currentIdx = currentIndexOfDraggedItem ?: return false
+        if (initialOffsets == null || dragItemCount <= 1) return false
+
+        draggedDistance += offset.y
+        val dragCenterY = (draggingItemOffset + draggingItemSize / 2f).toInt()
+        val visibleDraggable = state.layoutInfo.visibleItemsInfo.filter {
+            it.index in draggableStartIndex..draggableEndIndex
+        }
+        if (visibleDraggable.isEmpty()) return false
+
+        val matched = visibleDraggable.firstOrNull { item ->
+            dragCenterY in item.offset..(item.offset + item.size)
+        }
+        val nextTarget = when {
+            matched != null -> matched.index
+            dragCenterY < visibleDraggable.first().offset -> visibleDraggable.first().index
+            dragCenterY > visibleDraggable.last().offsetEnd -> visibleDraggable.last().index
+            else -> targetIndex ?: currentIdx
+        }.coerceIn(draggableStartIndex, draggableEndIndex)
+
+        val changed = nextTarget != targetIndex
+        targetIndex = nextTarget
+        return changed
     }
 
     fun onDragInterrupted() {
-        if (targetIndex == null || initialOffsets == null || state.layoutInfo.visibleItemsInfo.size - 1 < targetIndex!!) {
-            draggedDistance = 0f
-        } else {
-            draggedDistance = (state.layoutInfo.visibleItemsInfo[targetIndex!!].offset - initialOffsets!!.first).toFloat()
-        }
-        scope.launch {
-            delay(200)
-            if (currentIndexOfDraggedItem !=null && targetIndex != null){
-                onSwap.invoke(currentIndexOfDraggedItem!! - itemsCountBeforeDrag, targetIndex!! - itemsCountBeforeDrag)
+        val from = currentIndexOfDraggedItem
+        val to = targetIndex
+        currentIndexOfDraggedItem = null
+        targetIndex = null
+        initialOffsets = null
+        draggedDistance = 0f
+        if (from != null && to != null && from != to) {
+            val fromLocal = from - itemsCountBeforeDrag
+            val toLocal = to - itemsCountBeforeDrag
+            if (fromLocal in 0 until dragItemCount && toLocal in 0 until dragItemCount) {
+                onSwap(fromLocal, toLocal)
             }
-            currentIndexOfDraggedItem = null
-            draggedDistance = 0f
-            initialOffsets = null
-            targetIndex = null
         }
-    }
-
-    fun onDrag(offset: Offset) {
-        draggedDistance += offset.y
-        state.layoutInfo.visibleItemsInfo
-            .firstOrNull { item -> draggingItemOffset.toInt() + (draggingItemSize / 2) in item.offset..(item.offset + item.size) }
-            ?.also {
-                Log.d("DragDropState", "onDrag: $draggingItemOffset; currentIndexOfDraggedItem: ${it.index}")
-                targetIndex = it.index.coerceIn(itemsCountBeforeDrag, itemsCountBeforeDrag + dragItemCount - 1)
-            }
     }
 
     fun checkForOverScroll(): Float {
         return initialOffsets?.let {
             val startOffset = it.first + draggedDistance
             val endOffset = it.second + draggedDistance
-            return@let when {
-                draggedDistance > 0 -> (endOffset - state.layoutInfo.viewportEndOffset + 50f).takeIf { diff -> diff > 0 }
-                draggedDistance < 0 -> (startOffset - state.layoutInfo.viewportStartOffset - 50f).takeIf { diff -> diff < 0 }
+            val viewportHeight = state.layoutInfo.viewportEndOffset - state.layoutInfo.beforeContentPadding
+            when {
+                draggedDistance > 0f -> (endOffset - viewportHeight + 60f).takeIf { diff -> diff > 0f }
+                draggedDistance < 0f -> (startOffset - 60f).takeIf { diff -> diff < 0f }
                 else -> null
             }
         } ?: 0f

@@ -353,8 +353,8 @@ private fun ForwardLayerMessageList(
         ) { index, item ->
             val prev = messageItems.getOrNull(index - 1)
             val next = messageItems.getOrNull(index + 1)
-            val isFirst = prev == null || !prev.sender.platformEqual(item.sender)
-            val isLast = next == null || !next.sender.platformEqual(item.sender)
+            val isFirst = !isSameForwardSender(prev?.sender, item.sender)
+            val isLast = !isSameForwardSender(next?.sender, item.sender)
 
             MessageItem(
                 state = state,
@@ -383,4 +383,15 @@ private fun ForwardLayerMessageList(
             )
         }
     }
+}
+
+/**
+ * Determines whether two adjacent nodes inside a merged forward belong to the same sender.
+ * In addition to [Contact.platformEqual] (`pkg` + `uid`), also requires matching display `name`,
+ * because some platforms (e.g. QQ MultiMsg privacy masking with UIN `1094950020`) assign the
+ * same placeholder UID to distinct senders while preserving their display names.
+ */
+internal fun isSameForwardSender(a: Contact?, b: Contact?): Boolean {
+    if (a == null || b == null) return false
+    return a.platformEqual(b) && a.name == b.name
 }

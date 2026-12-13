@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -120,11 +119,11 @@ private fun LanguagePicker() {
     }
 }
 
-// The ribbons extend past the page edges and pass behind the headline at low contrast.
+// The ribbon extends past the page edges and passes behind the headline at low contrast.
 @Composable
 private fun WelcomeBackdrop(modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    val drift by rememberInfiniteTransition(label = "Ribbons").animateFloat(
+    val drift by rememberInfiniteTransition(label = "Ribbon").animateFloat(
         -1f, 1f, infiniteRepeatable(tween(7000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "Drift",
     )
@@ -138,14 +137,11 @@ private fun WelcomeBackdrop(modifier: Modifier) {
             Offset(w + offset, h * .16f))
         drawCircle(colors.secondaryContainer.copy(alpha = .44f), radius * .44f,
             Offset(-radius * .2f, h * .55f - offset))
-        repeat(3) { i ->
-            val y = h * .52f + i * radius * .065f
-            path.reset()
-            path.moveTo(-w * .18f, y + offset)
-            path.cubicTo(w * .28f, y - radius * .48f, w * .66f, y + radius * .53f + offset, w * 1.2f, y - offset)
-            drawPath(path, colors.tertiary.copy(alpha = .10f),
-                style = Stroke(if (i == 1) radius * .085f else 2.dp.toPx()))
-        }
+        val y = h * .52f + radius * .065f
+        path.reset()
+        path.moveTo(-w * .18f, y + offset)
+        path.cubicTo(w * .28f, y - radius * .48f, w * .66f, y + radius * .53f + offset, w * 1.2f, y - offset)
+        drawPath(path, colors.tertiary.copy(alpha = .10f), style = Stroke(radius * .085f))
     }
 }
 
@@ -154,8 +150,8 @@ private fun WelcomeBackdrop(modifier: Modifier) {
 private fun WelcomeArt(modifier: Modifier) {
     val c = MaterialTheme.colorScheme
     val motion = rememberInfiniteTransition(label = "Welcome")
-    val phase by motion.animateFloat(0f, (2 * PI).toFloat(),
-        infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "Orbit")
+    val breathe by motion.animateFloat(0f, 1f,
+        infiniteRepeatable(tween(5000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "Breathe")
     val reveal = remember { Animatable(.62f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, spring(.58f, 125f)) }
     val outline = remember { Path() }
@@ -163,56 +159,27 @@ private fun WelcomeArt(modifier: Modifier) {
         val side = minOf(maxHeight, maxWidth)
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2
-            val t = phase
-            val breathe = sin(t * 4)
-            val blend = (cos(t * 2) + 1) / 2
-            val accent = lerp(c.tertiary, c.secondary, blend)
-            val halo = lerp(c.primaryContainer, c.tertiaryContainer, blend)
+            val halo = lerp(c.primaryContainer, c.tertiaryContainer, breathe)
             drawCircle(Brush.radialGradient(listOf(halo.copy(alpha = .75f), halo.copy(alpha = 0f)),
                 center, r * 1.25f), radius = r * 1.25f)
-            fun orbit(distance: Float, angle: Float) =
-                center + Offset(cos(angle), sin(angle)) * (distance * r)
-            fun wave(radius: Float, petals: Int, amplitude: Float, angle: Float) {
-                outline.reset()
-                for (i in 0 until 360) {
-                    val a = i * (PI / 180).toFloat()
-                    val point = orbit(radius + amplitude * cos(petals * (a + angle)), a)
-                    if (i == 0) outline.moveTo(point.x, point.y) else outline.lineTo(point.x, point.y)
-                }
-                outline.close()
+            val amplitude = .035f + .025f * breathe
+            outline.reset()
+            for (i in 0 until 360) {
+                val angle = i * (PI / 180).toFloat()
+                val radius = r * (.77f + amplitude * cos(9 * angle))
+                val point = center + Offset(cos(angle), sin(angle)) * radius
+                if (i == 0) outline.moveTo(point.x, point.y) else outline.lineTo(point.x, point.y)
             }
+            outline.close()
             scale(reveal.value) {
-                // Slow drifting contour inspired by the original welcome screen.
-                wave(1.08f + .09f * breathe, 18, .034f, -t)
-                drawPath(outline, accent.copy(alpha = .32f), style = Stroke(2.dp.toPx()))
-                wave(.77f, 9, .055f + .03f * breathe, t * .5f)
                 drawPath(outline, Brush.linearGradient(listOf(c.secondaryContainer, halo, c.primaryContainer)))
-                wave(.48f, 6, .028f * breathe, -t)
-                drawPath(outline, c.primary)
-                val star = orbit(.84f, -.68f + .16f * sin(t))
-                rotate(45f * breathe, star) {
-                    repeat(4) {
-                        rotate(45f * it, star) {
-                            drawLine(c.tertiary, star - Offset(0f, r * .14f),
-                                star + Offset(0f, r * .14f), .054f * r, StrokeCap.Round)
-                        }
-                    }
-                }
-                val bubble = orbit(.86f, 2.52f + .17f * cos(t))
-                drawCircle(c.tertiaryContainer, .17f * r, bubble)
-                repeat(3) {
-                    drawCircle(c.onTertiaryContainer, .022f * r,
-                        bubble + Offset((it - 1) * r * .065f, .015f * r * sin(t * 6 + it)))
-                }
-                drawCircle(c.secondary, .07f * r, orbit(.87f, 3.9f + .22f * sin(t)))
-                drawCircle(c.primary, .045f * r, orbit(.93f, .58f + .24f * cos(t)))
+                drawCircle(c.primary, .48f * r)
             }
         }
         Icon(painterResource(R.drawable.ic_launcher_monochrome), null,
             Modifier.size(side * .85f).graphicsLayer {
                 scaleX = reveal.value
                 scaleY = reveal.value
-                rotationZ = 4f * sin(phase * 2)
             }, tint = c.onPrimary)
     }
 }
