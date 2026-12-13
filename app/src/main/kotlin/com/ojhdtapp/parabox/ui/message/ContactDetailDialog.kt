@@ -1,312 +1,229 @@
 package com.ojhdtapp.parabox.ui.message
 
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Message
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.LibraryAdd
-import androidx.compose.material.icons.outlined.PersonAddAlt
-import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import com.ojhdtapp.parabox.R
-import com.ojhdtapp.parabox.core.util.LoadState
+import androidx.compose.ui.util.lerp
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
-import com.ojhdtapp.parabox.ui.common.BlurTransformation
-import com.ojhdtapp.parabox.ui.common.CommonAvatar
-import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
-import com.ojhdtapp.parabox.ui.common.PredictiveBackDialog
-import com.ojhdtapp.parabox.ui.contact.EmptyRelativeChatItem
-import com.ojhdtapp.parabox.ui.contact.RelativeChatItem
+import com.ojhdtapp.parabox.ui.common.PredictiveBackDefaults
+import com.ojhdtapp.parabox.ui.contact.ContactDetailExpressiveBody
+import com.ojhdtapp.parabox.ui.contact.ContactDetailPresentation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * In-window Contact Detail modal overlay with native Android Predictive Back support
+ * and inline [SnackbarHost] for action error feedback.
+ */
 @Composable
 fun ContactDetailDialog(
     modifier: Modifier = Modifier,
     contactDetailDialogState: MainSharedState.ContactDetailDialogState,
     onEvent: (MainSharedEvent) -> Unit,
 ) {
-    if (contactDetailDialogState.contactWithExtensionInfo != null) {
-        PredictiveBackDialog(
-            onDismissRequest = {
+    val isVisible = contactDetailDialogState.contactWithExtensionInfo != null
+    // Preserve last non-null state during exit animation so the card doesn't vanish abruptly
+    var lastState by remember { mutableStateOf(contactDetailDialogState) }
+    if (isVisible) {
+        lastState = contactDetailDialogState
+    }
+
+    val backProgress = remember { Animatable(0f) }
+    var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(isVisible) {
+        if (isVisible) {
+            backProgress.snapTo(0f)
+        } else {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
+
+    // Register PredictiveBackHandler only while visible so it sits at the top of the
+    // OnBackPressedDispatcher LIFO stack above NavDisplay / ChatDetail back handlers.
+    if (isVisible) {
+        PredictiveBackHandler(enabled = true) { backEvents ->
+            try {
+                backEvents.collect { event ->
+                    swipeEdge = event.swipeEdge
+                    backProgress.snapTo(PredictiveBackDefaults.Easing.transform(event.progress))
+                }
+                // Keep backProgress at its committed value so AnimatedVisibility's exit
+                // fades out seamlessly without snapping back to scale=1 / alpha=1.
                 onEvent(MainSharedEvent.DismissContactDetailDialog)
-            },
-            modifier = modifier,
-            properties = DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = true,
-                usePlatformDefaultWidth = true
-            ),
+            } catch (e: CancellationException) {
+                backProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                )
+            }
+        }
+    }
+
+    AnimatedVisibility(
+        visible = isVisible,
+        modifier = modifier.fillMaxSize(),
+        enter = fadeIn(tween(180)) + scaleIn(
+            initialScale = 0.94f,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        ),
+        exit = fadeOut(tween(150)) + scaleOut(
+            targetScale = 0.94f,
+            animationSpec = tween(150),
+        ),
+    ) {
+        val displayState = lastState
+        val contactWithExtensionInfo = displayState.contactWithExtensionInfo ?: return@AnimatedVisibility
+        val currentProgress = backProgress.value
+        val direction = if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+        val scrimAlpha = lerp(0.48f, 0.14f, currentProgress)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { onEvent(MainSharedEvent.DismissContactDetailDialog) },
+                )
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = AlertDialogDefaults.shape
+                modifier = Modifier
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .graphicsLayer {
+                        val scale = lerp(1f, PredictiveBackDefaults.DialogMinScale, currentProgress)
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = direction * PredictiveBackDefaults.DialogMaxShift.toPx() * currentProgress
+                        alpha = lerp(1f, PredictiveBackDefaults.DialogMinAlpha, currentProgress)
+                    }
+                    // Consume taps inside the card so they don't dismiss the overlay
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
             ) {
-                val scrollState = rememberScrollState()
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(480.dp)
-                ) {
-                    AsyncImage(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(160.dp)
-                            .offset { IntOffset(0, -scrollState.value / 3) },
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(contactDetailDialogState.contactWithExtensionInfo.contact.avatar.getModel())
-                            .transformations(BlurTransformation(LocalContext.current))
-                            .build(),
-                        contentDescription = "avatar_bg", contentScale = ContentScale.Crop,
-                    )
-                    Column(
-                        modifier = Modifier.verticalScroll(scrollState),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp), contentAlignment = Alignment.BottomCenter
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(
-                                    topStart = 28.dp,
-                                    topEnd = 28.dp,
-                                    bottomStart = 0.dp,
-                                    bottomEnd = 0.dp
-                                ),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(49.dp)
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    ContactDetailExpressiveBody(
+                        contactWithExtensionInfo = contactWithExtensionInfo,
+                        relativeChatList = displayState.relativeChatList,
+                        relativeChatLoadState = displayState.loadState,
+                        presentation = ContactDetailPresentation.DIALOG,
+                        scrollState = rememberScrollState(),
+                        onStartChat = {
+                            val contact = contactWithExtensionInfo.contact
+                            onEvent(
+                                MainSharedEvent.SubmitStartChat(
+                                    contacts = listOf(contact),
+                                    groupName = null,
+                                    onSuccess = { chat ->
+                                        onEvent(MainSharedEvent.DismissContactDetailDialog)
+                                        onEvent(MainSharedEvent.TriggerSearchBar(false))
+                                        onEvent(MainSharedEvent.LoadMessage(chat))
+                                    },
+                                    onError = { errMsg ->
+                                        coroutineScope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(errMsg)
+                                        }
+                                    },
                                 )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .size(96.dp)
-                                    .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CommonAvatar(
-                                    modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer).fillMaxSize(),
-                                    model = CommonAvatarModel(
-                                        model = contactDetailDialogState.contactWithExtensionInfo.contact.avatar.getModel(),
-                                        name = contactDetailDialogState.contactWithExtensionInfo.contact.name
-                                    )
-                                )
-                            }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surfaceContainer),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                modifier = Modifier.padding(16.dp),
-                                text = contactDetailDialogState.contactWithExtensionInfo.contact.name,
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1
                             )
-                            Row {
-                                TooltipBox(
-                                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                                    tooltip = {
-                                        PlainTooltip {
-                                            Text(stringResource(R.string.new_contact))
-                                        }
-                                    },
-                                    state = rememberTooltipState()
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                        onClick = {
-                                            val contact = contactDetailDialogState.contactWithExtensionInfo.contact
-                                            onEvent(
-                                                MainSharedEvent.SubmitStartChat(
-                                                    contacts = listOf(contact),
-                                                    groupName = null,
-                                                    onSuccess = { chat ->
-                                                        onEvent(MainSharedEvent.DismissContactDetailDialog)
-                                                        onEvent(MainSharedEvent.TriggerSearchBar(false))
-                                                        onEvent(MainSharedEvent.LoadMessage(chat))
-                                                    },
-                                                )
-                                            )
-                                        }
-                                    ) {
-                                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Outlined.Message,
-                                                contentDescription = "message"
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(16.dp))
-                                TooltipBox(
-                                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                                    tooltip = {
-                                        PlainTooltip {
-                                            Text(stringResource(R.string.msg_add_to_contacts))
-                                        }
-                                    },
-                                    state = rememberTooltipState()
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
-                                        onClick = {}
-                                    ) {
-                                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.PersonAddAlt,
-                                                contentDescription = "add_contact"
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(24.dp))
+                        },
+                        onOpenRelativeChat = { chat ->
+                            onEvent(MainSharedEvent.DismissContactDetailDialog)
+                            onEvent(MainSharedEvent.TriggerSearchBar(false))
+                            onEvent(MainSharedEvent.LoadMessage(chat))
+                        },
+                    )
 
-                            contactDetailDialogState.contactWithExtensionInfo.connectionInfo?.let { connectionInfo ->
-                                Card(
-                                    onClick = {},
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            modifier = Modifier.padding(16.dp),
-                                            imageVector = Icons.Outlined.LibraryAdd,
-                                            contentDescription = "extension source"
-                                        )
-                                        Text(text = stringResource(R.string.msg_source_info), style = MaterialTheme.typography.titleMedium)
-                                    }
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text(
-                                                text = connectionInfo.name,
-                                                maxLines = 1
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = connectionInfo.pkg,
-                                                maxLines = 1,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.weight(1f))
-                                        Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
-                                            Text(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                text = connectionInfo.alias,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onPrimary,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                            }
-                            Card(
-                                onClick = {},
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        modifier = Modifier.padding(16.dp),
-                                        imageVector = Icons.Outlined.Groups,
-                                        contentDescription = "extension source"
-                                    )
-                                    Text(text = stringResource(R.string.msg_joined_groups), style = MaterialTheme.typography.titleMedium)
-                                }
-
-                                when (contactDetailDialogState.loadState) {
-                                    LoadState.LOADING -> {
-                                        repeat(2) {
-                                            EmptyRelativeChatItem()
-                                        }
-                                    }
-
-                                    LoadState.ERROR -> {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(48.dp), contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(text = stringResource(R.string.msg_load_error_retry))
-                                        }
-                                    }
-
-                                    LoadState.SUCCESS -> {
-                                        Column {
-                                            contactDetailDialogState.relativeChatList.forEach {
-                                                RelativeChatItem(chat = it) {
-                                                    onEvent(MainSharedEvent.DismissContactDetailDialog)
-                                                    onEvent(MainSharedEvent.TriggerSearchBar(false))
-                                                    onEvent(MainSharedEvent.LoadMessage(it))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                        }
+                    FilledTonalIconButton(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        onClick = {
+                            onEvent(MainSharedEvent.DismissContactDetailDialog)
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "close",
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
-        }
 
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
     }
 }

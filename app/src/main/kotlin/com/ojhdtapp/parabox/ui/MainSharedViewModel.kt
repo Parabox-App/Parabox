@@ -366,10 +366,14 @@ class MainSharedViewModel @Inject constructor(
             is MainSharedEvent.SubmitStartChat -> {
                 val distinctExts = event.contacts.map { it.pkg to it.connectionId }.distinct()
                 if (event.contacts.isEmpty()) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_select_at_least_one_contact)))
+                    val errMsg = context.getString(R.string.msg_error_select_at_least_one_contact)
+                    event.onError?.let { cb -> viewModelScope.launch(Dispatchers.Main) { cb(errMsg) } }
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = errMsg))
                 }
                 if (distinctExts.size > 1) {
-                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = context.getString(R.string.msg_error_contacts_same_connection)))
+                    val errMsg = context.getString(R.string.msg_error_contacts_same_connection)
+                    event.onError?.let { cb -> viewModelScope.launch(Dispatchers.Main) { cb(errMsg) } }
+                    return state.copy(newChatSheet = state.newChatSheet.copy(errorMessage = errMsg))
                 }
                 val (pkg, connectionId) = distinctExts.first()
                 viewModelScope.launch(Dispatchers.IO) {
@@ -377,12 +381,16 @@ class MainSharedViewModel @Inject constructor(
                         .filterIsInstance<Connection.ConnectionSuccess>()
                         .firstOrNull { it.connectionId == connectionId }
                     if (conn == null) {
+                        val errMsg = context.getString(R.string.msg_error_connection_offline)
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = context.getString(R.string.msg_error_connection_offline),
+                                errorMessage = errMsg,
                             )
                         )
+                        withContext(Dispatchers.Main) {
+                            event.onError?.invoke(errMsg)
+                        }
                         return@launch
                     }
                     val (result, createdParaboxChat) = conn.createChat(
@@ -401,6 +409,9 @@ class MainSharedViewModel @Inject constructor(
                                 errorMessage = errMsg,
                             )
                         )
+                        withContext(Dispatchers.Main) {
+                            event.onError?.invoke(errMsg)
+                        }
                         return@launch
                     }
                     val localChat = chatRepository.createOrGetChatFromExtension(
@@ -420,12 +431,16 @@ class MainSharedViewModel @Inject constructor(
                             event.onSuccess(localChat)
                         }
                     } else {
+                        val errMsg = context.getString(R.string.msg_error_local_save_chat_failed)
                         sendEvent(
                             MainSharedEvent.UpdateNewChatSheetSubmission(
                                 isSubmitting = false,
-                                errorMessage = context.getString(R.string.msg_error_local_save_chat_failed),
+                                errorMessage = errMsg,
                             )
                         )
+                        withContext(Dispatchers.Main) {
+                            event.onError?.invoke(errMsg)
+                        }
                     }
                 }
                 return state.copy(

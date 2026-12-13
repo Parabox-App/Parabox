@@ -49,6 +49,7 @@ sealed interface MainSharedEvent : UiEvent {
         val contacts: List<Contact>,
         val groupName: String?,
         val onSuccess: (Chat) -> Unit,
+        val onError: ((String) -> Unit)? = null,
     ) : MainSharedEvent
     data class SubmitCompiledChat(
         val name: String,

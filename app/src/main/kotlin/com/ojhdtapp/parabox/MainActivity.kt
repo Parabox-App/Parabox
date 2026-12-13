@@ -535,10 +535,6 @@ class MainActivity : AppCompatActivity() {
                         onConfirm = { start, end -> mainSharedViewModel.sendEvent(MainSharedEvent.PickDateRangeDone(start to end)) },
                         onDismiss = { mainSharedViewModel.sendEvent(MainSharedEvent.PickDateRangeDone(null)) },
                     )
-                    ContactDetailDialog(
-                        contactDetailDialogState = mainSharedState.contactDetailDialogState,
-                        onEvent = mainSharedViewModel::sendEvent,
-                    )
                     ChangeLogBottomSheet(
                         changeLogBottomSheetState = mainSharedState.changeLogBottomSheetState,
                         onEvent = mainSharedViewModel::sendEvent,
@@ -833,6 +829,10 @@ class MainActivity : AppCompatActivity() {
                         hazeState = statusBarHazeState,
                         enabled = showStatusBarBlur,
                         modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    ContactDetailDialog(
+                        contactDetailDialogState = mainSharedState.contactDetailDialogState,
+                        onEvent = mainSharedViewModel::sendEvent,
                     )
                     }
                     }
