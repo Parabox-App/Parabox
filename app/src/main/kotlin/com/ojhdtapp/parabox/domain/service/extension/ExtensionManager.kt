@@ -267,6 +267,7 @@ class ExtensionManager @Inject constructor(
             }
             resp.stepsList.map { it.toDomain() }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e(TAG, "initNewExtensionConnection failed for ${extension.key}", e)
             withContext(Dispatchers.Main) {
                 Toast.makeText(
@@ -275,7 +276,8 @@ class ExtensionManager @Inject constructor(
                     Toast.LENGTH_SHORT,
                 ).show()
             }
-            emptyList()
+            _initActionStateFlow.value = SettingPageState.InitActionState(name = extension.name, failed = true)
+            return
         }
 
         _initActionStateFlow.value = SettingPageState.InitActionState(
@@ -368,6 +370,7 @@ class ExtensionManager @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e(TAG, "submitInitActionResult RPC error", e)
                 updateStepError(currentIndex, e.message ?: context.getString(R.string.core_ext_mgr_validation_rpc_failed))
             }
@@ -429,6 +432,7 @@ class ExtensionManager @Inject constructor(
             }
         }
 
+        _initActionStateFlow.value = null
         initializingExtension = null
         wizardSessionId = ""
         wizardExtra = JSONObject()

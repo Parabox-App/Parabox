@@ -32,21 +32,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ojhdtapp.parabox.R
-import com.ojhdtapp.parabox.ui.MainSharedEvent
-import com.ojhdtapp.parabox.ui.MainSharedState
 import com.ojhdtapp.parabox.ui.common.LayoutType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingPage(
     modifier: Modifier = Modifier,
-    viewModel: SettingPageViewModel,
-    mainSharedState: MainSharedState,
     layoutType: LayoutType,
     selectedCategory: Setting,
     onSelectCategory: (Setting) -> Unit,
     onExitSettings: () -> Unit,
-    onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 

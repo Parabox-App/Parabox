@@ -27,6 +27,7 @@ object DataStoreKeys {
     val SEND_MESSAGE_ID = longPreferencesKey("send_message_id")
     val USER_NAME = stringPreferencesKey("user_name")
     val USER_AVATAR = stringPreferencesKey("user_avatar")
+    val GUIDE_STEP = stringPreferencesKey("guide_step")
     val IS_FIRST_LAUNCH = booleanPreferencesKey("is_first_launch")
 
     val SETTINGS_ENABLE_MARQUEE_EFFECT_ON_CHAT_NAME = booleanPreferencesKey("settings_enable_marquee_effect_on_chat_name")

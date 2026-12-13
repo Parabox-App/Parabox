@@ -1,6 +1,7 @@
 package com.ojhdtapp.parabox.ui.common
 
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -60,13 +62,15 @@ fun ChangeLogBottomSheet(
                 }
 
                 LoadState.ERROR -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(176.dp),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        androidx.compose.material3.Text(text = stringResource(R.string.msg_error_occurred))
+                        Text(stringResource(R.string.msg_load_error_retry))
+                        TextButton(onClick = { onEvent(MainSharedEvent.ShowChangeLog(true)) }) {
+                            Text(stringResource(R.string.refresh))
+                        }
                     }
                 }
                 LoadState.SUCCESS -> {

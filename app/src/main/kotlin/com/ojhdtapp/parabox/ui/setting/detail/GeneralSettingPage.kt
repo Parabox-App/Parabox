@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +55,7 @@ fun GeneralSettingPage(
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
     onNavigateBack: () -> Unit,
+    onOpenGuide: () -> Unit,
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
@@ -85,6 +87,7 @@ fun GeneralSettingPage(
                     state = state,
                     mainSharedState = mainSharedState,
                     layoutType = layoutType,
+                    onOpenGuide = onOpenGuide,
                     onEvent = onEvent,
                     onMainSharedEvent = onMainSharedEvent,
                 )
@@ -115,6 +118,7 @@ fun GeneralSettingPage(
                 state = state,
                 mainSharedState = mainSharedState,
                 layoutType = layoutType,
+                onOpenGuide = onOpenGuide,
                 onEvent = onEvent,
                 onMainSharedEvent = onMainSharedEvent
             )
@@ -128,6 +132,7 @@ private fun Content(
     state: SettingPageState,
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
+    onOpenGuide: () -> Unit,
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) =
@@ -328,5 +333,14 @@ private fun Content(
             ) {
                 context.requestIgnoringBatteryOptimizationSetting()
             }
+        }
+        item {
+            SettingItem(
+                title = stringResource(R.string.setup_replay),
+                selected = false,
+                layoutType = layoutType,
+                clickableOnly = true,
+                onClick = onOpenGuide,
+            )
         }
     }

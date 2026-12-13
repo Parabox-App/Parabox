@@ -239,20 +239,20 @@ fun ExtensionSettingPage(
     }
 }
 
-private enum class ConnectionStatusTone {
+internal enum class ConnectionStatusTone {
     ACTIVE,
     STANDBY,
     CONNECTING,
     ERROR,
 }
 
-private data class ConnectionDisplayStatus(
+internal data class ConnectionDisplayStatus(
     val label: String,
     val detail: String?,
     val tone: ConnectionStatusTone,
 )
 
-private fun ParaboxConnectionStatus.toDisplayStatus(context: Context): ConnectionDisplayStatus = when (this) {
+internal fun ParaboxConnectionStatus.toDisplayStatus(context: Context): ConnectionDisplayStatus = when (this) {
     is ParaboxConnectionStatus.Active -> ConnectionDisplayStatus(
         label = context.getString(R.string.setting_connection_status_active),
         detail = null,
@@ -285,7 +285,7 @@ private fun ParaboxConnectionStatus.toDisplayStatus(context: Context): Connectio
     )
 }
 
-private fun Connection.currentDisplayStatus(context: Context): ConnectionDisplayStatus = when (this) {
+internal fun Connection.currentDisplayStatus(context: Context): ConnectionDisplayStatus = when (this) {
     is Connection.ConnectionPending -> ConnectionDisplayStatus(
         label = context.getString(R.string.setting_connection_status_pending_instance),
         detail = null,
@@ -299,7 +299,7 @@ private fun Connection.currentDisplayStatus(context: Context): ConnectionDisplay
     is Connection.ConnectionSuccess -> getStatus().value.toDisplayStatus(context)
 }
 
-private fun groupedCardShape(index: Int, count: Int): Shape = when {
+internal fun groupedCardShape(index: Int, count: Int): Shape = when {
     count <= 1 -> RoundedCornerShape(24.dp)
     index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
     index == count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
@@ -653,7 +653,7 @@ private fun OverviewMetricChip(
 }
 
 @Composable
-private fun ExpressiveSectionHeader(
+internal fun ExpressiveSectionHeader(
     title: String,
     badgeText: String? = null,
 ) {
@@ -682,15 +682,15 @@ private fun ExpressiveSectionHeader(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConnectionListItem(
+internal fun ConnectionListItem(
     modifier: Modifier = Modifier,
     connection: Connection,
     extensionIcon: ImageBitmap?,
     status: ConnectionDisplayStatus,
     shape: Shape,
-    onOpenConfig: () -> Unit,
-    onRestart: () -> Unit,
-    onRequestDelete: () -> Unit,
+    onOpenConfig: (() -> Unit)? = null,
+    onRestart: (() -> Unit)? = null,
+    onRequestDelete: (() -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val (statusContainerColor, statusContentColor) = statusToneColors(status.tone)
@@ -709,10 +709,10 @@ private fun ConnectionListItem(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .combinedClickable(
+            .then(if (onOpenConfig == null) Modifier else Modifier.combinedClickable(
                 onClick = onOpenConfig,
                 onLongClick = { menuExpanded = true },
-            ),
+            )),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -783,7 +783,7 @@ private fun ConnectionListItem(
 
             Spacer(modifier = Modifier.width(4.dp))
 
-            Box {
+            if (onOpenConfig != null && onRestart != null && onRequestDelete != null) Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
@@ -854,7 +854,7 @@ private fun ConnectionListItem(
 }
 
 @Composable
-private fun ExtensionListItem(
+internal fun ExtensionListItem(
     modifier: Modifier = Modifier,
     model: Extension,
     shape: Shape,
@@ -1118,7 +1118,7 @@ private fun EmptyExtensionsCard(
 }
 
 @Composable
-private fun TrustExtensionDialog(
+internal fun TrustExtensionDialog(
     untrusted: Extension.Untrusted,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,

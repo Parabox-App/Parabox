@@ -1,0 +1,35 @@
+<resources>
+    <string name="setup_welcome">Parabox へようこそ</string>
+    <string name="setup_intro">さまざまなサービスの会話をひとつに。</string>
+    <string name="setup_start">始める</string>
+    <string name="setup_skip">スキップ</string>
+    <string name="setup_skip_body">アカウントの接続やカスタマイズは後から設定できます。</string>
+    <string name="setup_extensions">アカウントを接続</string>
+    <string name="setup_ext_body">拡張機能を選んでログインします。後から別のアカウントも追加できます。</string>
+    <string name="setup_empty">信頼できる Parabox 拡張機能をインストールしてから一覧を更新してください。</string>
+    <string name="setup_later">後で</string>
+    <string name="setup_notify">大事なメッセージを見逃さない</string>
+    <string name="setup_notify_body">Parabox を開いていないときも新着メッセージを通知します。</string>
+    <string name="setup_allow">通知を許可</string>
+    <string name="setup_settings">設定を開く</string>
+    <string name="setup_battery">接続を維持</string>
+    <string name="setup_battery_body">電池の最適化でメッセージが遅れる場合があります。バックグラウンド動作を許可すると接続を維持しやすくなりますが、電池の消費量が増えることがあります。</string>
+    <string name="setup_power">動作を設定</string>
+    <string name="setup_appearance">自分好みに設定</string>
+    <string name="setup_finish">準備ができました</string>
+    <string name="setup_enter">Parabox を開く</string>
+    <string name="setup_count">設定済みのサービス数：%1$d</string>
+    <string name="setup_none">アカウントはいつでも設定から追加できます。</string>
+    <string name="setup_failed">保存できませんでした。もう一度お試しください。</string>
+    <string name="setup_unavailable">この端末では設定を開けません。</string>
+    <string name="setup_login_error">ログイン手順を取得できません。戻って再試行してください。</string>
+    <string name="setup_classic">標準</string>
+    <string name="setup_floating">フローティング</string>
+    <string name="setup_light">ライト</string>
+    <string name="setup_dark">ダーク</string>
+    <string name="setup_system">自動</string>
+    <string name="setup_replay">初期設定ガイドをもう一度見る</string>
+    <string name="setup_return">設定に戻る</string>
+    <string name="setup_notify_on">通知は許可されています</string>
+    <string name="setup_power_on">バックグラウンド動作は許可されています</string>
+</resources>

@@ -106,18 +106,15 @@ fun ExtensionAddSettingPage(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Content(
+                ExtensionWizardSteps(
                     modifier = Modifier.weight(1f),
                     state = state,
-                    mainSharedState = mainSharedState,
-                    layoutType = layoutType,
                     onFinish = {
                         finishedSuccessfully = true
                         onEvent(SettingPageEvent.InitNewExtensionConnectionDone(true))
                         onNavigateBack()
                     },
                     onEvent = onEvent,
-                    onMainSharedEvent = onMainSharedEvent,
                 )
             }
         }
@@ -141,34 +138,31 @@ fun ExtensionAddSettingPage(
                 )
             }
         ) { innerPadding ->
-            Content(
+            ExtensionWizardSteps(
                 modifier = Modifier.padding(innerPadding),
                 state = state,
-                mainSharedState = mainSharedState,
-                layoutType = layoutType,
                 onFinish = {
                     finishedSuccessfully = true
                     onEvent(SettingPageEvent.InitNewExtensionConnectionDone(true))
                     onNavigateBack()
                 },
                 onEvent = onEvent,
-                onMainSharedEvent = onMainSharedEvent
             )
         }
     }
 }
 
 @Composable
-private fun Content(
+internal fun ExtensionWizardSteps(
     modifier: Modifier = Modifier,
     state: SettingPageState,
-    mainSharedState: MainSharedState,
-    layoutType: LayoutType,
     onFinish: () -> Unit,
     onEvent: (SettingPageEvent) -> Unit,
-    onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) =
     LazyColumn(modifier = modifier) {
+        if (state.initActionState.failed) {
+            item { Text(stringResource(R.string.setup_login_error), Modifier.padding(16.dp)) }
+        }
         item {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),

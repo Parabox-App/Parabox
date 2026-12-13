@@ -863,40 +863,28 @@ class MainSharedViewModel @Inject constructor(
             }
 
             is MainSharedEvent.ShowChangeLog -> {
-                if (event.show) {
-                    if (state.changeLogBottomSheetState.loadState in listOf(LoadState.LOADING, LoadState.ERROR)) {
-                        viewModelScope.launch {
-                            try {
-                                val res = FirebaseUtil.getChangeLogFromFireStore()
-                                sendEvent(
-                                    MainSharedEvent.GetChangeLogDone(
-                                        res = res,
-                                        isSuccess = true
-                                    )
-                                )
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                                sendEvent(
-                                    MainSharedEvent.GetChangeLogDone(
-                                        res = emptyList(),
-                                        isSuccess = false
-                                    )
-                                )
-                            }
+                val sheet = state.changeLogBottomSheetState
+                val load = event.show && sheet.loadState != LoadState.SUCCESS &&
+                    changeLogJob?.isActive != true
+                if (load) {
+                    changeLogJob = viewModelScope.launch {
+                        val result = try {
+                            MainSharedEvent.GetChangeLogDone(FirebaseUtil.getChangeLogFromFireStore(), true)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Exception) {
+                            android.util.Log.w("parabox", "Failed to load changelog", error)
+                            MainSharedEvent.GetChangeLogDone(emptyList(), false)
                         }
+                        sendEvent(result)
                     }
-                    return state.copy(
-                        changeLogBottomSheetState = state.changeLogBottomSheetState.copy(
-                            showBottomSheet = true
-                        )
-                    )
-                } else {
-                    return state.copy(
-                        changeLogBottomSheetState = state.changeLogBottomSheetState.copy(
-                            showBottomSheet = false
-                        )
-                    )
                 }
+                return state.copy(
+                    changeLogBottomSheetState = sheet.copy(
+                        showBottomSheet = event.show,
+                        loadState = if (load) LoadState.LOADING else sheet.loadState,
+                    )
+                )
             }
 
             is MainSharedEvent.GetChangeLogDone -> {
@@ -1013,6 +1001,7 @@ class MainSharedViewModel @Inject constructor(
         }
     }
 
+    private var changeLogJob: Job? = null
     private var realSearchJob: Job? = null
 
     private suspend fun realSearch(input: String, withLimit: Boolean) {

@@ -63,6 +63,7 @@ fun SettingPageWrapperUi(
     mainSharedViewModel: MainSharedViewModel,
     viewModel: SettingPageViewModel,
     onExitSettings: () -> Unit,
+    onOpenGuide: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
     val mainSharedState by mainSharedViewModel.uiState.collectAsState()
@@ -136,6 +137,7 @@ fun SettingPageWrapperUi(
                     sceneKey = SceneKeys.SETTING,
                     detailPlaceholder = {
                         GeneralSettingPage(
+                            onOpenGuide = onOpenGuide,
                             state = state,
                             mainSharedState = mainSharedState,
                             layoutType = layoutType,
@@ -147,13 +149,10 @@ fun SettingPageWrapperUi(
                 ),
             ) {
                 SettingPage(
-                    viewModel = viewModel,
-                    mainSharedState = mainSharedState,
                     layoutType = layoutType,
                     selectedCategory = selectedCategory,
                     onSelectCategory = ::selectCategory,
                     onExitSettings = onExitSettings,
-                    onMainSharedEvent = mainSharedViewModel::sendEvent,
                 )
             }
 
@@ -161,6 +160,7 @@ fun SettingPageWrapperUi(
                 metadata = ListDetailSceneStrategy.detailPane(sceneKey = SceneKeys.SETTING),
             ) {
                 GeneralSettingPage(
+                    onOpenGuide = onOpenGuide,
                     state = state,
                     mainSharedState = mainSharedState,
                     layoutType = layoutType,

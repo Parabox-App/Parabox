@@ -76,7 +76,7 @@ class SettingPageViewModel @Inject constructor(
 
             is SettingPageEvent.InitNewConnection -> {
                 initNewExtensionConnection(event.extension)
-                state
+                state.copy(initActionState = SettingPageState.InitActionState(name = event.extension.name))
             }
 
             is SettingPageEvent.SubmitExtensionInitActionResult -> {
@@ -304,27 +304,18 @@ class SettingPageViewModel @Inject constructor(
         }
     }
 
-    private var initActionStateCollectionJob: Job? = null
+    private var wizardJob: Job? = null
+    private var saveJob: Job? = null
     private fun initNewExtensionConnection(extension: Extension.Success) {
-        initActionStateCollectionJob?.cancel()
-        initActionStateCollectionJob = viewModelScope.launch(Dispatchers.IO) {
-            extensionManager.initActionStateFlow.collectLatest {
-                if (it != null) {
-                    sendEvent(
-                        SettingPageEvent.UpdateExtensionInitActionState(
-                            SettingPageState.InitActionState(
-                                name = it.name,
-                                actionList = it.actionList,
-                                currentIndex = it.currentIndex,
-                                isLoading = it.isLoading,
-                            )
-                        )
-                    )
-                }
+        wizardJob?.cancel()
+        wizardJob = viewModelScope.launch {
+            saveJob?.join()
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                extensionManager.initNewExtensionConnection(extension)
             }
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            extensionManager.initNewExtensionConnection(extension)
+            extensionManager.initActionStateFlow.collectLatest {
+                if (it != null) sendEvent(SettingPageEvent.UpdateExtensionInitActionState(it))
+            }
         }
     }
 
@@ -341,9 +332,11 @@ class SettingPageViewModel @Inject constructor(
     }
 
     private fun resetExtensionInit(isDone: Boolean) {
-        initActionStateCollectionJob?.cancel()
-        initActionStateCollectionJob = null
-        viewModelScope.launch {
+        val active = wizardJob ?: return
+        active.cancel()
+        wizardJob = null
+        saveJob = viewModelScope.launch {
+            active.join()
             extensionManager.resetInitAction(isDone)
         }
     }

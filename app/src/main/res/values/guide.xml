@@ -1,0 +1,35 @@
+<resources>
+    <string name="setup_welcome">Welcome to Parabox</string>
+    <string name="setup_intro">Bring your conversations together in one place.</string>
+    <string name="setup_start">Get started</string>
+    <string name="setup_skip">Skip setup</string>
+    <string name="setup_skip_body">You can connect accounts and change your preferences later in Settings.</string>
+    <string name="setup_extensions">Connect your accounts</string>
+    <string name="setup_ext_body">Choose an extension to sign in. You can add more accounts later.</string>
+    <string name="setup_empty">Install a trusted Parabox extension, then refresh this list.</string>
+    <string name="setup_later">Not now</string>
+    <string name="setup_notify">Stay in the loop</string>
+    <string name="setup_notify_body">Get alerts for new messages even when Parabox is closed.</string>
+    <string name="setup_allow">Allow notifications</string>
+    <string name="setup_settings">Open settings</string>
+    <string name="setup_battery">Stay connected</string>
+    <string name="setup_battery_body">Battery optimization can delay messages. Allowing Parabox to run in the background helps extensions stay connected and may use more battery.</string>
+    <string name="setup_power">Background settings</string>
+    <string name="setup_appearance">Make it yours</string>
+    <string name="setup_finish">All set</string>
+    <string name="setup_enter">Open Parabox</string>
+    <string name="setup_count">Platforms configured: %1$d</string>
+    <string name="setup_none">Add an account in Settings when you are ready.</string>
+    <string name="setup_failed">Could not save. Try again.</string>
+    <string name="setup_unavailable">This setting is unavailable on your device.</string>
+    <string name="setup_login_error">Could not load sign-in steps. Go back and try again.</string>
+    <string name="setup_classic">Classic</string>
+    <string name="setup_floating">Floating</string>
+    <string name="setup_light">Light</string>
+    <string name="setup_dark">Dark</string>
+    <string name="setup_system">System</string>
+    <string name="setup_replay">Replay setup guide</string>
+    <string name="setup_return">Back to settings</string>
+    <string name="setup_notify_on">Notifications are on</string>
+    <string name="setup_power_on">Background use is unrestricted</string>
+</resources>
