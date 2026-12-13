@@ -378,6 +378,8 @@ class MessagePageViewModel @Inject constructor(
         private const val GAP_HEAL_CHAIN_MIN_BATCH = 15
     }
 
+    private val chatUpdates = ChatUpdateHandler(context, updateChat, viewModelScope, ::sendEffect)
+
     override fun initialState(): MessagePageState {
         return MessagePageState()
     }
@@ -429,140 +431,9 @@ class MessagePageViewModel @Inject constructor(
                 )
             }
 
-            is MessagePageEvent.UpdateChatUnreadMessagesNum -> {
-                coroutineScope {
-                    val res = withContext(Dispatchers.IO) {
-                        updateChat.unreadMessagesNum(event.chatId, event.value)
-                    }
-                    if (res) {
-                        sendEffect(
-                            MessagePageEffect.ShowSnackBar(
-                                message = context.getString(R.string.msg_action_succeeded),
-                                label = context.getString(R.string.cancel),
-                                callback = {
-                                    updateChat.unreadMessagesNum(event.chatId, event.oldValue)
-                                })
-                        )
-                    } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
-                    }
-                    state
-                }
-            }
-
-            is MessagePageEvent.UpdateChatPin -> {
-                coroutineScope {
-                    val res = withContext(Dispatchers.IO) {
-                        updateChat.pin(event.chatId, event.value)
-                    }
-                    if (res) {
-                        sendEffect(
-                            MessagePageEffect.ShowSnackBar(
-                                message = context.getString(R.string.msg_action_succeeded),
-                                label = context.getString(R.string.cancel),
-                                callback = {
-                                    launch(Dispatchers.IO) {
-                                        updateChat.pin(event.chatId, event.oldValue)
-                                    }
-                                })
-                        )
-                    } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
-                    }
-                    state
-                }
-            }
-
-            is MessagePageEvent.UpdateChatHide -> {
-                coroutineScope {
-                    val res = withContext(Dispatchers.IO) {
-                        updateChat.hide(event.chatId, event.value)
-                    }
-                    if (res) {
-                        sendEffect(
-                            MessagePageEffect.ShowSnackBar(
-                                message = context.getString(R.string.msg_action_succeeded),
-                                label = context.getString(R.string.cancel),
-                                callback = {
-                                    launch(Dispatchers.IO) {
-                                        updateChat.hide(event.chatId, event.oldValue)
-                                    }
-                                })
-                        )
-                    } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
-                    }
-                    state
-                }
-            }
-
-            is MessagePageEvent.UpdateChatArchive -> {
-                coroutineScope {
-                    val res = withContext(Dispatchers.IO) {
-                        updateChat.archive(event.chatId, event.value)
-                    }
-                    if (res) {
-                        sendEffect(
-                            MessagePageEffect.ShowSnackBar(
-                                message = context.getString(R.string.msg_action_succeeded),
-                                label = context.getString(R.string.cancel),
-                                callback = {
-                                    launch(Dispatchers.IO) {
-                                        updateChat.archive(event.chatId, event.oldValue)
-                                    }
-                                })
-                        )
-                    } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
-                    }
-                    state
-                }
-            }
-
-            is MessagePageEvent.UpdateChatTags -> {
-                coroutineScope {
-                    val res = withContext(Dispatchers.IO) {
-                        updateChat.tags(event.chatId, event.value)
-                    }
-                    if (res) {
-                        sendEffect(
-                            MessagePageEffect.ShowSnackBar(
-                                message = context.getString(R.string.msg_action_succeeded),
-                                label = context.getString(R.string.cancel),
-                                callback = {
-                                    launch(Dispatchers.IO) {
-                                        updateChat.tags(event.chatId, event.oldValue)
-                                    }
-                                })
-                        )
-                    } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
-                    }
-                    state
-                }
-            }
-
-            is MessagePageEvent.UpdateChatNotificationEnabled -> {
-                coroutineScope {
-                    val res = withContext(Dispatchers.IO) {
-                        updateChat.notificationEnabled(event.chatId, event.value)
-                    }
-                    if (res) {
-                        sendEffect(
-                            MessagePageEffect.ShowSnackBar(
-                                message = context.getString(R.string.msg_action_succeeded),
-                                label = context.getString(R.string.cancel),
-                                callback = {
-                                    launch(Dispatchers.IO) {
-                                        updateChat.archive(event.chatId, event.oldValue)
-                                    }
-                                })
-                        )
-                    } else {
-                        sendEffect(MessagePageEffect.ShowSnackBar(message = context.getString(R.string.msg_action_failed)))
-                    }
-                    state
-                }
+            is MessagePageEvent.ChatUpdate -> {
+                chatUpdates.handle(event)
+                null // Room invalidates the list. Do not republish a stale page snapshot.
             }
 
             is MessagePageEvent.ShowChatDetail -> {

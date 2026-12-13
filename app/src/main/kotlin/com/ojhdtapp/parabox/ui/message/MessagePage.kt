@@ -50,12 +50,20 @@ import com.ojhdtapp.parabox.ui.common.*
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
 import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 
+
+internal suspend fun SnackbarHostState.showMessage(effect: MessagePageEffect.ShowSnackBar) {
+    val result = showSnackbar(
+        message = effect.message,
+        actionLabel = effect.label,
+        duration = SnackbarDuration.Short,
+    )
+    if (result == SnackbarResult.ActionPerformed) effect.callback?.invoke()
+}
 
 @OptIn(
     ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalAnimationGraphicsApi::class,
@@ -74,9 +82,6 @@ fun MessagePage(
     val snackBarHostState = remember { SnackbarHostState() }
     val state by viewModel.uiState.collectAsState()
     val mainSharedState by mainSharedViewModel.uiState.collectAsState()
-    var snackBarJob: Job? by remember {
-        mutableStateOf(null)
-    }
     val listState = rememberLazyListState()
     val horizontalPadding by animateDpAsState(
         targetValue = when (layoutType) {
@@ -86,34 +91,12 @@ fun MessagePage(
         },
         animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
     )
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel, lifecycleOwner, layoutType) {
         viewModel.uiEffect.flowWithLifecycle(lifecycleOwner.lifecycle, Lifecycle.State.STARTED)
-            .collectLatest {
-                when (it) {
-                    is MessagePageEffect.ShowSnackBar -> {
-                        if (layoutType == LayoutType.SPLIT && state.chatDetail.chat != null) return@collectLatest
-                        snackBarJob?.cancel()
-                        snackBarJob = launch {
-                            delay(4000)
-                            snackBarHostState.currentSnackbarData?.dismiss()
-                        }
-
-                        snackBarHostState.showSnackbar(it.message, it.label).also { result ->
-                            when (result) {
-                                SnackbarResult.ActionPerformed -> {
-                                    launch(Dispatchers.IO) {
-                                        it.callback?.invoke()
-                                    }
-                                }
-
-                                SnackbarResult.Dismissed -> {}
-                                else -> {}
-                            }
-                        }
-                    }
-
-                    else -> {}
-                }
+            .filterIsInstance<MessagePageEffect.ShowSnackBar>()
+            .collectLatest { effect ->
+                if (layoutType == LayoutType.SPLIT && state.chatDetail.chat != null) return@collectLatest
+                snackBarHostState.showMessage(effect)
             }
     }
     LaunchedEffect(Unit) {

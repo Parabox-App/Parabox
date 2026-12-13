@@ -23,12 +23,13 @@ sealed interface MessagePageEvent : UiEvent {
     data class AddOrRemoveSelectedChatFilter(val filter: ChatFilter) : MessagePageEvent
     data class UpdateSelectedChatFilter(val list: List<ChatFilter>) : MessagePageEvent
     data class OpenEnabledChatFilterDialog(val open: Boolean) : MessagePageEvent
-    data class UpdateChatUnreadMessagesNum(val chatId: Long, val value: Int, val oldValue: Int) : MessagePageEvent
-    data class UpdateChatHide(val chatId: Long, val value: Boolean, val oldValue: Boolean) : MessagePageEvent
-    data class UpdateChatPin(val chatId: Long, val value: Boolean, val oldValue: Boolean) : MessagePageEvent
-    data class UpdateChatArchive(val chatId: Long, val value: Boolean, val oldValue: Boolean) : MessagePageEvent
-    data class UpdateChatTags(val chatId: Long, val value: List<String>, val oldValue: List<String>) : MessagePageEvent
-    data class UpdateChatNotificationEnabled(val chatId: Long, val value: Boolean, val oldValue: Boolean) : MessagePageEvent
+    sealed interface ChatUpdate : MessagePageEvent
+    data class UpdateChatUnreadMessagesNum(val chatId: Long, val value: Int, val oldValue: Int) : ChatUpdate
+    data class UpdateChatHide(val chatId: Long, val value: Boolean, val oldValue: Boolean) : ChatUpdate
+    data class UpdateChatPin(val chatId: Long, val value: Boolean, val oldValue: Boolean) : ChatUpdate
+    data class UpdateChatArchive(val chatId: Long, val value: Boolean, val oldValue: Boolean) : ChatUpdate
+    data class UpdateChatTags(val chatId: Long, val value: List<String>, val oldValue: List<String>) : ChatUpdate
+    data class UpdateChatNotificationEnabled(val chatId: Long, val value: Boolean, val oldValue: Boolean) : ChatUpdate
     data class ShowChatDetail(val chatId: Long, val detail: Chat): MessagePageEvent
     data class UpdateEditingChatTags(val obj: ChatTagsUpdate?): MessagePageEvent
     data class LoadMessage(val chat: Chat, val scrollToMessageId: Long? = null): MessagePageEvent
