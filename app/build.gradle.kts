@@ -1,3 +1,11 @@
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.commons.ClassRemapper
+import org.objectweb.asm.commons.Remapper
+import java.util.jar.JarEntry
+import java.util.jar.JarFile
+import java.util.jar.JarOutputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,6 +20,10 @@ plugins {
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin")
     id("dev.rikka.tools.refine")
 }
+
+val isPlayBundle = providers.gradleProperty("paraboxPlayBundle")
+    .map(String::toBoolean)
+    .getOrElse(false)
 
 android {
     namespace = "com.ojhdtapp.parabox"
@@ -34,6 +46,20 @@ android {
                 arguments.put("room.schemaLocation", "$projectDir/schemas".toString())
                 arguments.put("room.incremental", "true")
             }
+        }
+    }
+
+    flavorDimensions += "distribution"
+
+    productFlavors {
+        create("standard") {
+            dimension = "distribution"
+            isDefault = true
+            buildConfigField("boolean", "ENABLE_FOREGROUND_SERVICES", "true")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_FOREGROUND_SERVICES", "false")
         }
     }
 
@@ -72,7 +98,7 @@ android {
 
     splits {
         abi {
-            isEnable = !providers.gradleProperty("paraboxPlayBundle").map(String::toBoolean).getOrElse(false)
+            isEnable = !isPlayBundle
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             isUniversalApk = isEnable
@@ -88,11 +114,104 @@ kapt {
     correctErrorTypes = true
 }
 
+val relocateOneBotSdk by tasks.registering {
+    val inputJar = layout.projectDirectory.file("libs/onebot-kotlin-sdk.jar")
+    val outputJar = layout.buildDirectory.file("generated/shaded-libs/onebot-kotlin-sdk-relocated.jar")
+    inputs.file(inputJar)
+    outputs.file(outputJar)
+
+    doLast {
+        val src = inputJar.asFile
+        val dst = outputJar.get().asFile
+        dst.parentFile.mkdirs()
+
+        val slashRelocations = listOf(
+            "io/ktor/" to "parabox/onebot/shaded/io/ktor/",
+            "org/slf4j/" to "parabox/onebot/shaded/org/slf4j/",
+            "kotlinx/coroutines/slf4j/" to "parabox/onebot/shaded/kotlinx/coroutines/slf4j/",
+        )
+        val dotRelocations = listOf(
+            "io.ktor." to "parabox.onebot.shaded.io.ktor.",
+            "org.slf4j." to "parabox.onebot.shaded.org.slf4j.",
+            "kotlinx.coroutines.slf4j." to "parabox.onebot.shaded.kotlinx.coroutines.slf4j.",
+        )
+
+        fun remapSlash(s: String): String {
+            for ((from, to) in slashRelocations) {
+                if (s.startsWith(from)) return to + s.substring(from.length)
+            }
+            return s
+        }
+
+        fun remapString(s: String): String {
+            var out = s
+            for ((from, to) in slashRelocations) {
+                if (out.contains(from)) out = out.replace(from, to)
+            }
+            for ((from, to) in dotRelocations) {
+                if (out.contains(from)) out = out.replace(from, to)
+            }
+            return out
+        }
+
+        val remapper = object : Remapper() {
+            override fun map(internalName: String): String = remapSlash(internalName)
+            override fun mapValue(value: Any?): Any? =
+                if (value is String) remapString(value) else super.mapValue(value)
+        }
+
+        JarFile(src).use { jar ->
+            JarOutputStream(dst.outputStream().buffered()).use { jos ->
+                val seen = HashSet<String>()
+                val entries = jar.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val name = entry.name
+                    if (entry.isDirectory) continue
+                    if (name.startsWith("META-INF/") && (name.endsWith(".SF") || name.endsWith(".DSA") || name.endsWith(".RSA"))) {
+                        continue
+                    }
+
+                    val newName = when {
+                        name.endsWith(".class") -> remapSlash(name)
+                        name.startsWith("META-INF/services/") -> {
+                            val svc = name.removePrefix("META-INF/services/")
+                            "META-INF/services/" + remapString(svc)
+                        }
+                        else -> name
+                    }
+                    if (!seen.add(newName)) continue
+
+                    val bytes = jar.getInputStream(entry).use { it.readBytes() }
+                    val outBytes = when {
+                        name.endsWith(".class") -> {
+                            val cr = ClassReader(bytes)
+                            val cw = ClassWriter(0)
+                            cr.accept(ClassRemapper(cw, remapper), 0)
+                            cw.toByteArray()
+                        }
+                        name.startsWith("META-INF/services/") || name.startsWith("META-INF/proguard/") -> {
+                            remapString(bytes.toString(Charsets.UTF_8)).toByteArray(Charsets.UTF_8)
+                        }
+                        else -> bytes
+                    }
+
+                    jos.putNextEntry(JarEntry(newName))
+                    jos.write(outBytes)
+                    jos.closeEntry()
+                }
+            }
+        }
+    }
+}
+
 dependencies {
-    implementation(files("libs/onebot-kotlin-sdk.jar", "libs/imageViewer.aar"))
+    implementation(files(relocateOneBotSdk))
+    implementation(files("libs/imageViewer.aar"))
 
     // android core
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.core:core-google-shortcuts:1.1.0")
     implementation("androidx.activity:activity-compose:1.12.2")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
@@ -122,6 +241,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:atomicfu:0.25.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     // compose bom
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
@@ -132,7 +252,7 @@ dependencies {
     implementation("androidx.compose.animation:animation-graphics")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3:1.5.0-alpha15")
     implementation("androidx.compose.material3:material3-adaptive-navigation-suite")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
@@ -243,10 +363,10 @@ dependencies {
     implementation("com.fasterxml.jackson.core:jackson-annotations:$jacksonVersion")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin:$jacksonVersion")
 
-    // Ktor
-    val ktorVersion = "2.3.12"
-    compileOnly("io.ktor:ktor-client-core:$ktorVersion")
-    compileOnly("io.ktor:ktor-client-okhttp:$ktorVersion")
+    // Ktor (aligned with firebase-ai's Ktor 3.0.3 runtime; onebot-kotlin-sdk relocates its bundled Ktor 2.x)
+    val ktorVersion = "3.0.3"
+    implementation("io.ktor:ktor-client-core:$ktorVersion")
+    implementation("io.ktor:ktor-client-okhttp:$ktorVersion")
 
     // Pinyin
     implementation("com.belerweb:pinyin4j:2.5.1")
@@ -264,11 +384,17 @@ dependencies {
     implementation(platform("io.grpc:grpc-bom:1.68.1"))
 
     // Firebase
-    implementation(platform("com.google.firebase:firebase-bom:33.4.0"))
-    implementation("com.google.firebase:firebase-analytics-ktx")
-    implementation("com.google.firebase:firebase-messaging-ktx")
-    implementation("com.google.firebase:firebase-firestore-ktx")
+    implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+    implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    implementation("com.google.firebase:firebase-ai")
+
+    // ML Kit Language ID (Play AAB uses GMS thin client; Release APK & local debug bundle model) & On-Device Translation
+    add("playImplementation", "com.google.android.gms:play-services-mlkit-language-id:17.0.0")
+    add("standardImplementation", "com.google.mlkit:language-id:17.0.6")
+    implementation("com.google.mlkit:translate:17.0.3")
 
     // Map & Location
     implementation("com.google.android.gms:play-services-location:21.3.0")

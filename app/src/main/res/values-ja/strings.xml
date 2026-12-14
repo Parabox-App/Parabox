@@ -854,6 +854,8 @@
     <string name="setting_general_history_gap_heal_subtitle">上にスクロールして履歴を閲覧する際、欠落した履歴をバックグラウンドで確認・補完します</string>
     <string name="setting_general_image_stack_title">画像のスタック表示</string>
     <string name="setting_general_image_stack_subtitle">短時間に連続または単一メッセージで 4 枚以上の画像を受信した際、スワイプ切替可能なスタックで表示します</string>
+    <string name="setting_general_video_file_as_video_title">動画ファイルを動画として表示</string>
+    <string name="setting_general_video_file_as_video_subtitle">対応する動画形式のファイルを受信した際、動画バブルとして表示し直接再生できるようにします</string>
     <string name="setting_general_inner_browser_title">アプリ内ブラウザー</string>
     <string name="setting_general_inner_browser_subtitle">アプリ内ブラウザーでリンクを開きます</string>
     <string name="setting_general_battery_optimization_title">バッテリー最適化を無効化</string>
@@ -1476,4 +1478,49 @@
     <string name="msg_view_all_connections">すべての接続を表示</string>
     <string name="msg_view_all_contacts">すべての連絡先を表示</string>
     <string name="msg_view_full_results">すべての結果を見る</string>
+
+    <!-- Message Translation -->
+    <string name="msg_translate">翻訳</string>
+    <string name="msg_translate_to_target">%1$sに翻訳</string>
+    <string name="msg_translate_with_cloud_ai">クラウド AI で翻訳</string>
+    <string name="msg_retranslate_cloud">クラウド AI で再翻訳</string>
+    <string name="msg_copy_translation">訳文をコピー</string>
+    <string name="msg_translation_hide">翻訳を非表示</string>
+    <string name="msg_translation_show">翻訳を表示</string>
+    <string name="msg_ignore_source_language">%1$sは翻訳しない</string>
+    <string name="msg_translation_in_progress">翻訳中…</string>
+    <string name="msg_translation_downloading_model">%1$sのオフラインパックをダウンロード中…</string>
+    <string name="msg_translation_engine_on_device">オンデバイス</string>
+    <string name="msg_translation_engine_cloud">クラウド AI</string>
+    <string name="msg_translation_meta_inline">%1$sから翻訳</string>
+    <string name="msg_translation_failed">翻訳に失敗しました</string>
+    <string name="msg_translation_badge_show_original">%1$sから翻訳 · 原文</string>
+    <string name="msg_translation_badge_show_translated">原文 · 翻訳を表示</string>
+
+    <!-- Translation Settings -->
+    <string name="setting_translation_section_title">メッセージ翻訳</string>
+    <string name="setting_translation_enable_title">外国語メッセージの翻訳</string>
+    <string name="setting_translation_enable_subtitle">外国語のメッセージを自動検出し、長押しメニューまたは受信時に翻訳します</string>
+    <string name="setting_translation_auto_title">受信メッセージを自動翻訳</string>
+    <string name="setting_translation_auto_subtitle">新着の外国語メッセージを自動で翻訳し、過去のメッセージは表示時に翻訳します</string>
+    <string name="setting_translation_display_mode_title">翻訳の表示形式</string>
+    <string name="setting_translation_display_inline">元の吹き出し内に併記</string>
+    <string name="setting_translation_display_replace">原文を置き換え（ラベルをタップで原文表示）</string>
+    <string name="setting_translation_engine_title">翻訳エンジン</string>
+    <string name="setting_translation_engine_hybrid">ハイブリッド</string>
+    <string name="setting_translation_engine_on_device">オンデバイスのみ</string>
+    <string name="setting_translation_engine_cloud">クラウド AI</string>
+    <string name="setting_translation_target_lang_title">翻訳先の言語</string>
+    <string name="setting_translation_target_lang_system">システムに従う（%1$s）</string>
+    <string name="setting_translation_wifi_only_title">Wi-Fi 接続時のみ言語パックをダウンロード</string>
+    <string name="setting_translation_wifi_only_subtitle">約 30 MB のオフラインモデル取得時のモバイルデータ消費を抑えます</string>
+    <string name="setting_translation_ignored_langs_title">翻訳しない言語</string>
+    <string name="setting_translation_ignored_langs_empty">なし</string>
+    <string name="setting_translation_models_title">オフライン言語パック管理</string>
+    <string name="setting_translation_models_subtitle">端末に保存された ML Kit 翻訳モデルを管理します</string>
+    <string name="setting_translation_models_downloaded">ダウンロード済み</string>
+    <string name="setting_translation_models_not_downloaded">未ダウンロード（約 30 MB）</string>
+    <string name="setting_translation_models_downloading">ダウンロード中…</string>
+    <string name="setting_translation_models_delete">削除</string>
+    <string name="setting_translation_models_download">ダウンロード</string>
 </resources>

@@ -34,5 +34,5 @@ jobs:
       with:
         name: artifacts
         path: |
-          app/**/apk/release/*
-          app/**/mapping/release/mapping.txt
+          app/**/apk/*/release/*
+          app/**/mapping/*Release/mapping.txt

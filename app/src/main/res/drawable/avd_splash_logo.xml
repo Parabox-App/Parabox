@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/vd_splash_logo">
+
+    <target android:name="logo_root">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="220"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleX"
+                        android:valueFrom="0.92"
+                        android:valueTo="1.03"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="200"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleX"
+                        android:valueFrom="1.03"
+                        android:valueTo="1.0"
+                        android:valueType="floatType" />
+                </set>
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="220"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleY"
+                        android:valueFrom="0.92"
+                        android:valueTo="1.03"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="200"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleY"
+                        android:valueFrom="1.03"
+                        android:valueTo="1.0"
+                        android:valueType="floatType" />
+                </set>
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="dot_1">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="translateY"
+                        android:startOffset="40"
+                        android:valueFrom="0"
+                        android:valueTo="-4.0"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="translateY"
+                        android:valueFrom="-4.0"
+                        android:valueTo="0.6"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="100"
+                        android:interpolator="@android:interpolator/decelerate_quad"
+                        android:propertyName="translateY"
+                        android:valueFrom="0.6"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                </set>
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="scaleX"
+                        android:startOffset="40"
+                        android:valueFrom="1.0"
+                        android:valueTo="1.18"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="180"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleX"
+                        android:valueFrom="1.18"
+                        android:valueTo="1.0"
+                        android:valueType="floatType" />
+                </set>
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="scaleY"
+                        android:startOffset="40"
+                        android:valueFrom="1.0"
+                        android:valueTo="1.18"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="180"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleY"
+                        android:valueFrom="1.18"
+                        android:valueTo="1.0"
+                        android:valueType="floatType" />
+                </set>
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="dot_2">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="translateY"
+                        android:startOffset="130"
+                        android:valueFrom="0"
+                        android:valueTo="-4.0"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="translateY"
+                        android:valueFrom="-4.0"
+                        android:valueTo="0.6"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="100"
+                        android:interpolator="@android:interpolator/decelerate_quad"
+                        android:propertyName="translateY"
+                        android:valueFrom="0.6"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                </set>
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="scaleX"
+                        android:startOffset="130"
+                        android:valueFrom="1.0"
+                        android:valueTo="1.18"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="180"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleX"
+                        android:valueFrom="1.18"
+                        android:valueTo="1.0"
+                        android:valueType="floatType" />
+                </set>
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="scaleY"
+                        android:startOffset="130"
+                        android:valueFrom="1.0"
+                        android:valueTo="1.18"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="180"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleY"
+                        android:valueFrom="1.18"
+                        android:valueTo="1.0"
+                        android:valueType="floatType" />
+                </set>
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="dot_3">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="translateY"
+                        android:startOffset="220"
+                        android:valueFrom="0"
+                        android:valueTo="-4.0"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="translateY"
+                        android:valueFrom="-4.0"
+                        android:valueTo="0.6"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="100"
+                        android:interpolator="@android:interpolator/decelerate_quad"
+                        android:propertyName="translateY"
+                        android:valueFrom="0.6"
+                        android:valueTo="0"
+                        android:valueType="floatType" />
+                </set>
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="scaleX"
+                        android:startOffset="220"
+                        android:valueFrom="1.0"
+                        android:valueTo="1.18"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="180"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleX"
+                        android:valueFrom="1.18"
+                        android:valueTo="1.0"
+                        android:valueType="floatType" />
+                </set>
+                <set android:ordering="sequentially">
+                    <objectAnimator
+                        android:duration="160"
+                        android:interpolator="@android:interpolator/decelerate_cubic"
+                        android:propertyName="scaleY"
+                        android:startOffset="220"
+                        android:valueFrom="1.0"
+                        android:valueTo="1.18"
+                        android:valueType="floatType" />
+                    <objectAnimator
+                        android:duration="180"
+                        android:interpolator="@android:interpolator/fast_out_slow_in"
+                        android:propertyName="scaleY"
+                        android:valueFrom="1.18"
+                        android:valueTo="1.0"
+                        android:valueType="floatType" />
+                </set>
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -79,6 +79,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -1397,9 +1398,43 @@ fun VideoLayout(
     onLongClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val boxSize = remember(video.width, video.height) {
-        if (video.width > 0 && video.height > 0) {
-            val ratio = video.width.toFloat() / video.height.toFloat()
+    val explicitThumbModel: Any? = remember(video.thumbnailResourceInfo) {
+        video.thumbnailResourceInfo?.getModel()
+    }
+    val localVideoUri: android.net.Uri? = remember(video.resourceInfo) {
+        when (val res = video.resourceInfo) {
+            is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
+            is ParaboxResourceInfo.ParaboxSyncedInfo ->
+                (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+            else -> null
+        }
+    }
+    val localPreview by produceState(
+        initialValue = if (explicitThumbModel == null && localVideoUri != null) {
+            VideoMetadataUtil.getCachedLocalVideoPreview(localVideoUri)
+        } else {
+            null
+        },
+        key1 = explicitThumbModel,
+        key2 = localVideoUri,
+    ) {
+        value = if (explicitThumbModel == null && localVideoUri != null) {
+            VideoMetadataUtil.getCachedLocalVideoPreview(localVideoUri)
+                ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    VideoMetadataUtil.extractLocalVideoPreview(context, localVideoUri)
+                }
+        } else {
+            null
+        }
+    }
+
+    val effectiveWidth = video.width.takeIf { it > 0 } ?: localPreview?.width ?: 0
+    val effectiveHeight = video.height.takeIf { it > 0 } ?: localPreview?.height ?: 0
+    val effectiveDurationMs = video.length.takeIf { it > 0L } ?: localPreview?.durationMs ?: 0L
+
+    val boxSize = remember(effectiveWidth, effectiveHeight) {
+        if (effectiveWidth > 0 && effectiveHeight > 0) {
+            val ratio = effectiveWidth.toFloat() / effectiveHeight.toFloat()
             if (ratio >= 1f) {
                 val w = 240.dp
                 val h = (240f / ratio).dp.coerceIn(112.dp, 240.dp)
@@ -1414,16 +1449,13 @@ fun VideoLayout(
         }
     }
 
-    val thumbnailModel: Any? = remember(video.thumbnailResourceInfo, video.resourceInfo) {
-        val explicitThumb = video.thumbnailResourceInfo?.getModel()
-        if (explicitThumb != null) {
-            explicitThumb
+    val thumbnailModel: Any? = remember(explicitThumbModel, localVideoUri, video.resourceInfo) {
+        if (explicitThumbModel != null) {
+            explicitThumbModel
+        } else if (localVideoUri != null) {
+            localVideoUri
         } else {
-            // Fall back to Coil VideoFrameDecoder for local video URIs, or derived QQ thumbnail URI
             when (val res = video.resourceInfo) {
-                is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
-                is ParaboxResourceInfo.ParaboxSyncedInfo ->
-                    (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
                 is ParaboxResourceInfo.ParaboxRemoteInfo.UrlRemoteInfo -> {
                     if (res.url.contains("/media/qq_video_")) {
                         res.url.replace("/media/qq_video_", "/media/qq_video_thumb_")
@@ -1435,6 +1467,7 @@ fun VideoLayout(
             }
         }
     }
+    val hasThumbnail = localPreview?.thumbnail != null || thumbnailModel != null
 
     var boundsRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
 
@@ -1457,12 +1490,27 @@ fun VideoLayout(
                 )
             },
     ) {
-        if (thumbnailModel != null) {
+        val extractedBitmap = localPreview?.thumbnail
+        if (extractedBitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = extractedBitmap.asImageBitmap(),
+                contentDescription = video.fileName ?: stringResource(R.string.msg_video_thumbnail),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (thumbnailModel != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(thumbnailModel)
                     .crossfade(true)
-                    .memoryCacheKey("video_thumb_$elementId")
+                    .memoryCacheKey("video_thumb_${elementId}_${thumbnailModel.hashCode()}")
+                    .apply {
+                        if (explicitThumbModel == null && localVideoUri != null) {
+                            decoderFactory { result, options, _ ->
+                                coil.decode.VideoFrameDecoder(result.source, options)
+                            }
+                        }
+                    }
                     .build(),
                 contentDescription = video.fileName ?: stringResource(R.string.msg_video_thumbnail),
                 contentScale = ContentScale.Crop,
@@ -1500,8 +1548,26 @@ fun VideoLayout(
             )
         }
 
+        // Subtle bottom-start filename label when no thumbnail is available (e.g. remote video file)
+        if (!hasThumbnail && !video.fileName.isNullOrBlank()) {
+            Text(
+                text = video.fileName.orEmpty(),
+                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(
+                        start = 10.dp,
+                        end = if (effectiveDurationMs > 0L) 60.dp else 10.dp,
+                        bottom = 8.dp,
+                    ),
+            )
+        }
+
         // Bottom-end duration badge
-        if (video.length > 0L) {
+        if (effectiveDurationMs > 0L) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -1510,7 +1576,7 @@ fun VideoLayout(
                 color = Color.Black.copy(alpha = 0.62f),
             ) {
                 Text(
-                    text = VideoMetadataUtil.formatDuration(video.length),
+                    text = VideoMetadataUtil.formatDuration(effectiveDurationMs),
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

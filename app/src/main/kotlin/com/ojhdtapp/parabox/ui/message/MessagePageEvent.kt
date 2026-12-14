@@ -118,6 +118,18 @@ sealed interface MessagePageEvent : UiEvent {
     data object CloseLocationPreviewer: MessagePageEvent
     data class OpenImageEditor(val uri: Uri): MessagePageEvent
     data object CloseImageEditor: MessagePageEvent
+    data class UpdateTranslationsMap(
+        val map: Map<Long, com.ojhdtapp.parabox.domain.service.translation.MessageTranslationUiState>,
+    ) : MessagePageEvent
+    data class UpdateDetectedLanguagesMap(val map: Map<Long, String>) : MessagePageEvent
+    data class TranslateMessage(
+        val message: Message,
+        val forceCloud: Boolean = false,
+        val forceRetranslate: Boolean = false,
+    ) : MessagePageEvent
+    data class ToggleTranslationVisibility(val messageId: Long) : MessagePageEvent
+    data class IgnoreTranslationLanguage(val langCode: String) : MessagePageEvent
+    data class MessageEnteredViewport(val message: Message) : MessagePageEvent
     data class ReplaceChosenImageUri(val oldUri: Uri, val newUri: Uri): MessagePageEvent
     data class ExpandLocationPreviewerMenu(val expand: Boolean): MessagePageEvent
     data class LoadForwardMessage(

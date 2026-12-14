@@ -70,6 +70,7 @@ import androidx.compose.ui.text.withStyle
 import com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine
 import com.ojhdtapp.parabox.domain.service.entity_extraction.ExtractedEntity
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.toFormattedTime
 import com.ojhdtapp.parabox.domain.model.Contact
@@ -77,6 +78,12 @@ import com.ojhdtapp.parabox.core.util.AnimatedMediaKind
 import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
 import com.ojhdtapp.parabox.domain.model.Message
 import com.ojhdtapp.parabox.domain.model.contains
+import com.ojhdtapp.parabox.domain.service.translation.MessageTextPreprocessor
+import com.ojhdtapp.parabox.domain.service.translation.MessageTranslationUiState
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ExpressiveInlineTranslationBlock
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ExpressiveReplacedTranslationContent
+import kotlinx.coroutines.delay
+import java.util.Locale
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
@@ -128,6 +135,7 @@ fun MessageItem(
     isHighlighted: Boolean = false,
     shouldDisplayTime: Boolean = false,
     enableImageStack: Boolean = true,
+    displayVideoFileAsVideo: Boolean = true,
     onImageClick: (elementId: Long) -> Unit,
     onQuoteReplyClick: (quoteMessageUid: String) -> Unit = {},
     resolveQuoteFallback: ((quoteMessageUid: String) -> Pair<String?, String>?)? = null,
@@ -140,6 +148,11 @@ fun MessageItem(
     entityExtractionEngine: EntityExtractionEngine? = null,
     onEntityClick: (entity: ExtractedEntity, messageText: String) -> Unit = { _, _ -> },
     onAtClick: (pkg: String, at: ParaboxAt) -> Unit = { _, _ -> },
+    enableTranslation: Boolean = false,
+    autoTranslateIncoming: Boolean = false,
+    translationDisplayMode: DataStoreKeys.TranslationDisplayMode = DataStoreKeys.TranslationDisplayMode.INLINE_BILINGUAL,
+    translationTargetLang: String = "",
+    translationIgnoredLangs: Set<String> = emptySet(),
     onEvent: (e: MessagePageEvent) -> Unit,
 ) {
     val context = LocalContext.current
@@ -173,6 +186,24 @@ fun MessageItem(
         null
     }
     var showFailedDialog by rememberSaveable { mutableStateOf(false) }
+    val resolvedTargetLang = remember(translationTargetLang) {
+        MessageTextPreprocessor.normalizeLanguageTag(
+            translationTargetLang.trim().ifBlank { Locale.getDefault().language }
+        ) ?: "en"
+    }
+    val translationState = state.translationsByMessageId[messageWithSender.message.messageId]
+        ?: MessageTranslationUiState.None
+    val detectedSourceLang = state.detectedLanguagesByMessageId[messageWithSender.message.messageId]
+    var peekOriginalInReplaceMode by rememberSaveable("peek_original_${messageWithSender.message.messageId}") {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(messageWithSender.message.messageId, enableTranslation, autoTranslateIncoming, readOnly) {
+        if (enableTranslation && !readOnly) {
+            delay(150)
+            onEvent(MessagePageEvent.MessageEnteredViewport(messageWithSender.message))
+        }
+    }
 
     if (showFailedDialog && failedReason != null) {
         ParaboxAlertDialog(
@@ -331,6 +362,11 @@ fun MessageItem(
                         isVerified = isVerified,
                         isMenuVisible = isMenuVisible,
                         readOnly = readOnly,
+                        enableTranslation = enableTranslation,
+                        detectedSourceLang = detectedSourceLang,
+                        targetLang = resolvedTargetLang,
+                        ignoredLangs = translationIgnoredLangs,
+                        translationState = translationState,
                         onEvent = onEvent,
                         onReply = {
                             onEvent(MessagePageEvent.ChooseQuoteReply(messageWithSender))
@@ -447,7 +483,61 @@ fun MessageItem(
                                 }
                             }
                             val simplifyContent = messageWithSender.message.contents.simplifyText()
-                            if (hasSingleMessageImageStack) {
+                            val isPureTextMessage = remember(simplifyContent) {
+                                val nonNull = simplifyContent.filterNotNull()
+                                nonNull.isNotEmpty() && nonNull.all { it is ParaboxPlainText || it is ParaboxAnnotatedText }
+                            }
+                            val replaceModeSuccess = if (
+                                enableTranslation &&
+                                translationDisplayMode == DataStoreKeys.TranslationDisplayMode.REPLACE_ORIGINAL &&
+                                isPureTextMessage &&
+                                !hasSingleMessageImageStack &&
+                                translationState is MessageTranslationUiState.Success
+                            ) {
+                                translationState
+                            } else {
+                                null
+                            }
+                            if (replaceModeSuccess != null) {
+                                ExpressiveReplacedTranslationContent(
+                                    uiState = replaceModeSuccess,
+                                    showingOriginal = peekOriginalInReplaceMode,
+                                    isSentByMe = isSentByMe,
+                                    textColor = textColor,
+                                    onToggleOriginal = { peekOriginalInReplaceMode = !peekOriginalInReplaceMode },
+                                ) {
+                                    MessageContentContainer(shouldBreak = simplifyContent.filterNotNull().map { false }) {
+                                        simplifyContent.forEachIndexed { index, paraboxMessageElement ->
+                                            paraboxMessageElement?.toLayout(
+                                                textColor = textColor,
+                                                isSentByMe = isSentByMe,
+                                                elementId = messageWithSender.message.contentsId[index],
+                                                pkg = messageWithSender.message.pkg,
+                                                messageTimestamp = messageWithSender.message.timestamp,
+                                                messageFullText = messageWithSender.message.contentString,
+                                                enableEntityExtraction = enableEntityExtraction && state.selectedMessageList.isEmpty(),
+                                                entityExtractionEngine = entityExtractionEngine,
+                                                onEntityClick = onEntityClick,
+                                                enableAtClick = state.selectedMessageList.isEmpty(),
+                                                onAtClick = onAtClick,
+                                                atCache = state.atCache,
+                                                previewerState = previewerState,
+                                                onImageClick = onImageClick,
+                                                onImageLongClick = {},
+                                                onVideoClick = { _, _ -> },
+                                                onVideoLongClick = {},
+                                                transferTasksByResourceKey = state.transferTasksByResourceKey,
+                                                displayVideoFileAsVideo = displayVideoFileAsVideo,
+                                                onFileClick = { _, _ -> },
+                                                onFileLongClick = {},
+                                                onLocationClick = {},
+                                                onQuoteReplyClick = onQuoteReplyClick,
+                                                resolveQuoteFallback = resolveQuoteFallback,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (hasSingleMessageImageStack) {
                                 val stackedElementIds = remember(singleMessageStaticImages) {
                                     singleMessageStaticImages.map { it.elementId }.toSet()
                                 }
@@ -503,6 +593,7 @@ fun MessageItem(
                                                     isMenuVisible = true
                                                 },
                                                 transferTasksByResourceKey = state.transferTasksByResourceKey,
+                                                displayVideoFileAsVideo = displayVideoFileAsVideo,
                                                 onFileClick = { file, task ->
                                                     if (!readOnly && state.selectedMessageList.isNotEmpty()) {
                                                         onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
@@ -640,6 +731,7 @@ fun MessageItem(
                                             isMenuVisible = true
                                         },
                                         transferTasksByResourceKey = state.transferTasksByResourceKey,
+                                        displayVideoFileAsVideo = displayVideoFileAsVideo,
                                         onFileClick = { file, task ->
                                             if (state.selectedMessageList.isNotEmpty()) {
                                                 onEvent(MessagePageEvent.AddOrRemoveSelectedMessage(messageWithSender.message))
@@ -711,6 +803,23 @@ fun MessageItem(
                                 }
                             }
                             }
+                            if (enableTranslation && replaceModeSuccess == null) {
+                                ExpressiveInlineTranslationBlock(
+                                    uiState = translationState,
+                                    isSentByMe = isSentByMe,
+                                    onToggleCollapse = {
+                                        onEvent(MessagePageEvent.ToggleTranslationVisibility(messageWithSender.message.messageId))
+                                    },
+                                    onRetry = {
+                                        onEvent(
+                                            MessagePageEvent.TranslateMessage(
+                                                message = messageWithSender.message,
+                                                forceRetranslate = true,
+                                            )
+                                        )
+                                    },
+                                )
+                            }
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -763,6 +872,7 @@ private fun ParaboxMessageElement.toLayout(
     onVideoClick: (ParaboxVideo, android.graphics.Rect?) -> Unit,
     onVideoLongClick: () -> Unit,
     transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity>,
+    displayVideoFileAsVideo: Boolean = true,
     onFileClick: (ParaboxFile, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity?) -> Unit,
     onFileLongClick: () -> Unit,
     onLocationClick: (ParaboxLocation) -> Unit,
@@ -999,12 +1109,35 @@ private fun ParaboxMessageElement.toLayout(
                 onPlayButtonEntranceConsumed = onAudioPlayButtonEntranceConsumed,
             )
         }
-        is ParaboxVideo -> VideoLayout(
-            video = this,
-            elementId = elementId,
-            onClick = { bounds -> onVideoClick(this, bounds) },
-            onLongClick = onVideoLongClick,
-        )
+        is ParaboxVideo -> {
+            val videoKey = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+                resourceInfo,
+                com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                fileName ?: "video.mp4",
+            )
+            val videoTask = transferTasksByResourceKey[videoKey]
+            val effectiveVideo = if (
+                thumbnailResourceInfo == null &&
+                videoTask?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED &&
+                !videoTask.localUri.isNullOrBlank()
+            ) {
+                runCatching { android.net.Uri.parse(videoTask.localUri) }.getOrNull()?.let { localUri ->
+                    copy(
+                        resourceInfo = com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(
+                            localUri
+                        )
+                    )
+                } ?: this
+            } else {
+                this
+            }
+            VideoLayout(
+                video = effectiveVideo,
+                elementId = elementId,
+                onClick = { bounds -> onVideoClick(effectiveVideo, bounds) },
+                onLongClick = onVideoLongClick,
+            )
+        }
         is ParaboxFile -> {
             val key = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
                 resourceInfo,
@@ -1012,13 +1145,38 @@ private fun ParaboxMessageElement.toLayout(
                 name,
             )
             val task = transferTasksByResourceKey[key]
-            FileLayout(
-                file = this,
-                transferTask = task,
-                textColor = textColor,
-                onClick = { onFileClick(this, task) },
-                onLongClick = onFileLongClick,
-            )
+            val completedLocalUri = if (
+                task?.status == com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED &&
+                !task.localUri.isNullOrBlank()
+            ) {
+                runCatching { android.net.Uri.parse(task.localUri) }.getOrNull()
+            } else {
+                null
+            }
+            val playableVideo = if (displayVideoFileAsVideo) {
+                com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil.toPlayableVideoOrNull(
+                    file = this,
+                    localCompletedUri = completedLocalUri,
+                )
+            } else {
+                null
+            }
+            if (playableVideo != null) {
+                VideoLayout(
+                    video = playableVideo,
+                    elementId = elementId,
+                    onClick = { bounds -> onVideoClick(playableVideo, bounds) },
+                    onLongClick = onVideoLongClick,
+                )
+            } else {
+                FileLayout(
+                    file = this,
+                    transferTask = task,
+                    textColor = textColor,
+                    onClick = { onFileClick(this, task) },
+                    onLongClick = onFileLongClick,
+                )
+            }
         }
         is ParaboxLocation -> LocationLayout(
             name = name,

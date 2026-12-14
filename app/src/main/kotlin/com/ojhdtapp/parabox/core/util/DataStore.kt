@@ -38,6 +38,7 @@ object DataStoreKeys {
     val SETTINGS_SEND_VIA_ENTER = booleanPreferencesKey("settings_send_via_enter")
     val SETTINGS_ENABLE_HISTORY_GAP_HEAL = booleanPreferencesKey("settings_enable_history_gap_heal")
     val SETTINGS_ENABLE_IMAGE_STACK = booleanPreferencesKey("settings_enable_image_stack")
+    val SETTINGS_DISPLAY_VIDEO_FILE_AS_VIDEO = booleanPreferencesKey("settings_display_video_file_as_video")
 
 
     val SETTINGS_WORKING_MODE = intPreferencesKey("settings_working_mode")
@@ -74,6 +75,12 @@ object DataStoreKeys {
         booleanPreferencesKey("settings_ml_kit_entity_extraction")
     val SETTINGS_ML_KIT_SMART_REPLY = booleanPreferencesKey("settings_ml_kit_smart_reply")
     val SETTINGS_ML_KIT_TRANSLATION = booleanPreferencesKey("settings_ml_kit_translation")
+    val SETTINGS_TRANSLATION_AUTO_TRIGGER = booleanPreferencesKey("settings_translation_auto_trigger")
+    val SETTINGS_TRANSLATION_DISPLAY_MODE = intPreferencesKey("settings_translation_display_mode")
+    val SETTINGS_TRANSLATION_ENGINE = intPreferencesKey("settings_translation_engine")
+    val SETTINGS_TRANSLATION_TARGET_LANG = stringPreferencesKey("settings_translation_target_lang")
+    val SETTINGS_TRANSLATION_IGNORED_LANGS = stringSetPreferencesKey("settings_translation_ignored_langs")
+    val SETTINGS_TRANSLATION_WIFI_ONLY_DOWNLOAD = booleanPreferencesKey("settings_translation_wifi_only_download")
     val SETTINGS_ALLOW_BUBBLE_HOME = booleanPreferencesKey("settings_allow_bubble_home")
     val SETTINGS_ALLOW_FOREGROUND_NOTIFICATION =
         booleanPreferencesKey("settings_allow_foreground_notification")
@@ -126,6 +133,27 @@ object DataStoreKeys {
         FOLLOW_SYSTEM(R.string.darkmode_follow_system);
         companion object {
             fun fromOrdinal(ordinal: Int) = entries.first { it.ordinal == ordinal }
+        }
+    }
+
+    enum class TranslationDisplayMode {
+        INLINE_BILINGUAL,
+        REPLACE_ORIGINAL;
+
+        companion object {
+            fun fromOrdinal(ordinal: Int): TranslationDisplayMode =
+                entries.getOrElse(ordinal) { INLINE_BILINGUAL }
+        }
+    }
+
+    enum class TranslationEngineMode {
+        HYBRID_ON_DEVICE_FIRST,
+        ON_DEVICE_ONLY,
+        CLOUD_GEMINI;
+
+        companion object {
+            fun fromOrdinal(ordinal: Int): TranslationEngineMode =
+                entries.getOrElse(ordinal) { HYBRID_ON_DEVICE_FIRST }
         }
     }
 }

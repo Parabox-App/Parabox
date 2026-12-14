@@ -103,8 +103,8 @@ jobs:
             test -x "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/$tool"
           done
           version_args=("-PparaboxReleaseVersionCode=$VERSION_CODE" "-PparaboxReleaseVersionName=$VERSION_NAME")
-          ./gradlew --no-daemon :app:assembleRelease :extensionTdlib:assembleRelease "${version_args[@]}"
-          ./gradlew --no-daemon :app:bundleRelease -PparaboxPlayBundle=true "${version_args[@]}"
+          ./gradlew --no-daemon :app:assembleStandardRelease :extensionTdlib:assembleRelease "${version_args[@]}"
+          ./gradlew --no-daemon :app:bundlePlayRelease -PparaboxPlayBundle=true "${version_args[@]}"
 
       - name: Sign and verify six APKs
         if: env.SKIP_PUBLISH != 'true'
@@ -126,11 +126,11 @@ jobs:
           tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
 
           sign_module() {
-            local module=$1 label=$2 prefix=$3 package_id=$4
+            local module=$1 label=$2 prefix=$3 package_id=$4 flavor=${5:-}
             local encoded="${prefix}_KEYSTORE_BASE64" store_pass="${prefix}_KEYSTORE_PASSWORD"
             local alias="${prefix}_KEY_ALIAS" key_pass="${prefix}_KEY_PASSWORD"
             local keystore="$keys/$prefix.keystore"
-            local variable abi suffix source output package_line
+            local variable abi suffix source output package_line permissions
             for variable in "$encoded" "$store_pass" "$alias" "$key_pass"; do
               if [[ -z "${!variable}" ]]; then
                 echo "::error::Missing signing secret $variable"
@@ -141,7 +141,11 @@ jobs:
             for abi in arm64-v8a armeabi-v7a universal; do
               suffix=$abi
               if [[ "$abi" == universal ]]; then suffix=all; fi
-              source="$module/build/outputs/apk/release/$module-$abi-release-unsigned.apk"
+              if [[ -n "$flavor" ]]; then
+                source="$module/build/outputs/apk/$flavor/release/$module-$flavor-$abi-release-unsigned.apk"
+              else
+                source="$module/build/outputs/apk/release/$module-$abi-release-unsigned.apk"
+              fi
               output="release-assets/$label-$VERSION_NAME-$suffix.apk"
               test -f "$source"
               "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "${!alias}" \
@@ -152,10 +156,15 @@ jobs:
               [[ "$package_line" == *"name='$package_id'"* ]]
               [[ "$package_line" == *"versionCode='$VERSION_CODE'"* ]]
               [[ "$package_line" == *"versionName='$VERSION_NAME'"* ]]
+              if [[ "$module" == "app" ]]; then
+                permissions=$("$tools/aapt" dump permissions "$output")
+                [[ "$permissions" == *"android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"* ]]
+                [[ "$permissions" == *"android.permission.FOREGROUND_SERVICE_DATA_SYNC"* ]]
+              fi
             done
           }
 
-          sign_module app Parabox APP com.ojhdtapp.parabox
+          sign_module app Parabox APP com.ojhdtapp.parabox standard
           sign_module extensionTdlib Parabox-TDLib TDLIB com.ojhdt.parabox.extension.tdlib
           (cd release-assets && sha256sum -- *.apk > SHA256SUMS.txt)
 
@@ -187,7 +196,7 @@ jobs:
           bundle="play-artifacts/Parabox-$VERSION_NAME-play.aab"
           jarsigner -keystore "$keys/upload.keystore" \
             -storepass:env PLAY_UPLOAD_KEYSTORE_PASSWORD -keypass:env PLAY_UPLOAD_KEY_PASSWORD \
-            -signedjar "$bundle" app/build/outputs/bundle/release/app-release.aab "$PLAY_UPLOAD_KEY_ALIAS"
+            -signedjar "$bundle" app/build/outputs/bundle/playRelease/app-play-release.aab "$PLAY_UPLOAD_KEY_ALIAS"
           jarsigner -verify "$bundle"
           actual=$(keytool -J-Duser.language=en -printcert -jarfile "$bundle" |
             awk '$1 == "SHA256:" && !found {gsub(/:/, "", $2); print toupper($2); found = 1}')
@@ -227,6 +236,21 @@ jobs:
           assert manifest.get(android + "versionCode") == os.environ["VERSION_CODE"], "Unexpected AAB version code"
           assert manifest.get(android + "versionName") == os.environ["VERSION_NAME"], "Unexpected AAB version name"
           assert manifest.find("uses-sdk").get(android + "targetSdkVersion") == "36", "Unexpected AAB target API"
+          fgs_perms = [
+              elem.get(android + "name")
+              for elem in manifest.findall("uses-permission")
+              if (elem.get(android + "name") or "").startswith("android.permission.FOREGROUND_SERVICE")
+          ]
+          assert not fgs_perms, f"Play AAB must not declare foreground service permissions: {fgs_perms}"
+          app_elem = manifest.find("application")
+          assert app_elem is not None, "Missing <application> in AAB manifest"
+          fgs_services = [
+              svc.get(android + "name")
+              for svc in app_elem.findall("service")
+              if svc.get(android + "foregroundServiceType") is not None
+              or svc.get(android + "name") == "androidx.work.impl.foreground.SystemForegroundService"
+          ]
+          assert not fgs_services, f"Play AAB must not declare foreground service types/services: {fgs_services}"
           PY
           java -jar "$bundletool" dump config --bundle="$bundle" > "$checks/config.txt"
           grep -q PAGE_ALIGNMENT_16K "$checks/config.txt"

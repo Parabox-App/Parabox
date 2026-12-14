@@ -777,6 +777,7 @@ class NotificationUtil @Inject constructor(
     }
 
     fun startForegroundService(service: Service) {
+        if (!com.ojhdtapp.parabox.BuildConfig.ENABLE_FOREGROUND_SERVICES) return
         ensureServiceStateChannel()
         val notification = buildForegroundServiceNotification(
             title = context.getString(R.string.notification_service_state_title),
@@ -1146,6 +1147,27 @@ class NotificationUtil @Inject constructor(
                 )
             }
             .build()
+    }
+
+    fun notifyTransferProgressNotification(
+        taskId: String,
+        fileName: String,
+        transferredBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSec: Long,
+        isUpload: Boolean,
+        isGoogleDrive: Boolean = false,
+    ) {
+        val notification = buildTransferProgressNotification(
+            taskId = taskId,
+            fileName = fileName,
+            transferredBytes = transferredBytes,
+            totalBytes = totalBytes,
+            speedBytesPerSec = speedBytesPerSec,
+            isUpload = isUpload,
+            isGoogleDrive = isGoogleDrive,
+        )
+        notificationManager.notify(transferNotificationId(taskId), notification)
     }
 
     fun sendTransferCompleteNotification(

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">@color/willow_dark_background</color>
+    <color name="splash_bubble_fill">@color/willow_dark_primary</color>
+    <color name="splash_dot_fill">@color/willow_dark_onPrimary</color>
+</resources>

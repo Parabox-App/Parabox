@@ -6,6 +6,9 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -458,6 +461,7 @@ fun applyAppNightMode(context: Context, darkMode: DataStoreKeys.DarkMode) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppTheme(
     useDarkTheme: Boolean? = null,
@@ -504,8 +508,9 @@ fun AppTheme(
         }
     }
     CompositionLocalProvider(LocalDarkTheme provides resolvedDarkTheme) {
-        androidx.compose.material3.MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colors,
+            motionScheme = MotionScheme.expressive(),
             typography = AppTypography,
             content = content
         )
@@ -516,6 +521,7 @@ fun AppTheme(
  * Lightweight Material You dark theme for standalone dark-surface activities (e.g., [VideoPlayerActivity]).
  * Reads dynamic color and palette preferences directly from DataStore without instantiating [MainSharedViewModel].
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ParaboxDarkDynamicTheme(
     content: @Composable () -> Unit,
@@ -561,8 +567,9 @@ fun ParaboxDarkDynamicTheme(
         }
     }
     CompositionLocalProvider(LocalDarkTheme provides true) {
-        androidx.compose.material3.MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colors,
+            motionScheme = MotionScheme.expressive(),
             typography = AppTypography,
             content = content,
         )

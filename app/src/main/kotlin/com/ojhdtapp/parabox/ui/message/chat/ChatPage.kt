@@ -1123,6 +1123,7 @@ fun NormalChatPage(
                                                                         item.message.messageId.toString() == highlightedMessageUid),
                                                                 shouldDisplayTime = mainSharedState.datastore.displayTimeOnEachMsg,
                                                                 enableImageStack = enableImageStack,
+                                                                displayVideoFileAsVideo = mainSharedState.datastore.displayVideoFileAsVideo,
                                                                 onImageClick = { elementId ->
                                                                     coroutineScope.launch {
                                                                         refreshImageSnapshotList(
@@ -1149,6 +1150,11 @@ fun NormalChatPage(
                                                                     activeEntitySheet = entity to msgText
                                                                 },
                                                                 onAtClick = ::handleAtClick,
+                                                                enableTranslation = mainSharedState.datastore.enableTranslation,
+                                                                autoTranslateIncoming = mainSharedState.datastore.autoTranslateIncoming,
+                                                                translationDisplayMode = mainSharedState.datastore.translationDisplayMode,
+                                                                translationTargetLang = mainSharedState.datastore.translationTargetLang,
+                                                                translationIgnoredLangs = mainSharedState.datastore.translationIgnoredLangs,
                                                                 onEvent = onEvent,
                                                             )
                                                         }
@@ -1427,6 +1433,7 @@ fun NormalChatPage(
                 state = state.chatDetail,
                 layoutType = layoutType,
                 previewerState = previewerState,
+                displayVideoFileAsVideo = mainSharedState.datastore.displayVideoFileAsVideo,
                 onEvent = onEvent,
             )
             MyImagePreviewer(

@@ -3,6 +3,13 @@
     <style name="Theme.Parabox" parent="Theme.Material3.DayNight.NoActionBar">
     </style>
 
+    <style name="Theme.Parabox.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/avd_splash_logo</item>
+        <item name="windowSplashScreenAnimationDuration">680</item>
+        <item name="postSplashScreenTheme">@style/Theme.Parabox</item>
+    </style>
+
     <style name="date_picker_theme" parent="ThemeOverlay.AppCompat.Dialog">
         <item name="colorAccent">@color/material_dynamic_primary40</item>                   <!--header background-->
         <item name="android:textColorPrimaryInverse">@color/material_dynamic_primary100</item> <!-- header date, month color && calendar text highlight color -->

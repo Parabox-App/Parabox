@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:name="logo_root"
+        android:pivotX="144"
+        android:pivotY="144">
+        <group
+            android:scaleX="2.8"
+            android:scaleY="2.8"
+            android:translateX="82.4"
+            android:translateY="107.6">
+            <path
+                android:name="bubble"
+                android:fillColor="@color/splash_bubble_fill"
+                android:pathData="M0,13C0,5.82 5.82,0 13,0H31C38.18,0 44,5.82 44,13C44,20.18 38.18,26 31,26H0V13Z" />
+            <group
+                android:name="dot_1"
+                android:pivotX="12"
+                android:pivotY="13">
+                <path
+                    android:fillColor="@color/splash_dot_fill"
+                    android:pathData="M15,13C15,14.657 13.657,16 12,16C10.343,16 9,14.657 9,13C9,11.343 10.343,10 12,10C13.657,10 15,11.343 15,13Z" />
+            </group>
+            <group
+                android:name="dot_2"
+                android:pivotX="22"
+                android:pivotY="13">
+                <path
+                    android:fillColor="@color/splash_dot_fill"
+                    android:pathData="M25,13C25,14.657 23.657,16 22,16C20.343,16 19,14.657 19,13C19,11.343 20.343,10 22,10C23.657,10 25,11.343 25,13Z" />
+            </group>
+            <group
+                android:name="dot_3"
+                android:pivotX="32"
+                android:pivotY="13">
+                <path
+                    android:fillColor="@color/splash_dot_fill"
+                    android:pathData="M35,13C35,14.657 33.657,16 32,16C30.343,16 29,14.657 29,13C29,11.343 30.343,10 32,10C33.657,10 35,11.343 35,13Z" />
+            </group>
+        </group>
+    </group>
+</vector>

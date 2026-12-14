@@ -753,6 +753,16 @@ class MainSharedViewModel @Inject constructor(
                 return state
             }
 
+            is MainSharedEvent.UpdateSettingString -> {
+                editDataStore(event.key, event.value)
+                return state
+            }
+
+            is MainSharedEvent.UpdateSettingStringSet -> {
+                editDataStore(event.key, event.value)
+                return state
+            }
+
             is MainSharedEvent.SaveChatBackground -> {
                 viewModelScope.launch(Dispatchers.IO) {
                     val savedUri = persistChatBackground(event.sourceUri)
@@ -1432,9 +1442,21 @@ class MainSharedViewModel @Inject constructor(
                     displayTimeOnEachMsg = it[DataStoreKeys.SETTINGS_DISPLAY_TIME_ON_EACH_MSG] ?: false,
                     enableInnerBrowser = it[DataStoreKeys.SETTINGS_ENABLE_INNER_BROWSER] ?: true,
                     enableEntityExtraction = it[DataStoreKeys.SETTINGS_ML_KIT_ENTITY_EXTRACTION] ?: true,
+                    enableTranslation = it[DataStoreKeys.SETTINGS_ML_KIT_TRANSLATION] ?: false,
+                    autoTranslateIncoming = it[DataStoreKeys.SETTINGS_TRANSLATION_AUTO_TRIGGER] ?: false,
+                    translationDisplayMode = it[DataStoreKeys.SETTINGS_TRANSLATION_DISPLAY_MODE]
+                        ?.let { ord -> DataStoreKeys.TranslationDisplayMode.fromOrdinal(ord) }
+                        ?: DataStoreKeys.TranslationDisplayMode.INLINE_BILINGUAL,
+                    translationEngineMode = it[DataStoreKeys.SETTINGS_TRANSLATION_ENGINE]
+                        ?.let { ord -> DataStoreKeys.TranslationEngineMode.fromOrdinal(ord) }
+                        ?: DataStoreKeys.TranslationEngineMode.HYBRID_ON_DEVICE_FIRST,
+                    translationTargetLang = it[DataStoreKeys.SETTINGS_TRANSLATION_TARGET_LANG] ?: "",
+                    translationIgnoredLangs = it[DataStoreKeys.SETTINGS_TRANSLATION_IGNORED_LANGS] ?: emptySet(),
+                    translationWifiOnlyDownload = it[DataStoreKeys.SETTINGS_TRANSLATION_WIFI_ONLY_DOWNLOAD] ?: true,
                     sendViaEnter = it[DataStoreKeys.SETTINGS_SEND_VIA_ENTER] ?: false,
                     enableHistoryGapHeal = it[DataStoreKeys.SETTINGS_ENABLE_HISTORY_GAP_HEAL] ?: true,
                     enableImageStack = it[DataStoreKeys.SETTINGS_ENABLE_IMAGE_STACK] ?: true,
+                    displayVideoFileAsVideo = it[DataStoreKeys.SETTINGS_DISPLAY_VIDEO_FILE_AS_VIDEO] ?: true,
                     enableDynamicColor = it[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true,
                     useFloatingNavigation = it[DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION] ?: true,
                     enableStatusBarBlur = it[DataStoreKeys.SETTINGS_ENABLE_STATUS_BAR_BLUR] ?: true,

@@ -6,6 +6,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.ojhdtapp.parabox.BuildConfig
 import com.ojhdtapp.parabox.core.util.NotificationUtil
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.repository.ConnectionInfoRepository
@@ -64,7 +65,9 @@ class ExtensionService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         Log.d("parabox", "extension service connected")
-        notificationUtil.startForegroundService(this)
+        if (BuildConfig.ENABLE_FOREGROUND_SERVICES) {
+            notificationUtil.startForegroundService(this)
+        }
         lifecycle.addObserver(extensionManager)
 
         lifecycleScope.launch {
@@ -95,7 +98,9 @@ class ExtensionService : LifecycleService() {
                 .collect { snapshots ->
                     val update = monitorTracker.onSnapshotsUpdated(snapshots)
                     isConnected.value = update.summary.activeCount > 0
-                    notificationUtil.updateForegroundServiceNotification(update.summary)
+                    if (BuildConfig.ENABLE_FOREGROUND_SERVICES) {
+                        notificationUtil.updateForegroundServiceNotification(update.summary)
+                    }
                     update.clearedAlertConnectionIds.forEach { connectionId ->
                         notificationUtil.cancelExtensionDisconnectNotification(connectionId)
                     }
@@ -109,12 +114,14 @@ class ExtensionService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         Log.d("parabox", "extension service started")
-        return START_STICKY
+        return if (BuildConfig.ENABLE_FOREGROUND_SERVICES) START_STICKY else START_NOT_STICKY
     }
 
     override fun onDestroy() {
         Log.d("parabox", "extension service death")
-        stopForeground(STOP_FOREGROUND_DETACH)
+        if (BuildConfig.ENABLE_FOREGROUND_SERVICES) {
+            stopForeground(STOP_FOREGROUND_DETACH)
+        }
         lifecycle.removeObserver(extensionManager)
         super.onDestroy()
     }

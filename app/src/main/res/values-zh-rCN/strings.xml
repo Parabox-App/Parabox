@@ -856,6 +856,8 @@
     <string name="setting_general_history_gap_heal_subtitle">向上滑动浏览聊天记录时，后台检查并尝试补齐缺失的历史消息</string>
     <string name="setting_general_image_stack_title">图片堆叠展示</string>
     <string name="setting_general_image_stack_subtitle">短时间内连续或单条收到多张图片（超过 3 张）时，自动堆叠展示并支持滑动切图</string>
+    <string name="setting_general_video_file_as_video_title">视频文件以视频样式展示</string>
+    <string name="setting_general_video_file_as_video_subtitle">接收到支持的视频格式文件时，尝试以视频气泡展示并支持直接播放</string>
     <string name="setting_general_inner_browser_title">应用内浏览器</string>
     <string name="setting_general_inner_browser_subtitle">使用应用内浏览器访问链接</string>
     <string name="setting_general_battery_optimization_title">关闭电池优化</string>
@@ -1478,4 +1480,49 @@
     <string name="msg_view_all_connections">查看全部连接</string>
     <string name="msg_view_all_contacts">查看所有联系人</string>
     <string name="msg_view_full_results">查看完整结果</string>
+
+    <!-- Message Translation -->
+    <string name="msg_translate">翻译</string>
+    <string name="msg_translate_to_target">翻译为%1$s</string>
+    <string name="msg_translate_with_cloud_ai">使用云端 AI 翻译</string>
+    <string name="msg_retranslate_cloud">使用云端 AI 重新翻译</string>
+    <string name="msg_copy_translation">复制译文</string>
+    <string name="msg_translation_hide">隐藏译文</string>
+    <string name="msg_translation_show">显示译文</string>
+    <string name="msg_ignore_source_language">不再翻译%1$s</string>
+    <string name="msg_translation_in_progress">正在翻译…</string>
+    <string name="msg_translation_downloading_model">正在下载%1$s离线语言包…</string>
+    <string name="msg_translation_engine_on_device">端侧</string>
+    <string name="msg_translation_engine_cloud">云端 AI</string>
+    <string name="msg_translation_meta_inline">译自%1$s</string>
+    <string name="msg_translation_failed">翻译失败</string>
+    <string name="msg_translation_badge_show_original">译自%1$s · 查看原文</string>
+    <string name="msg_translation_badge_show_translated">原文 · 查看译文</string>
+
+    <!-- Translation Settings -->
+    <string name="setting_translation_section_title">消息翻译</string>
+    <string name="setting_translation_enable_title">外语消息翻译</string>
+    <string name="setting_translation_enable_subtitle">自动识别外语消息，支持长按菜单手动翻译或收到时自动翻译</string>
+    <string name="setting_translation_auto_title">收到消息时自动翻译</string>
+    <string name="setting_translation_auto_subtitle">仅对实时新消息自动翻译，历史消息滚动可见时按需补全</string>
+    <string name="setting_translation_display_mode_title">译文展示方式</string>
+    <string name="setting_translation_display_inline">在原气泡内双语展示</string>
+    <string name="setting_translation_display_replace">直接替换原文本（轻点标签看原文）</string>
+    <string name="setting_translation_engine_title">翻译引擎</string>
+    <string name="setting_translation_engine_hybrid">自动混合</string>
+    <string name="setting_translation_engine_on_device">仅端侧离线</string>
+    <string name="setting_translation_engine_cloud">云端 AI</string>
+    <string name="setting_translation_target_lang_title">目标语言</string>
+    <string name="setting_translation_target_lang_system">跟随系统（%1$s）</string>
+    <string name="setting_translation_wifi_only_title">仅在 Wi-Fi 下下载离线语言包</string>
+    <string name="setting_translation_wifi_only_subtitle">每个离线语言包约 30 MB，开启后避免消耗移动流量</string>
+    <string name="setting_translation_ignored_langs_title">忽略翻译的语言</string>
+    <string name="setting_translation_ignored_langs_empty">无</string>
+    <string name="setting_translation_models_title">离线语言包管理</string>
+    <string name="setting_translation_models_subtitle">查看、预下载或清理已下载的端侧 ML Kit 语言包</string>
+    <string name="setting_translation_models_downloaded">已下载</string>
+    <string name="setting_translation_models_not_downloaded">未下载（约 30 MB）</string>
+    <string name="setting_translation_models_downloading">下载中…</string>
+    <string name="setting_translation_models_delete">删除</string>
+    <string name="setting_translation_models_download">下载</string>
 </resources>

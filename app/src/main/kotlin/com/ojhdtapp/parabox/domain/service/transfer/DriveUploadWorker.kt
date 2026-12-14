@@ -1,11 +1,8 @@
 package com.ojhdtapp.parabox.domain.service.transfer
 
 import android.content.Context
-import android.content.pm.ServiceInfo
-import android.os.Build
 import android.util.Log
 import androidx.work.CoroutineWorker
-import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
@@ -73,9 +70,14 @@ class DriveUploadWorker(
             totalBytes = task.totalBytes,
             speedBytesPerSec = 0L,
         )
-        runCatching {
-            setForeground(createForegroundInfo(taskId, task.fileName, 0L, task.totalBytes, 0L))
-        }
+        updateTransferNotification(
+            taskId = taskId,
+            fileName = task.fileName,
+            transferred = 0L,
+            total = task.totalBytes,
+            speed = 0L,
+            isGoogleDrive = !isOneDrive,
+        )
 
         var lastUpdateMs = 0L
         var lastBytes = 0L
@@ -99,9 +101,14 @@ class DriveUploadWorker(
                     speedBytesPerSec = currentSpeed,
                     updatedAt = now,
                 )
-                runCatching {
-                    setForeground(createForegroundInfo(taskId, task.fileName, transferred, total, currentSpeed))
-                }
+                updateTransferNotification(
+                    taskId = taskId,
+                    fileName = task.fileName,
+                    transferred = transferred,
+                    total = total,
+                    speed = currentSpeed,
+                    isGoogleDrive = !isOneDrive,
+                )
             }
         }
 
@@ -260,28 +267,25 @@ class DriveUploadWorker(
         }
     }
 
-    private fun createForegroundInfo(
+    private suspend fun updateTransferNotification(
         taskId: String,
         fileName: String,
         transferred: Long,
         total: Long,
         speed: Long,
-    ): ForegroundInfo {
-        val notification = notificationUtil.buildTransferProgressNotification(
+        isGoogleDrive: Boolean,
+    ) {
+        TransferForegroundHelper.updateTransferProgress(
+            worker = this,
+            notificationUtil = notificationUtil,
             taskId = taskId,
             fileName = fileName,
-            transferredBytes = transferred,
-            totalBytes = total,
-            speedBytesPerSec = speed,
+            transferred = transferred,
+            total = total,
+            speed = speed,
             isUpload = true,
-            isGoogleDrive = true,
+            isGoogleDrive = isGoogleDrive,
         )
-        val notifId = NotificationUtil.transferNotificationId(taskId)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(notifId, notification)
-        }
     }
 
     companion object {

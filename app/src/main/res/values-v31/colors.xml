@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">@color/material_dynamic_neutral99</color>
+    <color name="splash_bubble_fill">@color/material_dynamic_primary40</color>
+    <color name="splash_dot_fill">@color/material_dynamic_primary100</color>
+</resources>

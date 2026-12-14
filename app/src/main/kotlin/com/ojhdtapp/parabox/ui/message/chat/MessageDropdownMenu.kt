@@ -11,6 +11,9 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.domain.model.Message
+import com.ojhdtapp.parabox.domain.service.translation.MessageTextPreprocessor
+import com.ojhdtapp.parabox.domain.service.translation.MessageTranslationUiState
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAnnotatedText
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
@@ -35,6 +40,11 @@ fun MessageDropdownMenu(
     isVerified: Boolean = message.verified,
     isMenuVisible: Boolean,
     readOnly: Boolean = false,
+    enableTranslation: Boolean = false,
+    detectedSourceLang: String? = null,
+    targetLang: String = "en",
+    ignoredLangs: Set<String> = emptySet(),
+    translationState: MessageTranslationUiState = MessageTranslationUiState.None,
     onEvent: (event: MessagePageEvent) -> Unit,
     onReply: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -207,6 +217,56 @@ fun MessageDropdownMenu(
                 })
         }
         if (hasTextContent) {
+            val isForeign = enableTranslation && MessageTextPreprocessor.isForeignLanguage(
+                detectedLang = detectedSourceLang,
+                targetLang = targetLang,
+                ignoredLangs = ignoredLangs,
+            )
+            val existingTranslatedText = when (translationState) {
+                is MessageTranslationUiState.Success -> translationState.translatedText
+                is MessageTranslationUiState.Collapsed -> translationState.translatedText
+                else -> null
+            }
+            if (isForeign || existingTranslatedText != null) {
+                if (existingTranslatedText != null) {
+                    val isCurrentlyVisible = translationState is MessageTranslationUiState.Success
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (isCurrentlyVisible) {
+                                    stringResource(R.string.msg_translation_hide)
+                                } else {
+                                    stringResource(R.string.msg_translation_show)
+                                }
+                            )
+                        },
+                        onClick = {
+                            onEvent(MessagePageEvent.ToggleTranslationVisibility(message.messageId))
+                            onDismiss()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                if (isCurrentlyVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = null,
+                            )
+                        },
+                    )
+                } else {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.msg_translate)) },
+                        onClick = {
+                            onEvent(MessagePageEvent.TranslateMessage(message = message))
+                            onDismiss()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Translate,
+                                contentDescription = null,
+                            )
+                        },
+                    )
+                }
+            }
             androidx.compose.material3.DropdownMenuItem(
                 text = {
                     Text(
