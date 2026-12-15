@@ -1,18 +1,24 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
-import androidx.compose.ui.res.stringResource
-
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.util.Log
+import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,84 +27,141 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.NewLabel
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Numbers
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastJoinToString
-import androidx.paging.PagingData
-import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toAndroidRectF
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.fastJoinToString
 import androidx.core.graphics.toRect
+import androidx.paging.LoadState as PagingLoadState
+import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import coil.compose.AsyncImage
-import com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil
-import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
-import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
+import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.AnimatedMediaKind
 import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
-import com.ojhdtapp.parabox.ui.message.chat.contents_layout.TgsStickerLayout
+import com.ojhdtapp.parabox.core.util.FileUtil
+import com.ojhdtapp.parabox.core.util.FormUtil
+import com.ojhdtapp.parabox.core.util.toTimeUntilNow
+import com.ojhdtapp.parabox.core.util.video.VideoMetadataUtil
 import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
+import com.ojhdtapp.parabox.data.local.entity.TransferDestination
+import com.ojhdtapp.parabox.data.local.entity.TransferStatus
+import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
+import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.ContactWithExtensionInfo
+import com.ojhdtapp.parabox.domain.service.transfer.TransferManager
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
-import com.ojhdtapp.parabox.ui.common.MyFilterChip
+import com.ojhdtapp.parabox.ui.common.CommonAvatar
+import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
+import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.common.placeholder
+import com.ojhdtapp.parabox.ui.common.rememberExpressiveImageErrorPainter
+import com.ojhdtapp.parabox.ui.file.fileIconForExtension
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ExpressiveShapeLoadingIndicator
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.TgsStickerLayout
+import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
+import com.ojhdtapp.parabox.ui.setting.SettingExpressiveColors
+import com.ojhdtapp.parabox.ui.setting.SettingGroupItemGap
+import com.ojhdtapp.parabox.ui.setting.SettingGroupPosition
 import com.ojhdtapp.parabox.ui.setting.SettingHeader
 import com.ojhdtapp.parabox.ui.setting.SettingItem
-import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.setting.settingCardShape
+import com.ojhdtapp.parabox.ui.setting.settingGroupPosition
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.TransformImageView
 import kotlinx.coroutines.flow.Flow
@@ -110,7 +173,7 @@ fun InfoArea(
     modifier: Modifier = Modifier,
     contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
     infoAreaState: MessagePageState.InfoAreaState,
-    transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity> = emptyMap(),
+    transferTasksByResourceKey: Map<String, TransferTaskEntity> = emptyMap(),
     previewerState: ImagePreviewerState,
     imageSnapshotList: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>,
     onImageClick: (indexOfSnapshot: Int, elementId: Long) -> Unit,
@@ -124,7 +187,14 @@ fun InfoArea(
     Column(modifier = modifier) {
         TopAppBar(
             modifier = Modifier.statusBarsPadding(),
-            title = { Text(text = stringResource(R.string.msg_chat_info_title)) },
+            title = {
+                Text(
+                    text = stringResource(R.string.msg_chat_info_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             actions = {
                 TooltipBox(
                     positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
@@ -133,7 +203,7 @@ fun InfoArea(
                             Text(stringResource(R.string.msg_edit_chat_info))
                         }
                     },
-                    state = rememberTooltipState()
+                    state = rememberTooltipState(),
                 ) {
                     IconButton(onClick = {
                         onEvent(MessagePageEvent.OpenInfoArea(false))
@@ -149,7 +219,7 @@ fun InfoArea(
                             Text(stringResource(R.string.msg_close))
                         }
                     },
-                    state = rememberTooltipState()
+                    state = rememberTooltipState(),
                 ) {
                     IconButton(onClick = {
                         onEvent(MessagePageEvent.OpenInfoArea(false))
@@ -160,30 +230,60 @@ fun InfoArea(
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent
-            )
+                containerColor = Color.Transparent,
+            ),
         )
-        val tabList = listOf<String>(
+        val tabList = listOf(
             stringResource(R.string.settings),
             stringResource(R.string.msg_info_tab_media),
             stringResource(R.string.file),
-            stringResource(R.string.msg_info_tab_members)
+            stringResource(R.string.msg_info_tab_members),
         )
-        val pagerState = rememberPagerState() { tabList.size }
-        androidx.compose.material3.PrimaryTabRow(
+        val pagerState = rememberPagerState { tabList.size }
+        PrimaryTabRow(
             selectedTabIndex = pagerState.currentPage,
-            containerColor = Color.Transparent
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.primary,
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(pagerState.currentPage, matchContentSize = true),
+                    width = 36.dp,
+                    height = 3.dp,
+                    shape = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp),
+                )
+            },
+            divider = {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+            },
         ) {
-            tabList.forEachIndexed { index, s ->
-                Tab(selected = index == pagerState.currentPage, onClick = {
-                    coroutineScope.launch {
-                        pagerState.animateScrollToPage(index)
-                    }
-                }, text = { Text(text = s) })
+            tabList.forEachIndexed { index, title ->
+                val selected = index == pagerState.currentPage
+                Tab(
+                    selected = selected,
+                    onClick = {
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(index)
+                        }
+                    },
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
             }
         }
-        HorizontalPager(modifier = Modifier.weight(1f), state = pagerState) {
-            when (it) {
+        HorizontalPager(modifier = Modifier.weight(1f), state = pagerState) { page ->
+            when (page) {
                 0 -> {
                     InfoSettingArea(
                         infoAreaState = infoAreaState,
@@ -198,7 +298,7 @@ fun InfoArea(
                         previewerState = previewerState,
                         onImageClick = onImageClick,
                         onLazyGridEndReached = onLazyGridEndReached,
-                        onEvent = onEvent
+                        onEvent = onEvent,
                     )
                 }
 
@@ -215,7 +315,7 @@ fun InfoArea(
                     InfoContactArea(
                         contactPagingDataFlow = contactPagingDataFlow,
                         onShowContactDetail = onShowContactDetail,
-                        onEvent = onEvent
+                        onEvent = onEvent,
                     )
                 }
             }
@@ -223,7 +323,7 @@ fun InfoArea(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InfoSettingArea(
     modifier: Modifier = Modifier,
@@ -231,202 +331,369 @@ fun InfoSettingArea(
     onEvent: (MessagePageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit = { },
 ) {
+    val context = LocalContext.current
+    val chat = infoAreaState.realTimeChat
+    val cardColor = SettingExpressiveColors.cardContainerColor()
+
+    fun copyToClipboard(label: String, value: String) {
+        if (value.isBlank()) return
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(context, context.getString(R.string.msg_copied_to_clipboard), Toast.LENGTH_SHORT).show()
+    }
+
     Column(
         modifier = modifier
-            .fillMaxHeight()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .padding(bottom = 24.dp),
     ) {
-        SettingHeader(text = stringResource(R.string.notification))
+        if (chat != null) {
+            Spacer(modifier = Modifier.height(14.dp))
+            InfoChatHeroCard(
+                chat = chat,
+                containerColor = cardColor,
+            )
+        }
+
+        // Notification section
+        SettingHeader(
+            text = stringResource(R.string.notification),
+            isFirst = chat == null,
+        )
+        val notificationEnabled = chat?.isNotificationEnabled ?: false
         SettingItem(
             title = stringResource(R.string.msg_allow_notifications),
             subTitle = stringResource(R.string.msg_allow_notifications_desc),
+            leadingIcon = {
+                InfoSettingIconBadge(
+                    icon = if (notificationEnabled) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff,
+                    active = notificationEnabled,
+                )
+            },
             selected = false,
             layoutType = LayoutType.NORMAL,
+            disabled = chat == null,
+            position = SettingGroupPosition.SINGLE,
+            containerColor = cardColor,
             trailingIcon = {
-                Switch(
-                    enabled = infoAreaState.realTimeChat != null,
-                    checked = infoAreaState.realTimeChat?.isNotificationEnabled ?: false,
-                    onCheckedChange = {
-                        if (infoAreaState.realTimeChat != null) {
+                InfoExpressiveSwitch(
+                    enabled = chat != null,
+                    checked = notificationEnabled,
+                    onCheckedChange = { checked ->
+                        chat?.let {
                             onEvent(
                                 MessagePageEvent.UpdateChatNotificationEnabled(
-                                    infoAreaState.realTimeChat.chatId,
-                                    it,
-                                    infoAreaState.realTimeChat.isNotificationEnabled
-                                )
+                                    it.chatId,
+                                    checked,
+                                    it.isNotificationEnabled,
+                                ),
                             )
                         }
-                    })
-            }) {
-            if (infoAreaState.realTimeChat != null) {
+                    },
+                )
+            },
+        ) {
+            chat?.let {
                 onEvent(
                     MessagePageEvent.UpdateChatNotificationEnabled(
-                        infoAreaState.realTimeChat.chatId,
-                        !infoAreaState.realTimeChat.isNotificationEnabled,
-                        infoAreaState.realTimeChat.isNotificationEnabled
-                    )
+                        it.chatId,
+                        !it.isNotificationEnabled,
+                        it.isNotificationEnabled,
+                    ),
                 )
             }
         }
+
+        // Quick actions segmented group
         SettingHeader(text = stringResource(R.string.msg_quick_actions))
+        val isArchived = chat?.isArchived ?: false
         SettingItem(
             title = stringResource(R.string.archive_title),
             subTitle = stringResource(R.string.msg_archive_chat_desc),
+            leadingIcon = {
+                InfoSettingIconBadge(
+                    icon = Icons.Outlined.Archive,
+                    active = isArchived,
+                )
+            },
             selected = false,
             layoutType = LayoutType.NORMAL,
+            disabled = chat == null,
+            position = SettingGroupPosition.TOP,
+            containerColor = cardColor,
             trailingIcon = {
-                Switch(
-                    enabled = infoAreaState.realTimeChat != null,
-                    checked = infoAreaState.realTimeChat?.isArchived ?: false,
-                    onCheckedChange = {
-                        if (infoAreaState.realTimeChat != null) {
+                InfoExpressiveSwitch(
+                    enabled = chat != null,
+                    checked = isArchived,
+                    onCheckedChange = { checked ->
+                        chat?.let {
                             onEvent(
                                 MessagePageEvent.UpdateChatArchive(
-                                    infoAreaState.realTimeChat.chatId,
-                                    it,
-                                    infoAreaState.realTimeChat.isArchived
-                                )
+                                    it.chatId,
+                                    checked,
+                                    it.isArchived,
+                                ),
                             )
                         }
-                    })
-            }) {
-            if (infoAreaState.realTimeChat != null) {
+                    },
+                )
+            },
+        ) {
+            chat?.let {
                 onEvent(
                     MessagePageEvent.UpdateChatArchive(
-                        infoAreaState.realTimeChat.chatId,
-                        !infoAreaState.realTimeChat.isArchived,
-                        infoAreaState.realTimeChat.isArchived
-                    )
+                        it.chatId,
+                        !it.isArchived,
+                        it.isArchived,
+                    ),
                 )
             }
         }
+        val isPinned = chat?.isPinned ?: false
         SettingItem(
             title = stringResource(R.string.dropdown_menu_pin),
             subTitle = stringResource(R.string.msg_pin_chat_desc),
+            leadingIcon = {
+                InfoSettingIconBadge(
+                    icon = Icons.Outlined.PushPin,
+                    active = isPinned,
+                )
+            },
             selected = false,
             layoutType = LayoutType.NORMAL,
+            disabled = chat == null,
+            position = SettingGroupPosition.MIDDLE,
+            containerColor = cardColor,
             trailingIcon = {
-                Switch(
-                    enabled = infoAreaState.realTimeChat != null,
-                    checked = infoAreaState.realTimeChat?.isPinned ?: false,
-                    onCheckedChange = {
-                        if (infoAreaState.realTimeChat != null) {
+                InfoExpressiveSwitch(
+                    enabled = chat != null,
+                    checked = isPinned,
+                    onCheckedChange = { checked ->
+                        chat?.let {
                             onEvent(
                                 MessagePageEvent.UpdateChatPin(
-                                    infoAreaState.realTimeChat.chatId,
-                                    it,
-                                    infoAreaState.realTimeChat.isPinned
-                                )
+                                    it.chatId,
+                                    checked,
+                                    it.isPinned,
+                                ),
                             )
                         }
-                    })
-            }) {
-            if (infoAreaState.realTimeChat != null) {
+                    },
+                )
+            },
+        ) {
+            chat?.let {
                 onEvent(
                     MessagePageEvent.UpdateChatPin(
-                        infoAreaState.realTimeChat.chatId,
-                        !infoAreaState.realTimeChat.isPinned,
-                        infoAreaState.realTimeChat.isPinned
-                    )
+                        it.chatId,
+                        !it.isPinned,
+                        it.isPinned,
+                    ),
                 )
             }
         }
+        val isHidden = chat?.isHidden ?: false
         SettingItem(
             title = stringResource(R.string.msg_temporarily_hide),
             subTitle = stringResource(R.string.msg_temporarily_hide_desc),
+            leadingIcon = {
+                InfoSettingIconBadge(
+                    icon = Icons.Outlined.VisibilityOff,
+                    active = isHidden,
+                )
+            },
             selected = false,
             layoutType = LayoutType.NORMAL,
+            disabled = chat == null,
+            position = SettingGroupPosition.BOTTOM,
+            containerColor = cardColor,
             trailingIcon = {
-                Switch(
-                    enabled = infoAreaState.realTimeChat != null,
-                    checked = infoAreaState.realTimeChat?.isHidden ?: false,
-                    onCheckedChange = {
-                        if (infoAreaState.realTimeChat != null) {
+                InfoExpressiveSwitch(
+                    enabled = chat != null,
+                    checked = isHidden,
+                    onCheckedChange = { checked ->
+                        chat?.let {
                             onEvent(
                                 MessagePageEvent.UpdateChatHide(
-                                    infoAreaState.realTimeChat.chatId,
-                                    it,
-                                    infoAreaState.realTimeChat.isHidden
-                                )
+                                    it.chatId,
+                                    checked,
+                                    it.isHidden,
+                                ),
                             )
                         }
-                    })
-            }) {
-            if (infoAreaState.realTimeChat != null) {
+                    },
+                )
+            },
+        ) {
+            chat?.let {
                 onEvent(
                     MessagePageEvent.UpdateChatHide(
-                        infoAreaState.realTimeChat.chatId,
-                        !infoAreaState.realTimeChat.isHidden,
-                        infoAreaState.realTimeChat.isHidden
-                    )
+                        it.chatId,
+                        !it.isHidden,
+                        it.isHidden,
+                    ),
                 )
             }
         }
+
+        // Tags segmented group
         SettingHeader(text = stringResource(R.string.msg_tags_section))
-        if (infoAreaState.realTimeChat?.tags?.isNotEmpty() == true) {
-            FlowRow(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                infoAreaState.realTimeChat?.tags?.forEach {
-                    MyFilterChip(
-                        selected = false,
-                        label = { Text(text = it) }
-                    ) {}
+        val tags = chat?.tags.orEmpty()
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = SettingGroupItemGap),
+            shape = settingCardShape(SettingGroupPosition.TOP),
+            color = cardColor,
+        ) {
+            if (tags.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tags.forEach { tag ->
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Tag,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tag,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.msg_no_tags_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
         SettingItem(
             title = stringResource(R.string.msg_edit_tags),
             leadingIcon = {
+                InfoSettingIconBadge(
+                    icon = Icons.Outlined.NewLabel,
+                    active = false,
+                )
+            },
+            trailingIcon = {
                 Icon(
-                    imageVector = Icons.Outlined.NewLabel,
-                    contentDescription = "new label",
-                    tint = MaterialTheme.colorScheme.onSurface
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
             selected = false,
             layoutType = LayoutType.NORMAL,
+            disabled = chat == null,
+            position = SettingGroupPosition.BOTTOM,
+            containerColor = cardColor,
         ) {
-            if (infoAreaState.realTimeChat != null) {
+            chat?.let {
                 onEvent(
                     MessagePageEvent.UpdateEditingChatTags(
                         ChatTagsUpdate(
-                            infoAreaState.realTimeChat.chatId,
-                            infoAreaState.realTimeChat.tags
-                        )
-
-                    )
+                            it.chatId,
+                            it.tags,
+                        ),
+                    ),
                 )
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider()
+
+        // Basic info segmented group
         SettingHeader(text = stringResource(R.string.msg_basic_info))
-        Spacer(modifier = Modifier.height(16.dp))
-        infoAreaState.realTimeChat?.chatId?.let {
-            InfoBlank(key = "ID", value = it.toString())
+        val emptyValue = stringResource(R.string.msg_empty_value)
+        val subChatIdsLabel = stringResource(R.string.msg_sub_chat_ids)
+        val pkgLabel = stringResource(R.string.msg_extension_package_name)
+        val metadataItems = buildList {
+            chat?.chatId?.let {
+                add(InfoMetadataEntry(Icons.Outlined.Numbers, "ID", it.toString(), copyable = true))
+            }
+            chat?.uid?.let {
+                add(InfoMetadataEntry(Icons.Outlined.Key, "UID", it, copyable = true))
+            }
+            val subChatValue = (chat?.subChatIds?.takeIf { it.isNotEmpty() } ?: listOf(emptyValue))
+                .fastJoinToString(", ")
+            add(
+                InfoMetadataEntry(
+                    icon = Icons.Outlined.Forum,
+                    key = subChatIdsLabel,
+                    value = subChatValue,
+                    copyable = chat?.subChatIds?.isNotEmpty() == true,
+                ),
+            )
+            chat?.pkg?.let {
+                add(InfoMetadataEntry(Icons.Outlined.Extension, pkgLabel, it, copyable = true))
+            }
         }
-        infoAreaState.realTimeChat?.uid?.let {
-            InfoBlank(key = "UID", value = it)
+        metadataItems.forEachIndexed { index, entry ->
+            val position = settingGroupPosition(index, metadataItems.size)
+            InfoBlank(
+                key = entry.key,
+                value = entry.value,
+                icon = entry.icon,
+                position = position,
+                containerColor = cardColor,
+                copyable = entry.copyable,
+                onClick = if (entry.copyable) {
+                    { copyToClipboard(entry.key, entry.value) }
+                } else {
+                    null
+                },
+            )
         }
-        InfoBlank(
-            key = stringResource(R.string.msg_sub_chat_ids),
-            value = (infoAreaState.realTimeChat?.subChatIds?.takeIf { it.isNotEmpty() }
-                ?: listOf(stringResource(R.string.msg_empty_value))).fastJoinToString(",")
-        )
-        if (infoAreaState.realTimeChat?.subChatIds?.isNotEmpty() == true) {
-            Spacer(modifier = Modifier.height(8.dp))
-            androidx.compose.material3.FilledTonalButton(
+
+        if (chat?.subChatIds?.isNotEmpty() == true) {
+            Spacer(modifier = Modifier.height(12.dp))
+            FilledTonalButton(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .height(48.dp),
+                shape = CircleShape,
                 onClick = {
                     onMainSharedEvent(
                         MainSharedEvent.OpenNewChatSheet(
-                            initialTab = com.ojhdtapp.parabox.ui.MainSharedState.NewChatSheetTab.COMPILE_CHAT,
-                            editingChat = infoAreaState.realTimeChat,
-                        )
+                            initialTab = MainSharedState.NewChatSheetTab.COMPILE_CHAT,
+                            editingChat = chat,
+                        ),
                     )
                 },
             ) {
@@ -436,15 +703,154 @@ fun InfoSettingArea(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = stringResource(R.string.msg_recompile_chat))
+                Text(
+                    text = stringResource(R.string.msg_recompile_chat),
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
-            Spacer(modifier = Modifier.height(8.dp))
         }
-        infoAreaState.realTimeChat?.pkg?.let {
-            InfoBlank(key = stringResource(R.string.msg_extension_package_name), value = it)
-        }
-        Spacer(modifier = Modifier.height(32.dp))
+
+        Spacer(modifier = Modifier.navigationBarsPadding())
     }
+}
+
+private data class InfoMetadataEntry(
+    val icon: ImageVector,
+    val key: String,
+    val value: String,
+    val copyable: Boolean,
+)
+
+@Composable
+private fun InfoChatHeroCard(
+    chat: Chat,
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CommonAvatar(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                textColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                model = CommonAvatarModel(
+                    model = chat.avatar.getModel(),
+                    name = chat.name,
+                ),
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = chat.name,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (chat.uid.isNotBlank()) {
+                    Text(
+                        text = chat.uid,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun InfoSettingIconBadge(
+    icon: ImageVector,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "infoSettingIconBg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "infoSettingIconFg",
+    )
+    Surface(
+        modifier = modifier.size(40.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoExpressiveSwitch(
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Switch(
+        modifier = modifier,
+        enabled = enabled,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        thumbContent = {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                )
+            }
+        },
+    )
+}
+
+private enum class InfoMediaFilter {
+    ALL,
+    IMAGE,
+    VIDEO,
 }
 
 @Composable
@@ -454,360 +860,674 @@ fun InfoGalleryArea(
     previewerState: ImagePreviewerState,
     onImageClick: (indexOfSnapshot: Int, elementId: Long) -> Unit,
     onLazyGridEndReached: () -> Unit,
-    onEvent: (MessagePageEvent) -> Unit
+    onEvent: (MessagePageEvent) -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val state = rememberLazyGridState()
+    var selectedFilter by rememberSaveable { mutableStateOf(InfoMediaFilter.ALL) }
+
+    val imageCount = remember(mediaSnapshotList) {
+        mediaSnapshotList.count { it is MessagePageState.InfoAreaState.InfoMediaItem.Image }
+    }
+    val videoCount = remember(mediaSnapshotList) {
+        mediaSnapshotList.count { it is MessagePageState.InfoAreaState.InfoMediaItem.Video }
+    }
+    val filteredItems = remember(mediaSnapshotList, selectedFilter) {
+        when (selectedFilter) {
+            InfoMediaFilter.ALL -> mediaSnapshotList.mapIndexed { idx, item -> idx to item }
+            InfoMediaFilter.IMAGE -> mediaSnapshotList.mapIndexedNotNull { idx, item ->
+                if (item is MessagePageState.InfoAreaState.InfoMediaItem.Image) idx to item else null
+            }
+            InfoMediaFilter.VIDEO -> mediaSnapshotList.mapIndexedNotNull { idx, item ->
+                if (item is MessagePageState.InfoAreaState.InfoMediaItem.Video) idx to item else null
+            }
+        }
+    }
+
     LaunchedEffect(state.canScrollForward) {
         if (!state.canScrollForward) {
             Log.d("parabox", "onLazyGridEndReached")
             onLazyGridEndReached()
         }
     }
-    LazyVerticalGrid(
-        modifier = modifier.fillMaxSize(),
-        state = state,
-        columns = GridCells.Fixed(3),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        itemsIndexed(items = mediaSnapshotList, key = { _, item -> item.elementId }) { index, item ->
-            when (item) {
-                is MessagePageState.InfoAreaState.InfoMediaItem.Image -> {
-                    val mediaKind = ExtensionMediaLoader.detectAnimatedMediaKind(item.image.fileName)
-                    when (mediaKind) {
-                        AnimatedMediaKind.TGS_LOTTIE -> {
-                            TgsStickerLayout(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .animateItem(),
-                                model = item.image.resourceInfo.getModel(),
-                                widthPx = item.image.width,
-                                heightPx = item.image.height,
-                                elementId = item.elementId,
-                                previewerState = previewerState,
-                                transformKey = "info_area_${item.elementId}",
-                                onClick = { onImageClick(index, item.elementId) },
-                            )
+
+    if (mediaSnapshotList.isEmpty()) {
+        InfoExpressiveEmptyState(
+            modifier = modifier.fillMaxSize(),
+            icon = Icons.Outlined.PhotoLibrary,
+            title = stringResource(R.string.msg_no_media),
+            subtitle = stringResource(R.string.msg_no_media_desc),
+        )
+        return
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            InfoMediaFilterChip(
+                selected = selectedFilter == InfoMediaFilter.ALL,
+                label = "${stringResource(R.string.all)} · ${mediaSnapshotList.size}",
+                onClick = { selectedFilter = InfoMediaFilter.ALL },
+            )
+            if (imageCount > 0) {
+                InfoMediaFilterChip(
+                    selected = selectedFilter == InfoMediaFilter.IMAGE,
+                    label = "${stringResource(R.string.msg_type_image)} · $imageCount",
+                    onClick = { selectedFilter = InfoMediaFilter.IMAGE },
+                )
+            }
+            if (videoCount > 0) {
+                InfoMediaFilterChip(
+                    selected = selectedFilter == InfoMediaFilter.VIDEO,
+                    label = "${stringResource(R.string.video)} · $videoCount",
+                    onClick = { selectedFilter = InfoMediaFilter.VIDEO },
+                )
+            }
+        }
+
+        if (filteredItems.isEmpty()) {
+            InfoExpressiveEmptyState(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                icon = Icons.Outlined.PhotoLibrary,
+                title = stringResource(R.string.msg_no_media),
+                subtitle = stringResource(R.string.msg_no_media_desc),
+            )
+        } else {
+            val tileShape = RoundedCornerShape(16.dp)
+            val placeholderBg = MaterialTheme.colorScheme.surfaceContainerHigh
+            val mediaErrorPainter = rememberExpressiveImageErrorPainter()
+            LazyVerticalGrid(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                state = state,
+                columns = GridCells.Fixed(3),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                itemsIndexed(
+                    items = filteredItems,
+                    key = { _, (_, item) -> item.elementId },
+                ) { _, (originalIndex, item) ->
+                    when (item) {
+                        is MessagePageState.InfoAreaState.InfoMediaItem.Image -> {
+                            val mediaKind = ExtensionMediaLoader.detectAnimatedMediaKind(item.image.fileName)
+                            when (mediaKind) {
+                                AnimatedMediaKind.TGS_LOTTIE -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .clip(tileShape)
+                                            .background(placeholderBg)
+                                            .padding(6.dp)
+                                            .animateItem(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        TgsStickerLayout(
+                                            modifier = Modifier.fillMaxSize(),
+                                            model = item.image.resourceInfo.getModel(),
+                                            widthPx = item.image.width,
+                                            heightPx = item.image.height,
+                                            elementId = item.elementId,
+                                            previewerState = previewerState,
+                                            transformKey = "info_area_${item.elementId}",
+                                            onClick = { onImageClick(originalIndex, item.elementId) },
+                                        )
+                                    }
+                                }
+
+                                AnimatedMediaKind.LOOPING_VIDEO -> {
+                                    val painter = rememberAsyncImagePainter(
+                                        model = ImageRequest.Builder(context)
+                                            .data(item.image.resourceInfo.getModel())
+                                            .size(coil.size.Size.ORIGINAL)
+                                            .crossfade(true)
+                                            .memoryCacheKey("${item.elementId}")
+                                            .build(),
+                                        error = mediaErrorPainter,
+                                        fallback = mediaErrorPainter,
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .clip(tileShape)
+                                            .background(placeholderBg)
+                                            .animateItem(),
+                                    ) {
+                                        TransformImageView(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .pointerInput(item.elementId) {
+                                                    detectTapGestures {
+                                                        onImageClick(originalIndex, item.elementId)
+                                                    }
+                                                },
+                                            key = "info_area_${item.elementId}",
+                                            painter = painter,
+                                            previewerState = previewerState,
+                                        )
+                                        Surface(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(6.dp),
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
+                                        ) {
+                                            Text(
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                text = "GIF",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = Color.White,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                AnimatedMediaKind.IMAGE -> {
+                                    val painter = rememberAsyncImagePainter(
+                                        model = ImageRequest.Builder(context)
+                                            .data(item.image.resourceInfo.getModel())
+                                            .size(coil.size.Size.ORIGINAL)
+                                            .crossfade(true)
+                                            .memoryCacheKey("${item.elementId}")
+                                            .build(),
+                                        error = mediaErrorPainter,
+                                        fallback = mediaErrorPainter,
+                                        contentScale = ContentScale.Crop,
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .clip(tileShape)
+                                            .background(placeholderBg)
+                                            .animateItem(),
+                                    ) {
+                                        TransformImageView(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .pointerInput(item.elementId) {
+                                                    detectTapGestures {
+                                                        onImageClick(originalIndex, item.elementId)
+                                                    }
+                                                },
+                                            key = "info_area_${item.elementId}",
+                                            painter = painter,
+                                            previewerState = previewerState,
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        AnimatedMediaKind.LOOPING_VIDEO -> {
-                            val painter = coil.compose.rememberAsyncImagePainter(
-                                model = ImageRequest.Builder(context)
-                                    .data(item.image.resourceInfo.getModel())
-                                    .size(coil.size.Size.ORIGINAL)
-                                    .crossfade(true)
-                                    .memoryCacheKey("${item.elementId}")
-                                    .build(),
-                                error = painterResource(id = R.drawable.image_lost),
-                                fallback = painterResource(id = R.drawable.image_lost),
-                                contentScale = ContentScale.Crop,
-                            )
+                        is MessagePageState.InfoAreaState.InfoMediaItem.Video -> {
+                            val video = item.video
+                            val thumbModel: Any? = remember(video.thumbnailResourceInfo, video.resourceInfo) {
+                                video.thumbnailResourceInfo?.getModel() ?: when (val res = video.resourceInfo) {
+                                    is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
+                                    is ParaboxResourceInfo.ParaboxSyncedInfo ->
+                                        (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
+                                    else -> null
+                                }
+                            }
+                            var boundsRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
-                                    .animateItem(),
-                            ) {
-                                TransformImageView(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .pointerInput(item.elementId) {
-                                            detectTapGestures {
-                                                onImageClick(index, item.elementId)
-                                            }
-                                        },
-                                    key = "info_area_${item.elementId}",
-                                    painter = painter,
-                                    previewerState = previewerState,
-                                )
-                                Surface(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(6.dp),
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color.Black.copy(alpha = 0.6f),
-                                ) {
-                                    Text(
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                        text = "GIF",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
+                                    .clip(tileShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(Color(0xFF23272F), Color(0xFF14171C)),
+                                        ),
                                     )
-                                }
-                            }
-                        }
-
-                        AnimatedMediaKind.IMAGE -> {
-                            val painter = coil.compose.rememberAsyncImagePainter(
-                                model = ImageRequest.Builder(context)
-                                    .data(item.image.resourceInfo.getModel())
-                                    .size(coil.size.Size.ORIGINAL)
-                                    .crossfade(true)
-                                    .memoryCacheKey("${item.elementId}")
-                                    .build(),
-                                error = painterResource(id = R.drawable.image_lost),
-                                fallback = painterResource(id = R.drawable.image_lost),
-                                contentScale = ContentScale.Fit,
-                            )
-                            TransformImageView(
-                                modifier = modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1F)
-                                    .pointerInput(item.elementId) {
+                                    .onGloballyPositioned { coords ->
+                                        boundsRect = coords.boundsInWindow().toAndroidRectF().toRect()
+                                    }
+                                    .pointerInput(item.elementId, video) {
                                         detectTapGestures {
-                                            onImageClick(index, item.elementId)
+                                            VideoPlayerActivity.launch(
+                                                context = context,
+                                                video = video,
+                                                sourceView = view,
+                                                sourceBounds = boundsRect,
+                                            )
                                         }
                                     }
                                     .animateItem(),
-                                key = "info_area_${item.elementId}",
-                                painter = painter,
-                                previewerState = previewerState,
-                            )
+                            ) {
+                                if (thumbModel != null) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(thumbModel)
+                                            .crossfade(true)
+                                            .memoryCacheKey("video_thumb_${item.elementId}")
+                                            .build(),
+                                        contentDescription = video.fileName ?: stringResource(R.string.video),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                // Subtle bottom gradient scrim for duration badge legibility
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(40.dp)
+                                        .align(Alignment.BottomCenter)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                                            ),
+                                        ),
+                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .align(Alignment.Center),
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.54f),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PlayArrow,
+                                            contentDescription = stringResource(R.string.msg_play_video),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                                if (video.length > 0L) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(6.dp),
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.62f),
+                                    ) {
+                                        Text(
+                                            text = VideoMetadataUtil.formatDuration(video.length),
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFeatureSettings = "tnum",
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-
-                is MessagePageState.InfoAreaState.InfoMediaItem.Video -> {
-                    val video = item.video
-                    val thumbModel: Any? = remember(video.thumbnailResourceInfo, video.resourceInfo) {
-                        video.thumbnailResourceInfo?.getModel() ?: when (val res = video.resourceInfo) {
-                            is ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo -> res.uri
-                            is ParaboxResourceInfo.ParaboxSyncedInfo ->
-                                (res.local as? ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo)?.uri
-                            else -> null
-                        }
-                    }
-                    var boundsRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color(0xFF23272F), Color(0xFF14171C))
-                                )
-                            )
-                            .onGloballyPositioned { coords ->
-                                boundsRect = coords.boundsInWindow().toAndroidRectF().toRect()
-                            }
-                            .pointerInput(item.elementId, video) {
-                                detectTapGestures {
-                                    VideoPlayerActivity.launch(
-                                        context = context,
-                                        video = video,
-                                        sourceView = view,
-                                        sourceBounds = boundsRect,
-                                    )
-                                }
-                            }
-                            .animateItem(),
-                    ) {
-                        if (thumbModel != null) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(thumbModel)
-                                    .crossfade(true)
-                                    .memoryCacheKey("video_thumb_${item.elementId}")
-                                    .build(),
-                                contentDescription = video.fileName ?: stringResource(R.string.video),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .align(Alignment.Center)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.52f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PlayArrow,
-                                contentDescription = stringResource(R.string.msg_play_video),
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        if (video.length > 0L) {
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(4.dp),
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.Black.copy(alpha = 0.62f),
-                            ) {
-                                Text(
-                                    text = VideoMetadataUtil.formatDuration(video.length),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                )
-                            }
-                        }
-                    }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Spacer(modifier = Modifier.navigationBarsPadding())
                 }
             }
         }
-
     }
 }
 
 @Composable
+private fun InfoMediaFilterChip(
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        shape = CircleShape,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = SettingExpressiveColors.cardContainerColor(),
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            selectedBorderColor = Color.Transparent,
+        ),
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 fun InfoFileArea(
     modifier: Modifier = Modifier,
     fileSnapshotList: List<MessagePageState.InfoAreaState.InfoFileItem>,
-    transferTasksByResourceKey: Map<String, com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity>,
+    transferTasksByResourceKey: Map<String, TransferTaskEntity>,
     onLazyListEndReached: () -> Unit,
     onEvent: (MessagePageEvent) -> Unit,
 ) {
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+    val cardColor = SettingExpressiveColors.cardContainerColor()
+
     LaunchedEffect(listState.canScrollForward) {
         if (!listState.canScrollForward) {
             onLazyListEndReached()
         }
     }
+
     if (fileSnapshotList.isEmpty()) {
-        Box(
+        InfoExpressiveEmptyState(
             modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.msg_no_files),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    } else {
-        LazyColumn(
-            modifier = modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(
-                count = fileSnapshotList.size,
-                key = { fileSnapshotList[it].elementId },
-            ) { idx ->
-                val item = fileSnapshotList[idx]
-                val file = item.file
-                val ext = file.extension.ifBlank { file.name.substringAfterLast('.', "") }
-                val key = com.ojhdtapp.parabox.domain.service.transfer.TransferManager.buildResourceKey(
+            icon = Icons.Outlined.FolderOpen,
+            title = stringResource(R.string.msg_no_files),
+            subtitle = stringResource(R.string.msg_no_files_desc),
+        )
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingGroupItemGap),
+    ) {
+        items(
+            count = fileSnapshotList.size,
+            key = { fileSnapshotList[it].elementId },
+        ) { idx ->
+            val item = fileSnapshotList[idx]
+            val file = item.file
+            val ext = file.extension.ifBlank { file.name.substringAfterLast('.', "") }
+            val key = remember(file.resourceInfo, file.name) {
+                TransferManager.buildResourceKey(
                     file.resourceInfo,
-                    com.ojhdtapp.parabox.data.local.entity.TransferDestination.LOCAL,
+                    TransferDestination.LOCAL,
                     file.name,
                 )
-                val task = transferTasksByResourceKey[key]
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    onClick = {
-                        when (task?.status) {
-                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.RUNNING,
-                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.PENDING ->
-                                onEvent(MessagePageEvent.PauseTransfer(task.taskId))
-                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.PAUSED ->
-                                onEvent(MessagePageEvent.ResumeTransfer(task.taskId))
-                            com.ojhdtapp.parabox.data.local.entity.TransferStatus.COMPLETED -> {
-                                val uri = task.localUri
-                                if (!uri.isNullOrBlank()) {
-                                    onEvent(MessagePageEvent.OpenDownloadedFile(uri, task.mimeType))
-                                } else {
-                                    onEvent(MessagePageEvent.DownloadFile(file))
-                                }
+            }
+            val task = transferTasksByResourceKey[key]
+            val cardShape = settingCardShape(idx, fileSnapshotList.size)
+
+            val isActive = task != null && TransferStatus.isActive(task.status)
+            val isPaused = task?.status == TransferStatus.PAUSED
+            val isCompleted = task?.status == TransferStatus.COMPLETED && !task.localUri.isNullOrBlank()
+            val isFailed = task?.status == TransferStatus.FAILED
+
+            val rawProgress = if ((isActive || isPaused) && task.totalBytes > 0L) {
+                (task.transferredBytes.toFloat() / task.totalBytes.toFloat()).coerceIn(0f, 1f)
+            } else {
+                null
+            }
+            val animatedProgress by animateFloatAsState(
+                targetValue = rawProgress ?: 0f,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "infoFileProgress",
+            )
+
+            val iconContainerColor = when {
+                isFailed -> MaterialTheme.colorScheme.errorContainer
+                isCompleted -> MaterialTheme.colorScheme.tertiaryContainer
+                isActive -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.secondaryContainer
+            }
+            val iconContentColor = when {
+                isFailed -> MaterialTheme.colorScheme.onErrorContainer
+                isCompleted -> MaterialTheme.colorScheme.onTertiaryContainer
+                isActive -> MaterialTheme.colorScheme.onPrimaryContainer
+                else -> MaterialTheme.colorScheme.onSecondaryContainer
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateItem(),
+                shape = cardShape,
+                color = cardColor,
+                onClick = {
+                    when (task?.status) {
+                        TransferStatus.RUNNING,
+                        TransferStatus.PENDING -> onEvent(MessagePageEvent.PauseTransfer(task.taskId))
+                        TransferStatus.PAUSED -> onEvent(MessagePageEvent.ResumeTransfer(task.taskId))
+                        TransferStatus.COMPLETED -> {
+                            val uri = task.localUri
+                            if (!uri.isNullOrBlank()) {
+                                onEvent(MessagePageEvent.OpenDownloadedFile(uri, task.mimeType))
+                            } else {
+                                onEvent(MessagePageEvent.DownloadFile(file))
                             }
-                            else -> onEvent(MessagePageEvent.DownloadFile(file))
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                        else -> onEvent(MessagePageEvent.DownloadFile(file))
+                    }
+                },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 72.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    // Leading icon with animated transfer ring when active/paused
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.size(44.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = com.ojhdtapp.parabox.ui.file.fileIconForExtension(ext),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        if (isActive || isPaused) {
+                            if (rawProgress != null) {
+                                CircularProgressIndicator(
+                                    progress = { animatedProgress },
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = if (isPaused) {
+                                        MaterialTheme.colorScheme.outline
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    strokeWidth = 3.dp,
+                                    strokeCap = StrokeCap.Round,
+                                )
+                            } else if (isActive) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.fillMaxSize(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    strokeWidth = 3.dp,
+                                    strokeCap = StrokeCap.Round,
                                 )
                             }
+                            Surface(
+                                modifier = Modifier.size(38.dp),
+                                shape = CircleShape,
+                                color = iconContainerColor,
+                                contentColor = iconContentColor,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = fileIconForExtension(ext),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                modifier = Modifier.size(44.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = iconContainerColor,
+                                contentColor = iconContentColor,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = fileIconForExtension(ext),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = file.name.ifBlank { stringResource(R.string.msg_unknown_file) },
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                            val subtitle = buildString {
-                                if (file.size > 0L) append(com.ojhdtapp.parabox.core.util.FileUtil.formatFileSize(file.size))
+                    }
+
+                    // File details column
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = file.name.ifBlank { stringResource(R.string.msg_unknown_file) },
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val metaText = remember(file.size, item.senderName, item.timestamp) {
+                            buildString {
+                                if (file.size > 0L) append(FileUtil.formatFileSize(file.size))
                                 if (item.senderName.isNotBlank()) {
                                     if (isNotEmpty()) append(" · ")
                                     append(item.senderName)
                                 }
-                            }
-                            if (subtitle.isNotBlank()) {
-                                Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                )
+                                if (item.timestamp > 0L) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(item.timestamp.toTimeUntilNow(context))
+                                }
                             }
                         }
+                        if (metaText.isNotBlank() || ext.isNotBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (ext.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ) {
+                                        Text(
+                                            text = ext.uppercase().take(6),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                if (metaText.isNotBlank()) {
+                                    Text(
+                                        text = metaText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        val statusLabel: Pair<String, Color>? = when {
+                            isActive -> {
+                                val text = if (task.totalBytes > 0L) {
+                                    stringResource(
+                                        R.string.file_status_downloading_bytes,
+                                        "${FileUtil.formatFileSize(task.transferredBytes)} / ${FileUtil.formatFileSize(task.totalBytes)}",
+                                    )
+                                } else {
+                                    stringResource(R.string.file_status_downloading)
+                                }
+                                text to MaterialTheme.colorScheme.primary
+                            }
+                            isPaused -> {
+                                val text = if (task.totalBytes > 0L) {
+                                    stringResource(
+                                        R.string.file_status_paused_bytes,
+                                        "${FileUtil.formatFileSize(task.transferredBytes)} / ${FileUtil.formatFileSize(task.totalBytes)}",
+                                    )
+                                } else {
+                                    stringResource(R.string.file_status_paused)
+                                }
+                                text to MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            isCompleted -> stringResource(R.string.file_status_downloaded) to MaterialTheme.colorScheme.tertiary
+                            isFailed -> stringResource(R.string.file_transfer_tab_failed) to MaterialTheme.colorScheme.error
+                            else -> null
+                        }
+                        if (statusLabel != null) {
+                            Text(
+                                text = statusLabel.first,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = "tnum",
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = statusLabel.second,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
-            }
-            item {
-                Spacer(modifier = Modifier.navigationBarsPadding())
-            }
-        }
-    }
-}
 
-@Composable
-fun InfoContactArea(
-    modifier: Modifier = Modifier,
-    contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
-    onShowContactDetail: (contactWithExtensionInfo: ContactWithExtensionInfo) -> Unit,
-    onEvent: (MessagePageEvent) -> Unit
-) {
-    val contactLazyPagingItems = contactPagingDataFlow.collectAsLazyPagingItems()
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-    ) {
-        items(
-            count = contactLazyPagingItems.itemCount,
-            key = contactLazyPagingItems.itemKey { it.contact.contactId }
-        ) { index ->
-            val item = contactLazyPagingItems[index]
-            if (item == null) {
-                EmptyPlainContactItem(
-                    modifier = Modifier.animateItem()
-                )
-            } else {
-                PlainContactItem(
-                    modifier = Modifier.animateItem(),
-                    name = item.contact.name,
-                    lastName = (index - 1).takeIf { it >= 0 }
-                        ?.let { contactLazyPagingItems.peek(it) }?.contact?.name,
-                    avatarModel = item.contact.avatar.getModel(),
-                    extName = item.connectionInfo?.alias.orEmpty(),
-                ) {
-                    onShowContactDetail(item)
+                    // Trailing expressive action indicator
+                    val (actionIcon, actionBg, actionFg) = when {
+                        isActive -> Triple(
+                            Icons.Outlined.Pause,
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        isPaused -> Triple(
+                            Icons.Outlined.PlayArrow,
+                            MaterialTheme.colorScheme.secondaryContainer,
+                            MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        isCompleted -> Triple(
+                            Icons.AutoMirrored.Outlined.OpenInNew,
+                            MaterialTheme.colorScheme.tertiaryContainer,
+                            MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                        isFailed -> Triple(
+                            Icons.Outlined.Refresh,
+                            MaterialTheme.colorScheme.errorContainer,
+                            MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        else -> Triple(
+                            Icons.Outlined.Download,
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier.size(36.dp),
+                        shape = CircleShape,
+                        color = actionBg,
+                        contentColor = actionFg,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = actionIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -818,21 +1538,410 @@ fun InfoContactArea(
 }
 
 @Composable
+fun InfoContactArea(
+    modifier: Modifier = Modifier,
+    contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
+    onShowContactDetail: (contactWithExtensionInfo: ContactWithExtensionInfo) -> Unit,
+    onEvent: (MessagePageEvent) -> Unit,
+) {
+    val contactLazyPagingItems = contactPagingDataFlow.collectAsLazyPagingItems()
+    val cardColor = SettingExpressiveColors.cardContainerColor()
+    val refreshState = contactLazyPagingItems.loadState.refresh
+
+    if (refreshState is PagingLoadState.Loading && contactLazyPagingItems.itemCount == 0) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ExpressiveShapeLoadingIndicator()
+        }
+        return
+    }
+
+    if (refreshState is PagingLoadState.NotLoading && contactLazyPagingItems.itemCount == 0) {
+        InfoExpressiveEmptyState(
+            modifier = modifier.fillMaxSize(),
+            icon = Icons.Outlined.Groups,
+            title = stringResource(R.string.msg_no_members),
+            subtitle = stringResource(R.string.msg_no_members_desc),
+        )
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+    ) {
+        item(key = "members_count_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Groups,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.msg_members_count, contactLazyPagingItems.itemCount),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        items(
+            count = contactLazyPagingItems.itemCount,
+            key = contactLazyPagingItems.itemKey { it.contact.contactId },
+        ) { index ->
+            val item = contactLazyPagingItems[index]
+            if (item == null) {
+                InfoMemberPlaceholderCard(
+                    modifier = Modifier.animateItem(),
+                    containerColor = cardColor,
+                )
+            } else {
+                val currentLetter = FormUtil.getFirstLetter(item.contact.name)
+                val prevLetter = (index - 1).takeIf { it >= 0 }
+                    ?.let { contactLazyPagingItems.peek(it) }
+                    ?.let { FormUtil.getFirstLetter(it.contact.name) }
+                val nextLetter = (index + 1).takeIf { it < contactLazyPagingItems.itemCount }
+                    ?.let { contactLazyPagingItems.peek(it) }
+                    ?.let { FormUtil.getFirstLetter(it.contact.name) }
+
+                val isFirstInSection = prevLetter == null || prevLetter != currentLetter
+                val isLastInSection = nextLetter == null || nextLetter != currentLetter
+                val position = when {
+                    isFirstInSection && isLastInSection -> SettingGroupPosition.SINGLE
+                    isFirstInSection -> SettingGroupPosition.TOP
+                    isLastInSection -> SettingGroupPosition.BOTTOM
+                    else -> SettingGroupPosition.MIDDLE
+                }
+
+                Column(modifier = Modifier.animateItem()) {
+                    if (isFirstInSection) {
+                        Text(
+                            text = currentLetter,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(
+                                start = 8.dp,
+                                end = 8.dp,
+                                top = if (index == 0) 10.dp else 16.dp,
+                                bottom = 6.dp,
+                            ),
+                        )
+                    }
+                    InfoMemberCard(
+                        item = item,
+                        position = position,
+                        containerColor = cardColor,
+                        onClick = { onShowContactDetail(item) },
+                    )
+                    if (!isLastInSection) {
+                        Spacer(modifier = Modifier.height(SettingGroupItemGap))
+                    }
+                }
+            }
+        }
+        item {
+            Spacer(modifier = Modifier.navigationBarsPadding())
+        }
+    }
+}
+
+@Composable
+private fun InfoMemberCard(
+    item: ContactWithExtensionInfo,
+    position: SettingGroupPosition,
+    containerColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val contact = item.contact
+    val connectionLabel = item.connectionInfo
+        ?.let { it.alias.ifBlank { it.name } }
+        .orEmpty()
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = settingCardShape(position),
+        color = containerColor,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CommonAvatar(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                textColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                model = CommonAvatarModel(
+                    model = contact.avatar.getModel(),
+                    name = contact.name,
+                ),
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = contact.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (contact.isFriend) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    shape = CircleShape,
+                ) {
+                    Text(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        text = stringResource(R.string.msg_friend_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (connectionLabel.isNotBlank()) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = CircleShape,
+                ) {
+                    Text(
+                        modifier = Modifier
+                            .widthIn(max = 104.dp)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        text = connectionLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoMemberPlaceholderCard(
+    containerColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .placeholder(isLoading = true),
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+                modifier = Modifier
+                    .width(120.dp)
+                    .placeholder(isLoading = true),
+                text = stringResource(R.string.contact_name),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoExpressiveEmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Surface(
+                modifier = Modifier.size(72.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
 fun InfoBlank(
     modifier: Modifier = Modifier,
     key: String,
-    value: String
+    value: String,
+    icon: ImageVector? = null,
+    position: SettingGroupPosition = SettingGroupPosition.SINGLE,
+    containerColor: Color = SettingExpressiveColors.cardContainerColor(),
+    copyable: Boolean = false,
+    onClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(
-            modifier = Modifier.width(108.dp),
-            text = key, maxLines = 1, color = MaterialTheme.colorScheme.primary
+    val bottomGap = when (position) {
+        SettingGroupPosition.TOP, SettingGroupPosition.MIDDLE -> SettingGroupItemGap
+        SettingGroupPosition.SINGLE, SettingGroupPosition.BOTTOM -> 0.dp
+    }
+    val shape = settingCardShape(position)
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 60.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (icon != null) {
+                Surface(
+                    modifier = Modifier.size(36.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = key,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (copyable && onClick != null) {
+                Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+    if (onClick != null) {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = bottomGap),
+            shape = shape,
+            color = containerColor,
+            onClick = onClick,
+            content = content,
         )
-        Text(modifier = Modifier.weight(1f), text = value, maxLines = 2, color = MaterialTheme.colorScheme.onSurface)
+    } else {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = bottomGap),
+            shape = shape,
+            color = containerColor,
+            content = content,
+        )
     }
 }

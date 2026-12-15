@@ -56,6 +56,7 @@ import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
 import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.LocalSystemUiController
 import com.ojhdtapp.parabox.ui.common.PredictiveBackDefaults
+import com.ojhdtapp.parabox.ui.common.rememberExpressiveImageErrorPainter
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.PreviewerLoopingVideoContent
@@ -174,18 +175,19 @@ fun MyImagePreviewer(
                     }
 
                     AnimatedMediaKind.IMAGE -> {
+                        val previewerErrorPainter = rememberExpressiveImageErrorPainter(onDarkSurface = true)
                         rememberAsyncImagePainter(
                             model = ImageRequest.Builder(context)
                                 .data(imageItem.image.resourceInfo.getModel())
                                 .size(Size.ORIGINAL)
                                 .build(),
-                            error = painterResource(id = R.drawable.image_lost),
-                            fallback = painterResource(id = R.drawable.image_lost),
+                            error = previewerErrorPainter,
+                            fallback = previewerErrorPainter,
                         )
                     }
                 }
             } else {
-                painterResource(R.drawable.image_lost)
+                rememberExpressiveImageErrorPainter(onDarkSurface = true)
             }
         },
         previewerLayer = {

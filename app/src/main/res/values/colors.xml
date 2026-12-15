@@ -225,4 +225,8 @@
     <color name="water_theme_dark_inversePrimary">#006876</color>
     <color name="water_theme_dark_shadow">#000000</color>
     <color name="water_theme_dark_primaryInverse">#006876</color>
+
+    <color name="splash_background">@color/willow_light_background</color>
+    <color name="splash_bubble_fill">@color/willow_light_primary</color>
+    <color name="splash_dot_fill">@color/willow_light_onPrimary</color>
 </resources>

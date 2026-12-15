@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="120dp"
+    android:viewportWidth="160"
+    android:viewportHeight="120">
+    <!-- M3 Expressive light tonal surface container -->
+    <path
+        android:fillColor="#ECEEF4"
+        android:pathData="M0,0h160v120h-160z" />
+    <!-- Centered expressive rounded-squircle badge (56x56, r=18) -->
+    <path
+        android:fillColor="#DCE2F0"
+        android:pathData="M70,32 L90,32 A18,18 0 0,1 108,50 L108,70 A18,18 0 0,1 90,88 L70,88 A18,18 0 0,1 52,70 L52,50 A18,18 0 0,1 70,32 Z" />
+    <!-- Material Outlined Broken Image icon (24x24 scaled 1.25x -> 30x30 centered at 80,60) -->
+    <group
+        android:translateX="65"
+        android:translateY="45"
+        android:scaleX="1.25"
+        android:scaleY="1.25">
+        <path
+            android:fillColor="#44474F"
+            android:pathData="M19,5v6.59l-3,-3.01 -4,4.01 -4,-4 -4,4L4,5h15zM19,3L4,3c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h15c1.1,0 2,-0.9 2,-2L21,5c0,-1.1 -0.9,-2 -2,-2zM19,19L4,19v-3.59l4,-4.01 4,4 4,-3.99 3,2.99L19,19z" />
+    </group>
+</vector>

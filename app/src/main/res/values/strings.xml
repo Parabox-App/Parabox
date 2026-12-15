@@ -588,6 +588,22 @@
     <string name="message_filter_extension_all">From extension</string>
     <string name="status_bar_blur_title">Status bar blur</string>
     <string name="status_bar_blur_subtitle">Apply a gentle progressive blur behind the status bar</string>
+    <string name="setting_avatar_shape_title">Avatar shape</string>
+    <string name="setting_avatar_shape_sheet_subtitle">Applies to chats, messages, and contacts</string>
+    <string name="setting_avatar_shape_preview_group">Group chat</string>
+    <string name="setting_avatar_shape_preview_contact">Contact</string>
+    <string name="avatar_shape_circle">Circle</string>
+    <string name="avatar_shape_square">Rounded square</string>
+    <string name="avatar_shape_oval">Oval</string>
+    <string name="avatar_shape_arch">Arch</string>
+    <string name="avatar_shape_slanted">Slanted</string>
+    <string name="avatar_shape_clover_4_leaf">Clover</string>
+    <string name="avatar_shape_flower">Flower</string>
+    <string name="avatar_shape_cookie_7_sided">7-sided cookie</string>
+    <string name="avatar_shape_cookie_9_sided">9-sided cookie</string>
+    <string name="avatar_shape_sunny">Sunny</string>
+    <string name="avatar_shape_soft_burst">Soft burst</string>
+    <string name="avatar_shape_gem">Gem</string>
     <string name="get_chat_filter_connection_des">Chats from %1$s connection only</string>
     <string name="chat_filter_by_connection">Filter by connection</string>
 
@@ -854,6 +870,8 @@
     <string name="setting_general_history_gap_heal_subtitle">Check and attempt to fill missing history in the background when scrolling up</string>
     <string name="setting_general_image_stack_title">Stack multiple images</string>
     <string name="setting_general_image_stack_subtitle">Automatically stack more than 3 consecutive or grouped images with swipe browsing</string>
+    <string name="setting_general_video_file_as_video_title">Display video files as videos</string>
+    <string name="setting_general_video_file_as_video_subtitle">Show received files in supported video formats as playable video bubbles</string>
     <string name="setting_general_inner_browser_title">In-app browser</string>
     <string name="setting_general_inner_browser_subtitle">Open links using the in-app browser</string>
     <string name="setting_general_battery_optimization_title">Ignore battery optimization</string>
@@ -1476,4 +1494,59 @@
     <string name="msg_view_all_connections">View all connections</string>
     <string name="msg_view_all_contacts">View all contacts</string>
     <string name="msg_view_full_results">View all results</string>
+
+    <!-- Message Translation -->
+    <string name="msg_translate">Translate</string>
+    <string name="msg_translate_to_target">Translate to %1$s</string>
+    <string name="msg_translate_with_cloud_ai">Translate with Cloud AI</string>
+    <string name="msg_retranslate_cloud">Retranslate with Cloud AI</string>
+    <string name="msg_copy_translation">Copy translation</string>
+    <string name="msg_translation_hide">Hide translation</string>
+    <string name="msg_translation_show">Show translation</string>
+    <string name="msg_ignore_source_language">Never translate %1$s</string>
+    <string name="msg_translation_in_progress">Translating…</string>
+    <string name="msg_translation_downloading_model">Downloading %1$s offline pack…</string>
+    <string name="msg_translation_engine_on_device">On-device</string>
+    <string name="msg_translation_engine_cloud">Cloud AI</string>
+    <string name="msg_translation_meta_inline">Translated from %1$s</string>
+    <string name="msg_translation_failed">Translation failed</string>
+    <string name="msg_translation_badge_show_original">Translated from %1$s · Original</string>
+    <string name="msg_translation_badge_show_translated">Original · Show translation</string>
+
+    <!-- Translation Settings -->
+    <string name="setting_translation_section_title">Message Translation</string>
+    <string name="setting_translation_enable_title">Foreign Language Translation</string>
+    <string name="setting_translation_enable_subtitle">Detect foreign-language messages and translate via long-press menu or automatically</string>
+    <string name="setting_translation_auto_title">Auto-translate incoming messages</string>
+    <string name="setting_translation_auto_subtitle">Automatically translate newly received foreign messages and visible history</string>
+    <string name="setting_translation_display_mode_title">Display style</string>
+    <string name="setting_translation_display_inline">Show below original in bubble</string>
+    <string name="setting_translation_display_replace">Replace original text (tap badge to peek)</string>
+    <string name="setting_translation_engine_title">Translation engine</string>
+    <string name="setting_translation_engine_hybrid">Hybrid</string>
+    <string name="setting_translation_engine_on_device">On-device only</string>
+    <string name="setting_translation_engine_cloud">Cloud AI</string>
+    <string name="setting_translation_target_lang_title">Target language</string>
+    <string name="setting_translation_target_lang_system">Follow system (%1$s)</string>
+    <string name="setting_translation_wifi_only_title">Download language packs on Wi-Fi only</string>
+    <string name="setting_translation_wifi_only_subtitle">Avoid mobile data usage when fetching ~30 MB offline models</string>
+    <string name="setting_translation_ignored_langs_title">Ignored languages</string>
+    <string name="setting_translation_ignored_langs_empty">None</string>
+    <string name="setting_translation_models_title">Offline language packs</string>
+    <string name="setting_translation_models_subtitle">Manage downloaded ML Kit models on device</string>
+    <string name="setting_translation_models_downloaded">Downloaded</string>
+    <string name="setting_translation_models_not_downloaded">Not downloaded (~30 MB)</string>
+    <string name="setting_translation_models_downloading">Downloading…</string>
+    <string name="setting_translation_models_delete">Delete</string>
+    <string name="setting_translation_models_download">Download</string>
+    <string name="msg_no_media">No media yet</string>
+    <string name="msg_no_media_desc">Photos and videos shared in this chat will appear here</string>
+    <string name="msg_no_files_desc">Documents and files shared in this chat will appear here</string>
+    <string name="msg_no_members">No members</string>
+    <string name="msg_no_members_desc">Chat participants will appear here</string>
+    <string name="msg_no_tags_hint">No tags added yet</string>
+    <string name="msg_members_count">%1$d members</string>
+    <string name="disable_compact_drawer_title">Disable sidebar</string>
+    <string name="disable_compact_drawer_subtitle">Hide the sidebar on small screens</string>
+    <string name="msg_image_load_failed">Image failed to load</string>
 </resources>

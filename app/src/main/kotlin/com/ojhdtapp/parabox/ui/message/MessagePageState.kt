@@ -60,6 +60,8 @@ data class MessagePageState(
         val historySyncState: com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus = com.ojhdtapp.parabox.ui.message.chat.HistorySyncStatus.IDLE,
         val animateAudioPlayButtonUri: String? = null,
         val forwardState: ForwardState = ForwardState(),
+        val translationsByMessageId: Map<Long, com.ojhdtapp.parabox.domain.service.translation.MessageTranslationUiState> = emptyMap(),
+        val detectedLanguagesByMessageId: Map<Long, String> = emptyMap(),
     )
 
     data class EditAreaState @OptIn(ExperimentalFoundationApi::class) constructor(

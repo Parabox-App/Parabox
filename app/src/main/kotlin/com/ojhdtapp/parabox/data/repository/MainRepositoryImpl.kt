@@ -30,6 +30,7 @@ import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.model.RecentQuery
 import com.ojhdtapp.parabox.domain.repository.MainRepository
 import com.ojhdtapp.parabox.domain.service.automation.AutomationEngine
+import com.ojhdtapp.parabox.domain.service.translation.MessageTranslationOrchestrator
 import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.SendMessage
@@ -48,6 +49,7 @@ class MainRepositoryImpl @Inject constructor(
     private val db: AppDatabase,
     val notificationUtil: NotificationUtil,
     private val automationEngine: AutomationEngine? = null,
+    private val translationOrchestrator: MessageTranslationOrchestrator? = null,
 ) : MainRepository {
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingBadgeDelta = AtomicInteger(0)
@@ -293,6 +295,11 @@ class MainRepositoryImpl @Inject constructor(
                                 connectionId = info.connectionId,
                                 connectionName = resolvedConnName,
                                 elements = msg.contents,
+                            )
+                            translationOrchestrator?.onIncomingRealtimeMessage(
+                                messageId = resolvedMessageId,
+                                chatId = resolvedChatId,
+                                contents = msg.contents,
                             )
                         }
                     } else {

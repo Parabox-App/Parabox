@@ -3,6 +3,9 @@ package com.ojhdtapp.parabox
 import com.ojhdtapp.parabox.ui.common.paneFocusAnchor
 
 import com.ojhdtapp.parabox.ui.file.FilePage
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -11,7 +14,12 @@ import com.ojhdtapp.parabox.ui.guide.GuideViewModel
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
+import androidx.core.animation.doOnCancel
+import androidx.core.animation.doOnEnd
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResult
@@ -221,6 +229,7 @@ class MainActivity : AppCompatActivity() {
 
     @OptIn(ExperimentalMaterial3AdaptiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null || savedInstanceState.getBoolean("pendingChat")) {
             consumeNotificationIntent(intent)
@@ -276,13 +285,65 @@ class MainActivity : AppCompatActivity() {
         window.decorView.setViewTreeNavigationEventDispatcherOwner(this)
 
         val guideModel = androidx.lifecycle.ViewModelProvider(this)[GuideViewModel::class.java]
-        window.decorView.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                if (guideModel.state.value.loading) return false
-                window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
-                return true
+        splashScreen.setKeepOnScreenCondition { guideModel.state.value.loading }
+        splashScreen.setOnExitAnimationListener { splashScreenView ->
+            var removed = false
+            fun removeOnce() {
+                if (!removed) {
+                    removed = true
+                    runCatching { splashScreenView.remove() }
+                }
             }
-        })
+            if (!ValueAnimator.areAnimatorsEnabled() || pendingChatLaunch.value != null) {
+                removeOnce()
+                return@setOnExitAnimationListener
+            }
+            runCatching {
+                val iconStart = splashScreenView.iconAnimationStartMillis
+                val iconDuration = splashScreenView.iconAnimationDurationMillis
+                val remainingMs = if (iconStart > 0L && iconDuration > 0L) {
+                    (iconStart + iconDuration - System.currentTimeMillis()).coerceIn(0L, 680L)
+                } else {
+                    0L
+                }
+                val interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+                val animators = mutableListOf<android.animation.Animator>(
+                    ObjectAnimator.ofFloat(splashScreenView.view, View.ALPHA, 1f, 0f).apply {
+                        duration = 220L
+                        this.interpolator = interpolator
+                    }
+                )
+                val iconView = runCatching { splashScreenView.iconView }.getOrNull()
+                if (iconView != null) {
+                    val liftPx = -12f * resources.displayMetrics.density
+                    animators += ObjectAnimator.ofFloat(iconView, View.SCALE_X, 1f, 1.16f).apply {
+                        duration = 200L
+                        this.interpolator = interpolator
+                    }
+                    animators += ObjectAnimator.ofFloat(iconView, View.SCALE_Y, 1f, 1.16f).apply {
+                        duration = 200L
+                        this.interpolator = interpolator
+                    }
+                    animators += ObjectAnimator.ofFloat(iconView, View.TRANSLATION_Y, 0f, liftPx).apply {
+                        duration = 200L
+                        this.interpolator = interpolator
+                    }
+                    animators += ObjectAnimator.ofFloat(iconView, View.ALPHA, 1f, 0f).apply {
+                        duration = 180L
+                        this.interpolator = interpolator
+                    }
+                }
+                AnimatorSet().apply {
+                    playTogether(animators)
+                    startDelay = remainingMs
+                    doOnEnd { removeOnce() }
+                    doOnCancel { removeOnce() }
+                    start()
+                }
+            }.onFailure {
+                removeOnce()
+            }
+        }
         setContent {
             val mainSharedViewModel = hiltViewModel<MainSharedViewModel>()
             val messagePageViewModel = hiltViewModel<MessagePageViewModel>()
@@ -752,6 +813,7 @@ class MainActivity : AppCompatActivity() {
                                                 state = messageState.chatDetail,
                                                 layoutType = layoutType,
                                                 previewerState = previewerState,
+                                                displayVideoFileAsVideo = mainSharedState.datastore.displayVideoFileAsVideo,
                                                 onEvent = messagePageViewModel::sendEvent,
                                             )
 

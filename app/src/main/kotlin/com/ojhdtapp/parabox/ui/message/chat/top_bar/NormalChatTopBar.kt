@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
@@ -277,7 +278,7 @@ fun NormalChatTopBar(
                                     CommonAvatar(
                                         modifier = Modifier
                                             .size(24.dp)
-                                            .clip(CircleShape),
+                                            .clip(LocalAvatarShape.current),
                                         model = CommonAvatarModel(
                                             model = chatDetail.chat?.avatar?.getModel(),
                                             name = chatDetail.chat?.name ?: "",

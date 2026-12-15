@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import com.ojhdtapp.parabox.BuildConfig
 
 class ExtensionServiceConnection(val context: Context) : ServiceConnection, DefaultLifecycleObserver {
     var extensionService: ExtensionService? = null
@@ -29,7 +30,9 @@ class ExtensionServiceConnection(val context: Context) : ServiceConnection, Defa
 
     override fun onCreate(owner: LifecycleOwner) {
         super.onCreate(owner)
-        ContextCompat.startForegroundService(context, intent)
+        if (BuildConfig.ENABLE_FOREGROUND_SERVICES) {
+            ContextCompat.startForegroundService(context, intent)
+        }
     }
 
     override fun onStart(owner: LifecycleOwner) {

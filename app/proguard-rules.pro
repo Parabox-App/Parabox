@@ -316,6 +316,11 @@
 -dontwarn org.slf4j.impl.StaticMarkerBinder
 -dontwarn org.slf4j.spi.CallerBoundaryAware
 -dontwarn org.slf4j.spi.LoggingEventBuilder
+-dontwarn parabox.onebot.shaded.org.slf4j.impl.StaticLoggerBinder
+-dontwarn parabox.onebot.shaded.org.slf4j.impl.StaticMDCBinder
+-dontwarn parabox.onebot.shaded.org.slf4j.impl.StaticMarkerBinder
+-dontwarn parabox.onebot.shaded.org.slf4j.spi.CallerBoundaryAware
+-dontwarn parabox.onebot.shaded.org.slf4j.spi.LoggingEventBuilder
 -dontwarn org.zeromq.SocketType
 -dontwarn org.zeromq.ZContext
 -dontwarn org.zeromq.ZMQ$Socket

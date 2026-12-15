@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.domain.model.RecentQuery
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
 import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.ui.base.UiState
+import com.ojhdtapp.parabox.ui.theme.AvatarShape
 import com.ojhdtapp.parabox.ui.theme.Theme
 
 data class MainSharedState(
@@ -41,11 +42,20 @@ data class MainSharedState(
         val displayTimeOnEachMsg: Boolean = false,
         val enableInnerBrowser: Boolean = true,
         val enableEntityExtraction: Boolean = true,
+        val enableTranslation: Boolean = false,
+        val autoTranslateIncoming: Boolean = false,
+        val translationDisplayMode: DataStoreKeys.TranslationDisplayMode = DataStoreKeys.TranslationDisplayMode.INLINE_BILINGUAL,
+        val translationEngineMode: DataStoreKeys.TranslationEngineMode = DataStoreKeys.TranslationEngineMode.HYBRID_ON_DEVICE_FIRST,
+        val translationTargetLang: String = "",
+        val translationIgnoredLangs: Set<String> = emptySet(),
+        val translationWifiOnlyDownload: Boolean = true,
         val sendViaEnter: Boolean = false,
         val enableHistoryGapHeal: Boolean = true,
         val enableImageStack: Boolean = true,
+        val displayVideoFileAsVideo: Boolean = true,
         val enableDynamicColor: Boolean = true,
         val useFloatingNavigation: Boolean = true,
+        val disableCompactDrawer: Boolean = false,
         val enableStatusBarBlur: Boolean = true,
         val chatBackgroundUri: String = "",
         val chatBackgroundSeedColor: Int? = null,
@@ -56,6 +66,7 @@ data class MainSharedState(
         val enableForegroundNotification: Boolean = false,
         val theme: Theme = Theme.WILLOW,
         val darkMode: DataStoreKeys.DarkMode = DataStoreKeys.DarkMode.FOLLOW_SYSTEM,
+        val avatarShape: AvatarShape = AvatarShape.CIRCLE,
     )
     data class Search(
         val query: String = "",

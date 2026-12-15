@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -109,7 +110,7 @@ fun SearchBarAccountAvatarButton(
                     boundsTransform = { _, _ ->
                         spring(dampingRatio = 0.85f, stiffness = 380f)
                     },
-                    clipInOverlayDuringTransition = OverlayClip(CircleShape),
+                    clipInOverlayDuringTransition = OverlayClip(LocalAvatarShape.current),
                 )
             }
         } else {
@@ -134,7 +135,7 @@ fun SearchBarAccountAvatarButton(
         ) {
             CommonAvatar(
                 modifier = avatarMod
-                    .clip(CircleShape)
+                    .clip(LocalAvatarShape.current)
                     .size(avatarSize),
                 model = CommonAvatarModel(
                     model = mainSharedState.datastore.localAvatarUri.takeIf { it != Uri.EMPTY },
@@ -347,7 +348,7 @@ fun AccountStatusPanelOverlay(
                         CommonAvatar(
                             modifier = avatarSharedModifier
                                 .size(68.dp)
-                                .clip(CircleShape),
+                                .clip(LocalAvatarShape.current),
                             model = CommonAvatarModel(
                                 model = mainSharedState.datastore.localAvatarUri.takeIf { it != Uri.EMPTY },
                                 name = mainSharedState.datastore.localName,
@@ -548,7 +549,7 @@ private fun ConnectionAccountRow(
         CommonAvatar(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape),
+                .clip(LocalAvatarShape.current),
             model = CommonAvatarModel(
                 model = item.accountAvatarUri,
                 name = item.accountName ?: item.alias,

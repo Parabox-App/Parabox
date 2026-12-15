@@ -206,7 +206,7 @@ private fun Content(
                 subTitle = stringResource(R.string.setting_general_image_stack_subtitle),
                 selected = false,
                 layoutType = layoutType,
-                position = SettingGroupPosition.BOTTOM,
+                position = SettingGroupPosition.MIDDLE,
                 trailingIcon = {
                     Switch(
                         thumbContent = {
@@ -234,6 +234,44 @@ private fun Content(
                     MainSharedEvent.UpdateSettingSwitch(
                         DataStoreKeys.SETTINGS_ENABLE_IMAGE_STACK,
                         !mainSharedState.datastore.enableImageStack,
+                    )
+                )
+            }
+        }
+        item {
+            SettingItem(
+                title = stringResource(R.string.setting_general_video_file_as_video_title),
+                subTitle = stringResource(R.string.setting_general_video_file_as_video_subtitle),
+                selected = false,
+                layoutType = layoutType,
+                position = SettingGroupPosition.BOTTOM,
+                trailingIcon = {
+                    Switch(
+                        thumbContent = {
+                            if (mainSharedState.datastore.displayVideoFileAsVideo) {
+                                Icon(
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "check",
+                                )
+                            }
+                        },
+                        checked = mainSharedState.datastore.displayVideoFileAsVideo,
+                        onCheckedChange = {
+                            onMainSharedEvent(
+                                MainSharedEvent.UpdateSettingSwitch(
+                                    DataStoreKeys.SETTINGS_DISPLAY_VIDEO_FILE_AS_VIDEO,
+                                    it,
+                                )
+                            )
+                        },
+                    )
+                },
+            ) {
+                onMainSharedEvent(
+                    MainSharedEvent.UpdateSettingSwitch(
+                        DataStoreKeys.SETTINGS_DISPLAY_VIDEO_FILE_AS_VIDEO,
+                        !mainSharedState.datastore.displayVideoFileAsVideo,
                     )
                 )
             }

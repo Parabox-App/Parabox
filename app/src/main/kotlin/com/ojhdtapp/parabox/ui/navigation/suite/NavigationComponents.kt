@@ -1,16 +1,22 @@
 package com.ojhdtapp.parabox.ui.navigation.suite
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -25,16 +31,19 @@ import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
@@ -42,7 +51,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.ui.MainSharedState
@@ -117,136 +129,168 @@ fun MenuNavigationDrawerContent(
     onOpenSettings: () -> Unit,
     onEvent: (event: MenuPageEvent) -> Unit,
 ) {
-    Spacer(modifier = Modifier.statusBarsPadding())
-    IconButton(
-        modifier = Modifier.padding(12.dp),
-        onClick = { onEvent(MenuPageEvent.OnMenuClick) },
+    val drawerItemColors = NavigationDrawerItemDefaults.colors(
+        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        unselectedContainerColor = Color.Transparent,
+        selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedBadgeColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        unselectedBadgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 12.dp, top = 16.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Icon(imageVector = Icons.AutoMirrored.Outlined.MenuOpen, contentDescription = "menu_open")
-    }
-    if (navigationType == MenuNavigationType.BOTTOM_NAVIGATION) {
-        ExtendedFloatingActionButton(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            onClick = { onEvent(MenuPageEvent.OnFABClicked) },
-            elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 0.dp,
-                pressedElevation = 0.dp,
+        Text(
+            text = stringResource(id = R.string.app_name),
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.SemiBold,
             ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        FilledTonalIconButton(
+            modifier = Modifier.size(40.dp),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+            onClick = { onEvent(MenuPageEvent.OnMenuClick) },
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = Icons.Outlined.Add, contentDescription = "add")
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(id = R.string.new_contact),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.MenuOpen,
+                contentDescription = "menu_open",
+                modifier = Modifier.size(20.dp),
+            )
         }
-    } else {
-        ExtendedFloatingActionButton(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            text = {
-                Text(text = stringResource(id = R.string.new_contact))
-            },
-            icon = {
-                Icon(imageVector = Icons.Outlined.Add, contentDescription = "add")
-            },
-            onClick = { onEvent(MenuPageEvent.OnFABClicked) },
-            elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 0.dp,
-                pressedElevation = 0.dp,
+    }
+
+    ExtendedFloatingActionButton(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(56.dp),
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        onClick = { onEvent(MenuPageEvent.OnFABClicked) },
+        elevation = FloatingActionButtonDefaults.elevation(
+            defaultElevation = 0.dp,
+            pressedElevation = 0.dp,
+            focusedElevation = 0.dp,
+            hoveredElevation = 0.dp,
+        ),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Add,
+            contentDescription = "add",
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = stringResource(id = R.string.new_contact),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.SemiBold,
             ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 
-    Spacer(modifier = Modifier.height(32.dp))
-    NavigationDrawerItem(
-        modifier = Modifier
-            .padding(12.dp, 0.dp, 12.dp, 6.dp)
-            .height(48.dp),
-        selected = currentTab == MenuTab.Message,
-        onClick = {
-            onSelectTab(MenuTab.Message)
-            onEvent(MenuPageEvent.OnDrawerItemClicked(false))
-        },
-        icon = {
-            Icon(
-                imageVector = if (currentTab == MenuTab.Message) Icons.AutoMirrored.Default.Chat else Icons.AutoMirrored.Outlined.Chat,
-                contentDescription = stringResource(id = R.string.conversation),
-            )
-        },
-        label = { Text(text = stringResource(id = R.string.conversation)) },
-        badge = {
-            if (unreadCount > 0) {
-                Badge(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Text(
-                        text = "$unreadCount",
-                        modifier = Modifier.padding(4.dp),
-                    )
+    Spacer(modifier = Modifier.height(20.dp))
+    MenuTab.entries.forEach { tab ->
+        val selected = currentTab == tab
+        val title = stringResource(tab.labelResId())
+        NavigationDrawerItem(
+            modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .height(56.dp),
+            selected = selected,
+            shape = CircleShape,
+            colors = drawerItemColors,
+            onClick = {
+                onSelectTab(tab)
+                onEvent(MenuPageEvent.OnDrawerItemClicked(false))
+            },
+            icon = {
+                Icon(
+                    imageVector = tab.icon(selected),
+                    contentDescription = title,
+                )
+            },
+            label = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            badge = if (tab == MenuTab.Message && unreadCount > 0) {
+                {
+                    Badge(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        Text(
+                            text = if (unreadCount > 99) "99+" else "$unreadCount",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
                 }
-            }
-        },
+            } else {
+                null
+            },
+        )
+    }
+
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
     )
     NavigationDrawerItem(
         modifier = Modifier
-            .padding(12.dp, 0.dp, 12.dp, 6.dp)
-            .height(48.dp),
-        selected = currentTab == MenuTab.File,
-        onClick = {
-            onSelectTab(MenuTab.File)
-            onEvent(MenuPageEvent.OnDrawerItemClicked(false))
-        },
-        icon = {
-            Icon(
-                imageVector = if (currentTab == MenuTab.File) Icons.Default.Work else Icons.Outlined.WorkOutline,
-                contentDescription = stringResource(id = R.string.work),
-            )
-        },
-        label = { Text(text = stringResource(id = R.string.work)) },
-    )
-    NavigationDrawerItem(
-        modifier = Modifier
-            .padding(12.dp, 0.dp, 12.dp, 6.dp)
-            .height(48.dp),
-        selected = currentTab == MenuTab.Contact,
-        onClick = {
-            onSelectTab(MenuTab.Contact)
-            onEvent(MenuPageEvent.OnDrawerItemClicked(false))
-        },
-        icon = {
-            Icon(
-                imageVector = if (currentTab == MenuTab.Contact) Icons.Default.Contacts else Icons.Outlined.Contacts,
-                contentDescription = stringResource(id = R.string.contact_person),
-            )
-        },
-        label = { Text(text = stringResource(id = R.string.contact_person)) },
-    )
-    Spacer(modifier = Modifier.height(16.dp))
-    HorizontalDivider()
-    Spacer(modifier = Modifier.height(16.dp))
-    NavigationDrawerItem(
-        modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 6.dp)
-            .height(48.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .height(56.dp),
+        shape = CircleShape,
+        colors = drawerItemColors,
         icon = {
             Icon(
                 imageVector = Icons.Outlined.Settings,
                 contentDescription = stringResource(id = R.string.settings),
             )
         },
-        label = { Text(text = stringResource(id = R.string.settings)) },
+        label = {
+            Text(
+                text = stringResource(id = R.string.settings),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         selected = false,
         onClick = {
             onEvent(MenuPageEvent.OnDrawerItemClicked(false))
             onOpenSettings()
         },
     )
+    Spacer(modifier = Modifier.height(16.dp))
 }
 
 @Composable

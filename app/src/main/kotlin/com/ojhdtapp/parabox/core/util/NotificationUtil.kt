@@ -12,6 +12,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.LocusId
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.pm.ShortcutInfo
@@ -470,15 +471,28 @@ class NotificationUtil @Inject constructor(
                                 ).apply {
                                     it.first.contents.filterIsInstance<ParaboxImage>().firstOrNull()?.let { img ->
                                         val model = img.resourceInfo.getModel()
+                                        val mediaKind = ExtensionMediaLoader.detectAnimatedMediaKind(img.fileName)
                                         val cacheKey = "${it.first.messageId}_${model}"
                                         val imageUri = ImageUtil.getCachedImageUri(context, cacheKey) ?: run {
-                                            val bitmap = when (ExtensionMediaLoader.detectAnimatedMediaKind(img.fileName)) {
+                                            val bitmap = when (mediaKind) {
                                                 AnimatedMediaKind.IMAGE -> ImageUtil.getBitmapWithCoil(context, model, maxSizePx = 768)
                                                 AnimatedMediaKind.LOOPING_VIDEO -> ImageUtil.getVideoFrameBitmap(context, model)
                                                 AnimatedMediaKind.TGS_LOTTIE -> null
                                             }
-                                            bitmap?.let { bm ->
-                                                ImageUtil.getImageUriFromBitmapWithCache(context, bm, cacheKey)
+                                            if (bitmap != null) {
+                                                ImageUtil.getImageUriFromBitmapWithCache(context, bitmap, cacheKey)
+                                            } else if (mediaKind != AnimatedMediaKind.TGS_LOTTIE) {
+                                                val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                                                    Configuration.UI_MODE_NIGHT_YES
+                                                val fallbackKey = "image_load_failed_notification_$isNight"
+                                                ImageUtil.getCachedImageUri(context, fallbackKey)
+                                                    ?: ImageUtil.getImageUriFromBitmapWithCache(
+                                                        context,
+                                                        ImageUtil.createImageErrorBitmap(context),
+                                                        fallbackKey,
+                                                    )
+                                            } else {
+                                                null
                                             }
                                         }
                                         if (imageUri != null) {
@@ -777,6 +791,7 @@ class NotificationUtil @Inject constructor(
     }
 
     fun startForegroundService(service: Service) {
+        if (!com.ojhdtapp.parabox.BuildConfig.ENABLE_FOREGROUND_SERVICES) return
         ensureServiceStateChannel()
         val notification = buildForegroundServiceNotification(
             title = context.getString(R.string.notification_service_state_title),
@@ -1146,6 +1161,27 @@ class NotificationUtil @Inject constructor(
                 )
             }
             .build()
+    }
+
+    fun notifyTransferProgressNotification(
+        taskId: String,
+        fileName: String,
+        transferredBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSec: Long,
+        isUpload: Boolean,
+        isGoogleDrive: Boolean = false,
+    ) {
+        val notification = buildTransferProgressNotification(
+            taskId = taskId,
+            fileName = fileName,
+            transferredBytes = transferredBytes,
+            totalBytes = totalBytes,
+            speedBytesPerSec = speedBytesPerSec,
+            isUpload = isUpload,
+            isGoogleDrive = isGoogleDrive,
+        )
+        notificationManager.notify(transferNotificationId(taskId), notification)
     }
 
     fun sendTransferCompleteNotification(

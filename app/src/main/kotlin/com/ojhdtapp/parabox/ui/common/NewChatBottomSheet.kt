@@ -1,6 +1,7 @@
 package com.ojhdtapp.parabox.ui.common
 
 import android.net.Uri
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -410,7 +411,7 @@ private fun StartChatSection(
                             CommonAvatar(
                                 modifier = Modifier
                                     .size(20.dp)
-                                    .clip(CircleShape),
+                                    .clip(LocalAvatarShape.current),
                                 model = CommonAvatarModel(contact.avatar.getModel(), contact.name),
                                 backgroundColor = MaterialTheme.colorScheme.primary,
                                 textColor = MaterialTheme.colorScheme.onPrimary,
@@ -564,7 +565,7 @@ private fun CompileChatSection(
             CommonAvatar(
                 modifier = Modifier
                     .size(68.dp)
-                    .clip(CircleShape),
+                    .clip(LocalAvatarShape.current),
                 model = CommonAvatarModel(
                     model = avatarModel,
                     name = displayName.ifBlank { stringResource(R.string.msg_new_chat_avatar_fallback) },
@@ -672,7 +673,7 @@ private fun CompileChatSection(
                             CommonAvatar(
                                 modifier = Modifier
                                     .size(20.dp)
-                                    .clip(CircleShape),
+                                    .clip(LocalAvatarShape.current),
                                 model = CommonAvatarModel(chat.avatar.getModel(), chat.name),
                                 backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                                 textColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -758,7 +759,7 @@ private fun SelectableEntityRow(
         CommonAvatar(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape),
+                .clip(LocalAvatarShape.current),
             model = CommonAvatarModel(avatarModel, title),
             backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
             textColor = MaterialTheme.colorScheme.onSecondaryContainer,

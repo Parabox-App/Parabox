@@ -12,6 +12,9 @@ import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
+import com.google.firebase.Firebase
+import com.google.firebase.appcheck.appCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.ojhdtapp.parabox.core.util.ExtensionResourceFetcher
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
 import dagger.hilt.android.HiltAndroidApp
@@ -66,5 +69,10 @@ class HiltApplication : Application(), Configuration.Provider, ImageLoaderFactor
             HiddenApiBypass.addHiddenApiExemptions("")
         }
         super.onCreate()
+        runCatching {
+            Firebase.appCheck.installAppCheckProviderFactory(
+                PlayIntegrityAppCheckProviderFactory.getInstance()
+            )
+        }
     }
 }

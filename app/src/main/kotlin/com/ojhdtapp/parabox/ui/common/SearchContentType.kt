@@ -1,6 +1,7 @@
 package com.ojhdtapp.parabox.ui.common
 
 import android.util.Log
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
@@ -1282,9 +1283,10 @@ fun SearchResultItem(
                 .height(56.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val boxShape = if (leadingIcon != null) CircleShape else LocalAvatarShape.current
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(boxShape)
                     .size(32.dp)
                     .background(
                         if (leadingIcon != null) MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1412,7 +1414,7 @@ fun SearchResultItemVertical(
         ) {
             CommonAvatar(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(LocalAvatarShape.current)
                     .size(48.dp)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 model = CommonAvatarModel(model = avatarModel, name = title.text)

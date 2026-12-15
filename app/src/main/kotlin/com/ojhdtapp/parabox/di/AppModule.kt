@@ -22,6 +22,7 @@ import com.ojhdtapp.parabox.domain.repository.ContactRepository
 import com.ojhdtapp.parabox.domain.repository.MainRepository
 import com.ojhdtapp.parabox.domain.repository.MessageRepository
 import com.ojhdtapp.parabox.domain.service.automation.AutomationEngine
+import com.ojhdtapp.parabox.domain.service.translation.MessageTranslationOrchestrator
 import com.ojhdtapp.parabox.domain.service.extension.DataStoreExtensionTrustStore
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionDiscovery
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
@@ -158,11 +159,13 @@ object AppModule {
         database: AppDatabase,
         notificationUtil: NotificationUtil,
         automationEngine: AutomationEngine,
+        translationOrchestrator: MessageTranslationOrchestrator,
     ): MainRepository = MainRepositoryImpl(
         context = applicationContext,
         db = database,
         notificationUtil = notificationUtil,
         automationEngine = automationEngine,
+        translationOrchestrator = translationOrchestrator,
     )
 
     @Provides

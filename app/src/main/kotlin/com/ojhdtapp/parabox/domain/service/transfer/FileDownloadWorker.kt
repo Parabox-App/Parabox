@@ -1,12 +1,9 @@
 package com.ojhdtapp.parabox.domain.service.transfer
 
 import android.content.Context
-import android.content.pm.ServiceInfo
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import androidx.work.CoroutineWorker
-import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.ExtensionResourceUri
@@ -81,17 +78,13 @@ class FileDownloadWorker(
             speedBytesPerSec = 0L,
         )
 
-        runCatching {
-            setForeground(
-                createForegroundInfo(
-                    taskId = taskId,
-                    fileName = task.fileName,
-                    transferred = initialOffset,
-                    total = task.totalBytes,
-                    speed = 0L,
-                )
-            )
-        }
+        updateTransferNotification(
+            taskId = taskId,
+            fileName = task.fileName,
+            transferred = initialOffset,
+            total = task.totalBytes,
+            speed = 0L,
+        )
 
         var lastProgressUpdateMs = 0L
         var lastBytes = initialOffset
@@ -115,17 +108,13 @@ class FileDownloadWorker(
                     speedBytesPerSec = currentSpeed,
                     updatedAt = now,
                 )
-                runCatching {
-                    setForeground(
-                        createForegroundInfo(
-                            taskId = taskId,
-                            fileName = task.fileName,
-                            transferred = downloaded,
-                            total = total,
-                            speed = currentSpeed,
-                        )
-                    )
-                }
+                updateTransferNotification(
+                    taskId = taskId,
+                    fileName = task.fileName,
+                    transferred = downloaded,
+                    total = total,
+                    speed = currentSpeed,
+                )
             }
         }
 
@@ -392,27 +381,23 @@ class FileDownloadWorker(
         }
     }
 
-    private fun createForegroundInfo(
+    private suspend fun updateTransferNotification(
         taskId: String,
         fileName: String,
         transferred: Long,
         total: Long,
         speed: Long,
-    ): ForegroundInfo {
-        val notification = notificationUtil.buildTransferProgressNotification(
+    ) {
+        TransferForegroundHelper.updateTransferProgress(
+            worker = this,
+            notificationUtil = notificationUtil,
             taskId = taskId,
             fileName = fileName,
-            transferredBytes = transferred,
-            totalBytes = total,
-            speedBytesPerSec = speed,
+            transferred = transferred,
+            total = total,
+            speed = speed,
             isUpload = false,
         )
-        val notifId = NotificationUtil.transferNotificationId(taskId)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(notifId, notification)
-        }
     }
 
     companion object {

@@ -1,9 +1,9 @@
 package com.ojhdtapp.parabox.core.util
 
+import com.google.firebase.Firebase
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.ktx.firestore
-import com.google.firebase.ktx.Firebase
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.firestore
 import com.ojhdtapp.parabox.domain.model.ChangeLog
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException

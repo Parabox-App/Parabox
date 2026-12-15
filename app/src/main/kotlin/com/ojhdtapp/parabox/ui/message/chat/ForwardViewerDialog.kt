@@ -89,6 +89,7 @@ fun ForwardViewerOverlay(
     state: MessagePageState.ChatDetail,
     layoutType: LayoutType,
     previewerState: ImagePreviewerState,
+    displayVideoFileAsVideo: Boolean = true,
     onEvent: (MessagePageEvent) -> Unit,
 ) {
     val viewer = state.forwardViewerState
@@ -246,6 +247,7 @@ fun ForwardViewerOverlay(
                             depth = layerDepth,
                             state = state,
                             previewerState = previewerState,
+                            displayVideoFileAsVideo = displayVideoFileAsVideo,
                             onEvent = onEvent,
                         )
                     }
@@ -261,6 +263,7 @@ private fun ForwardLayerMessageList(
     depth: Int,
     state: MessagePageState.ChatDetail,
     previewerState: ImagePreviewerState,
+    displayVideoFileAsVideo: Boolean = true,
     onEvent: (MessagePageEvent) -> Unit,
 ) {
     val viewer = state.forwardViewerState
@@ -363,6 +366,7 @@ private fun ForwardLayerMessageList(
                 isFirst = isFirst,
                 isLast = isLast,
                 shouldDisplayTime = item.message.timestamp > 0L,
+                displayVideoFileAsVideo = displayVideoFileAsVideo,
                 onImageClick = { clickedElementId ->
                     val targetIdx = layerImageSnapshots.indexOfFirst { it.elementId == clickedElementId }
                     if (targetIdx >= 0) {

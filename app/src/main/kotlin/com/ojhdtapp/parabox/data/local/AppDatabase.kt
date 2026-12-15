@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.data.local.entity.ContactChatCrossRef
 import com.ojhdtapp.parabox.data.local.entity.ContactEntity
 import com.ojhdtapp.parabox.data.local.entity.ConnectionInfoEntity
 import com.ojhdtapp.parabox.data.local.entity.MessageEntity
+import com.ojhdtapp.parabox.data.local.entity.MessageTranslationEntity
 import com.ojhdtapp.parabox.data.local.entity.RecentQueryEntity
 import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
 
@@ -26,8 +27,9 @@ import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
         TransferTaskEntity::class,
         AutomationRuleEntity::class,
         AutomationLogEntity::class,
+        MessageTranslationEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -40,6 +42,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val contactChatCrossRefDao: ContactChatCrossRefDao
     abstract val transferTaskDao: TransferTaskDao
     abstract val automationDao: AutomationDao
+    abstract val messageTranslationDao: MessageTranslationDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -165,6 +168,33 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_contact_entity_pkg_connectionId_uid` ON `contact_entity` (`pkg`, `connectionId`, `uid`)"
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `message_translation_entity` (
+                        `messageId` INTEGER NOT NULL,
+                        `chatId` INTEGER NOT NULL,
+                        `sourceLang` TEXT NOT NULL,
+                        `targetLang` TEXT NOT NULL,
+                        `translatedText` TEXT NOT NULL,
+                        `engine` INTEGER NOT NULL,
+                        `isVisible` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`messageId`, `targetLang`),
+                        FOREIGN KEY(`messageId`) REFERENCES `message_entity`(`messageId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_message_translation_entity_chatId_targetLang` ON `message_translation_entity` (`chatId`, `targetLang`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_message_translation_entity_messageId` ON `message_translation_entity` (`messageId`)"
                 )
             }
         }

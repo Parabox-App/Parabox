@@ -68,8 +68,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.firstOrNull
+import com.ojhdtapp.parabox.core.util.DataStoreKeys
+import com.ojhdtapp.parabox.core.util.dataStore
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,6 +100,7 @@ class MessagePageViewModel @Inject constructor(
     val transferManager: com.ojhdtapp.parabox.domain.service.transfer.TransferManager,
     val messageForwardHelper: com.ojhdtapp.parabox.domain.service.forward.MessageForwardHelper,
     val entityExtractionEngine: com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine,
+    val translationOrchestrator: com.ojhdtapp.parabox.domain.service.translation.MessageTranslationOrchestrator,
 ) : BaseViewModel<MessagePageState, MessagePageEvent, MessagePageEffect>() {
 
     init {
@@ -123,11 +127,17 @@ class MessagePageViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            translationOrchestrator.detectedLanguages.collect { detected ->
+                sendEvent(MessagePageEvent.UpdateDetectedLanguagesMap(detected))
+            }
+        }
     }
 
     @Volatile
     private var activeFocusedChat: Chat? = null
     private var chatSyncJob: Job? = null
+    private var chatTranslationsJob: Job? = null
     private var chatSearchJob: Job? = null
     private val lastChatSyncAtMs = ConcurrentHashMap<Long, Long>()
     private val historySyncController = com.ojhdtapp.parabox.ui.message.chat.ChatHistorySyncController()
@@ -448,6 +458,7 @@ class MessagePageViewModel @Inject constructor(
                 chatSearchJob?.cancel()
                 chatSearchJob = null
                 loadSubChatsForCompiledChat(event.chat)
+                observeTranslationsForChat(event.chat)
                 event.scrollToMessageId?.let { targetMsgId ->
                     viewModelScope.launch(Dispatchers.IO) {
                         val msgRes = getMessage.byId(targetMsgId)
@@ -478,8 +489,58 @@ class MessagePageViewModel @Inject constructor(
                             memeList = refreshMemeList()
                         ),
                         historySyncState = historySyncController.getStatus(event.chat.chatId),
+                        detectedLanguagesByMessageId = translationOrchestrator.detectedLanguages.value,
                     )
                 )
+            }
+
+            is MessagePageEvent.UpdateTranslationsMap -> {
+                return state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        translationsByMessageId = event.map,
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateDetectedLanguagesMap -> {
+                return state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        detectedLanguagesByMessageId = event.map,
+                    )
+                )
+            }
+
+            is MessagePageEvent.TranslateMessage -> {
+                translationOrchestrator.translateMessage(
+                    messageId = event.message.messageId,
+                    chatId = event.message.chatId,
+                    contents = event.message.contents,
+                    forceCloud = event.forceCloud,
+                    forceRetranslate = event.forceRetranslate,
+                )
+                return state
+            }
+
+            is MessagePageEvent.ToggleTranslationVisibility -> {
+                translationOrchestrator.toggleTranslationVisibility(event.messageId)
+                return state
+            }
+
+            is MessagePageEvent.IgnoreTranslationLanguage -> {
+                translationOrchestrator.ignoreSourceLanguage(event.langCode)
+                return state
+            }
+
+            is MessagePageEvent.MessageEnteredViewport -> {
+                viewModelScope.launch(Dispatchers.Default) {
+                    translationOrchestrator.onMessageVisibleInViewport(
+                        messageId = event.message.messageId,
+                        chatId = event.message.chatId,
+                        contents = event.message.contents,
+                        sentByMe = event.message.sentByMe,
+                    )
+                }
+                return state
             }
 
             is MessagePageEvent.UpdateHistorySyncState -> {
@@ -2965,6 +3026,30 @@ class MessagePageViewModel @Inject constructor(
                     )
                 )
             }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeTranslationsForChat(chat: Chat) {
+        chatTranslationsJob?.cancel()
+        val chatIds = buildList {
+            add(chat.chatId)
+            addAll(chat.subChatIds)
+        }.distinct()
+        chatTranslationsJob = viewModelScope.launch {
+            context.dataStore.data
+                .map { prefs ->
+                    val override = prefs[DataStoreKeys.SETTINGS_TRANSLATION_TARGET_LANG] ?: ""
+                    val raw = override.trim().ifBlank { java.util.Locale.getDefault().language }
+                    com.ojhdtapp.parabox.domain.service.translation.MessageTextPreprocessor.normalizeLanguageTag(raw) ?: "en"
+                }
+                .distinctUntilChanged()
+                .flatMapLatest { targetLang ->
+                    translationOrchestrator.observeChatTranslations(chatIds, targetLang)
+                }
+                .collect { map ->
+                    sendEvent(MessagePageEvent.UpdateTranslationsMap(map))
+                }
         }
     }
 

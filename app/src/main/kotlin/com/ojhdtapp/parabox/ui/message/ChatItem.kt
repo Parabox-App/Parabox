@@ -44,6 +44,7 @@ import com.ojhdtapp.parabox.domain.model.ChatWithLatestMessage
 import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.common.placeholder
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -102,9 +103,10 @@ fun ChatItem(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val avatarShape = LocalAvatarShape.current
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .size(48.dp)
                     .background(avatarBackgroundColor)
                     .clickable {
@@ -125,7 +127,7 @@ fun ChatItem(
                         } else {
                             CommonAvatar(
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(avatarShape)
                                     .fillMaxSize(),
                                 model = CommonAvatarModel(
                                     model = chatWithLatestMessage.chat.avatar.getModel(),
@@ -250,13 +252,14 @@ fun PinnedChatItems(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
+                val avatarShape = LocalAvatarShape.current
                 Box(
                     modifier = Modifier
                         .size(40.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     icon?.invoke() ?: CommonAvatar(
-                        modifier = Modifier.clip(CircleShape)
+                        modifier = Modifier.clip(avatarShape)
                             .background(avatarBackgroundColor)
                             .fillMaxSize(),
                         model = CommonAvatarModel(
@@ -305,10 +308,11 @@ fun EmptyChatItem(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val avatarShape = LocalAvatarShape.current
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .placeholder(
                         true, MaterialTheme.colorScheme.surfaceContainerHigh

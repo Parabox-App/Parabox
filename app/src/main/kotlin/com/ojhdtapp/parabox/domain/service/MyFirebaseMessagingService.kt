@@ -1,10 +1,15 @@
 package com.ojhdtapp.parabox.domain.service
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.ojhdtapp.parabox.BuildConfig
 import com.ojhdtapp.parabox.domain.service.extension.ExtensionManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.runBlocking
@@ -42,18 +47,40 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             }
         }.toString()
 
+        var temporaryBinding: ServiceConnection? = null
         if (extensionManager.connectionFlow.value.isEmpty()) {
-            runCatching {
-                ContextCompat.startForegroundService(this, Intent(this, ExtensionService::class.java))
-            }.onFailure { err ->
-                Log.w(TAG, "Unable to start ExtensionService from FCM wakeup: ${err.message}")
+            if (BuildConfig.ENABLE_FOREGROUND_SERVICES) {
+                runCatching {
+                    ContextCompat.startForegroundService(this, Intent(this, ExtensionService::class.java))
+                }.onFailure { err ->
+                    Log.w(TAG, "Unable to start ExtensionService from FCM wakeup: ${err.message}")
+                }
+            } else {
+                val conn = object : ServiceConnection {
+                    override fun onServiceConnected(name: ComponentName?, service: IBinder?) = Unit
+                    override fun onServiceDisconnected(name: ComponentName?) = Unit
+                }
+                val bound = runCatching {
+                    bindService(Intent(this, ExtensionService::class.java), conn, Context.BIND_AUTO_CREATE)
+                }.onFailure { err ->
+                    Log.w(TAG, "Unable to bind ExtensionService from FCM wakeup: ${err.message}")
+                }.getOrDefault(false)
+                if (bound) {
+                    temporaryBinding = conn
+                }
             }
         }
 
         // Keep FCM wake lock alive until extension finishes processing and emitting the message
-        runBlocking {
-            withTimeoutOrNull(FCM_PROCESS_TIMEOUT_MS) {
-                extensionManager.dispatchPushPayload(payloadJson)
+        try {
+            runBlocking {
+                withTimeoutOrNull(FCM_PROCESS_TIMEOUT_MS) {
+                    extensionManager.dispatchPushPayload(payloadJson)
+                }
+            }
+        } finally {
+            temporaryBinding?.let { conn ->
+                runCatching { unbindService(conn) }
             }
         }
     }

@@ -78,6 +78,7 @@ import androidx.compose.material.icons.outlined.SwitchAccount
 import androidx.compose.ui.text.input.ImeAction
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -236,7 +237,7 @@ fun EditArea(
                             CommonAvatar(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(CircleShape),
+                                    .clip(LocalAvatarShape.current),
                                 model = CommonAvatarModel(
                                     model = subChat.avatar.getModel(),
                                     name = subChat.name,
@@ -912,14 +913,15 @@ fun EditArea(
                         ) {
                             val selected = state.selectedSubChat
                             if (selected != null) {
+                                val avatarShape = LocalAvatarShape.current
                                 CommonAvatar(
                                     modifier = Modifier
                                         .size(24.dp)
-                                        .clip(CircleShape)
+                                        .clip(avatarShape)
                                         .border(
                                             width = 1.5.dp,
                                             color = MaterialTheme.colorScheme.primary,
-                                            shape = CircleShape,
+                                            shape = avatarShape,
                                         ),
                                     model = CommonAvatarModel(
                                         model = selected.avatar.getModel(),

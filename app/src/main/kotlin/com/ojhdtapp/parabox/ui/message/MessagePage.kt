@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,6 +49,7 @@ import com.ojhdtapp.parabox.ui.RootNavigateTarget
 import com.ojhdtapp.parabox.ui.SettingNavigateTarget
 import com.ojhdtapp.parabox.ui.common.*
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
+import com.ojhdtapp.parabox.ui.navigation.suite.LocalDrawerEnabled
 import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
 import kotlinx.coroutines.delay
@@ -82,6 +84,7 @@ fun MessagePage(
     val snackBarHostState = remember { SnackbarHostState() }
     val state by viewModel.uiState.collectAsState()
     val mainSharedState by mainSharedViewModel.uiState.collectAsState()
+    val drawerEnabled = LocalDrawerEnabled.current
     val listState = rememberLazyListState()
     val horizontalPadding by animateDpAsState(
         targetValue = when (layoutType) {
@@ -174,15 +177,28 @@ fun MessagePage(
                                     onClick = {
                                         if (mainSharedState.search.isActive) {
                                             mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(false))
-                                        } else {
+                                        } else if (drawerEnabled) {
                                             mainSharedViewModel.sendEvent(MainSharedEvent.OpenDrawer(!mainSharedState.openDrawer.open))
+                                        } else {
+                                            mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
                                         }
                                     }
                                 ) {
-                                    Image(
-                                        painter = menuPainter, contentDescription = "drawer",
-                                        contentScale = ContentScale.FillBounds
-                                    )
+                                    if (drawerEnabled) {
+                                        Image(
+                                            painter = menuPainter, contentDescription = "drawer",
+                                            contentScale = ContentScale.FillBounds
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (mainSharedState.search.isActive) {
+                                                Icons.AutoMirrored.Outlined.ArrowBack
+                                            } else {
+                                                Icons.Outlined.Search
+                                            },
+                                            contentDescription = if (mainSharedState.search.isActive) "back" else "search",
+                                        )
+                                    }
                                 }
                             },
                             trailingIcon = {
@@ -248,15 +264,28 @@ fun MessagePage(
                                     onClick = {
                                         if (mainSharedState.search.isActive) {
                                             mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(false))
-                                        } else {
+                                        } else if (drawerEnabled) {
                                             mainSharedViewModel.sendEvent(MainSharedEvent.OpenDrawer(!mainSharedState.openDrawer.open))
+                                        } else {
+                                            mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
                                         }
                                     }
                                 ) {
-                                    Image(
-                                        painter = menuPainter, contentDescription = "drawer",
-                                        contentScale = ContentScale.FillBounds
-                                    )
+                                    if (drawerEnabled) {
+                                        Image(
+                                            painter = menuPainter, contentDescription = "drawer",
+                                            contentScale = ContentScale.FillBounds
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (mainSharedState.search.isActive) {
+                                                Icons.AutoMirrored.Outlined.ArrowBack
+                                            } else {
+                                                Icons.Outlined.Search
+                                            },
+                                            contentDescription = if (mainSharedState.search.isActive) "back" else "search",
+                                        )
+                                    }
                                 }
                             },
                             trailingIcon = {

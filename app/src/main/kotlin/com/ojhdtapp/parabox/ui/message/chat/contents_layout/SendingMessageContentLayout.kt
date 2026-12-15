@@ -54,6 +54,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
 import com.ojhdtapp.parabox.R
+import com.ojhdtapp.parabox.ui.common.rememberExpressiveImageErrorPainter
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
 import com.origeek.imageViewer.previewer.ImagePreviewerState
@@ -83,14 +84,15 @@ fun ImageSendingLayout(
         onClick = onClick
     ) {
         Box(modifier = Modifier.size(80.dp)) {
+            val errorPainter = rememberExpressiveImageErrorPainter(compact = true)
             val painter = rememberAsyncImagePainter(
                 model = ImageRequest.Builder(context)
                     .data(model)
                     .size(Size.ORIGINAL)
                     .crossfade(true)
                     .build(),
-                error = painterResource(id = R.drawable.image_lost),
-                fallback = painterResource(id = R.drawable.image_lost),
+                error = errorPainter,
+                fallback = errorPainter,
                 contentScale = ContentScale.Crop
             )
             if (!isVideo && previewerState != null && elementId != 0L) {

@@ -590,6 +590,22 @@
     <string name="message_filter_extension_all">來源擴充功能</string>
     <string name="status_bar_blur_title">狀態列模糊</string>
     <string name="status_bar_blur_subtitle">在狀態列區域啟用柔和的漸進模糊效果</string>
+    <string name="setting_avatar_shape_title">頭像形狀</string>
+    <string name="setting_avatar_shape_sheet_subtitle">套用於首頁、對話詳情與聯絡人等頭像</string>
+    <string name="setting_avatar_shape_preview_group">群組預覽</string>
+    <string name="setting_avatar_shape_preview_contact">聯絡人預覽</string>
+    <string name="avatar_shape_circle">圓形</string>
+    <string name="avatar_shape_square">圓角矩形</string>
+    <string name="avatar_shape_oval">橢圓形</string>
+    <string name="avatar_shape_arch">拱形</string>
+    <string name="avatar_shape_slanted">斜切矩形</string>
+    <string name="avatar_shape_clover_4_leaf">四葉草</string>
+    <string name="avatar_shape_flower">花型</string>
+    <string name="avatar_shape_cookie_7_sided">七瓣曲奇</string>
+    <string name="avatar_shape_cookie_9_sided">九瓣曲奇</string>
+    <string name="avatar_shape_sunny">太陽花</string>
+    <string name="avatar_shape_soft_burst">柔芒星</string>
+    <string name="avatar_shape_gem">寶石</string>
     <string name="get_chat_filter_connection_des">僅來自 %1$s 連線的對話</string>
     <string name="chat_filter_by_connection">按連線篩選</string>
 
@@ -856,6 +872,8 @@
     <string name="setting_general_history_gap_heal_subtitle">向上滑動瀏覽聊天紀錄時，於背景檢查並嘗試補齊遺失的歷史訊息</string>
     <string name="setting_general_image_stack_title">圖片堆疊顯示</string>
     <string name="setting_general_image_stack_subtitle">短時間內連續或單則收到多張圖片（超過 3 張）時，自動堆疊顯示並支援滑動切換</string>
+    <string name="setting_general_video_file_as_video_title">影片檔案以影片樣式顯示</string>
+    <string name="setting_general_video_file_as_video_subtitle">接收到支援的影片格式檔案時，嘗試以影片氣泡顯示並支援直接播放</string>
     <string name="setting_general_inner_browser_title">應用程式內瀏覽器</string>
     <string name="setting_general_inner_browser_subtitle">使用應用程式內瀏覽器開啟連結</string>
     <string name="setting_general_battery_optimization_title">關閉電池最佳化</string>
@@ -1478,4 +1496,59 @@
     <string name="msg_view_all_connections">查看全部連線</string>
     <string name="msg_view_all_contacts">查看所有聯絡人</string>
     <string name="msg_view_full_results">查看完整結果</string>
+
+    <!-- Message Translation -->
+    <string name="msg_translate">翻譯</string>
+    <string name="msg_translate_to_target">翻譯為%1$s</string>
+    <string name="msg_translate_with_cloud_ai">使用雲端 AI 翻譯</string>
+    <string name="msg_retranslate_cloud">使用雲端 AI 重新翻譯</string>
+    <string name="msg_copy_translation">複製譯文</string>
+    <string name="msg_translation_hide">隱藏譯文</string>
+    <string name="msg_translation_show">顯示譯文</string>
+    <string name="msg_ignore_source_language">不再翻譯%1$s</string>
+    <string name="msg_translation_in_progress">正在翻譯…</string>
+    <string name="msg_translation_downloading_model">正在下載%1$s離線語言包…</string>
+    <string name="msg_translation_engine_on_device">裝置端</string>
+    <string name="msg_translation_engine_cloud">雲端 AI</string>
+    <string name="msg_translation_meta_inline">譯自%1$s</string>
+    <string name="msg_translation_failed">翻譯失敗</string>
+    <string name="msg_translation_badge_show_original">譯自%1$s · 查看原文</string>
+    <string name="msg_translation_badge_show_translated">原文 · 查看譯文</string>
+
+    <!-- Translation Settings -->
+    <string name="setting_translation_section_title">訊息翻譯</string>
+    <string name="setting_translation_enable_title">外語訊息翻譯</string>
+    <string name="setting_translation_enable_subtitle">自動辨識外語訊息，支援長按選單手動翻譯或收到時自動翻譯</string>
+    <string name="setting_translation_auto_title">收到訊息時自動翻譯</string>
+    <string name="setting_translation_auto_subtitle">僅對即時新訊息自動翻譯，歷史訊息捲動至可見時按需補全</string>
+    <string name="setting_translation_display_mode_title">譯文顯示方式</string>
+    <string name="setting_translation_display_inline">在原氣泡內雙語顯示</string>
+    <string name="setting_translation_display_replace">直接取代原文字（輕觸標籤查看原文）</string>
+    <string name="setting_translation_engine_title">翻譯引擎</string>
+    <string name="setting_translation_engine_hybrid">自動混合</string>
+    <string name="setting_translation_engine_on_device">僅裝置端離線</string>
+    <string name="setting_translation_engine_cloud">雲端 AI</string>
+    <string name="setting_translation_target_lang_title">目標語言</string>
+    <string name="setting_translation_target_lang_system">跟隨系統（%1$s）</string>
+    <string name="setting_translation_wifi_only_title">僅在 Wi-Fi 下下載離線語言包</string>
+    <string name="setting_translation_wifi_only_subtitle">每個離線語言包約 30 MB，開啟後可避免消耗流動數據</string>
+    <string name="setting_translation_ignored_langs_title">忽略翻譯的語言</string>
+    <string name="setting_translation_ignored_langs_empty">無</string>
+    <string name="setting_translation_models_title">離線語言包管理</string>
+    <string name="setting_translation_models_subtitle">查看、預先下載或清除已下載的裝置端 ML Kit 語言包</string>
+    <string name="setting_translation_models_downloaded">已下載</string>
+    <string name="setting_translation_models_not_downloaded">未下載（約 30 MB）</string>
+    <string name="setting_translation_models_downloading">下載中…</string>
+    <string name="setting_translation_models_delete">刪除</string>
+    <string name="setting_translation_models_download">下載</string>
+    <string name="msg_no_media">暫無媒體</string>
+    <string name="msg_no_media_desc">此對話中分享的圖片和影片將顯示在這裡</string>
+    <string name="msg_no_files_desc">此對話中分享的文件和檔案將顯示在這裡</string>
+    <string name="msg_no_members">暫無成員</string>
+    <string name="msg_no_members_desc">此對話的成員將顯示在這裡</string>
+    <string name="msg_no_tags_hint">尚未新增標籤</string>
+    <string name="msg_members_count">%1$d 位成員</string>
+    <string name="disable_compact_drawer_title">停用側邊欄</string>
+    <string name="disable_compact_drawer_subtitle">僅在小螢幕裝置上隱藏側邊欄</string>
+    <string name="msg_image_load_failed">圖片載入失敗</string>
 </resources>
