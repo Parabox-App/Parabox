@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
@@ -336,7 +337,7 @@ fun MessageItem(
                     CommonAvatar(
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(CircleShape)
+                            .clip(LocalAvatarShape.current)
                             .combinedClickable(
                                 onClick = onAvatarClick,
                                 onLongClick = onAvatarLongClick

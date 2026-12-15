@@ -25,6 +25,7 @@ import com.ojhdtapp.parabox.domain.use_case.GetContact
 import com.ojhdtapp.parabox.domain.use_case.Query
 import com.ojhdtapp.parabox.ui.base.BaseViewModel
 import com.ojhdtapp.parabox.ui.base.UiEffect
+import com.ojhdtapp.parabox.ui.theme.AvatarShape
 import com.ojhdtapp.parabox.ui.theme.Theme
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo
 import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxConnectionStatus
@@ -1459,6 +1460,7 @@ class MainSharedViewModel @Inject constructor(
                     displayVideoFileAsVideo = it[DataStoreKeys.SETTINGS_DISPLAY_VIDEO_FILE_AS_VIDEO] ?: true,
                     enableDynamicColor = it[DataStoreKeys.SETTINGS_ENABLE_DYNAMIC_COLOR] ?: true,
                     useFloatingNavigation = it[DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION] ?: true,
+                    disableCompactDrawer = it[DataStoreKeys.SETTINGS_DISABLE_COMPACT_DRAWER] ?: false,
                     enableStatusBarBlur = it[DataStoreKeys.SETTINGS_ENABLE_STATUS_BAR_BLUR] ?: true,
                     chatBackgroundUri = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_URI] ?: "",
                     chatBackgroundSeedColor = it[DataStoreKeys.SETTINGS_CHAT_BACKGROUND_SEED_COLOR],
@@ -1472,6 +1474,7 @@ class MainSharedViewModel @Inject constructor(
                         ?: Theme.WILLOW,
                     darkMode = it[DataStoreKeys.SETTINGS_DARK_MODE]?.let { ord -> DataStoreKeys.DarkMode.fromOrdinal(ord) }
                         ?: DataStoreKeys.DarkMode.FOLLOW_SYSTEM,
+                    avatarShape = AvatarShape.fromKey(it[DataStoreKeys.SETTINGS_AVATAR_SHAPE]),
                 )
             }
                 .distinctUntilChanged()

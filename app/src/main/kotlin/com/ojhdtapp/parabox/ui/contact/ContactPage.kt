@@ -31,8 +31,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DockedSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -71,6 +75,7 @@ import com.ojhdtapp.parabox.ui.common.SearchBarAccountAvatarButton
 import com.ojhdtapp.parabox.ui.common.SearchContent
 import com.ojhdtapp.parabox.ui.common.clearFocusOnKeyboardDismiss
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
+import com.ojhdtapp.parabox.ui.navigation.suite.LocalDrawerEnabled
 import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
 import kotlinx.coroutines.delay
@@ -174,20 +179,34 @@ fun ContactPage(
                     enabled = true,
                     placeholder = { Text(text = stringResource(R.string.msg_search_parabox)) },
                     leadingIcon = {
+                        val drawerEnabled = LocalDrawerEnabled.current
                         IconButton(
                             onClick = {
                                 if (mainSharedState.search.isActive) {
                                     onMainSharedEvent(MainSharedEvent.TriggerSearchBar(false))
-                                } else {
+                                } else if (drawerEnabled) {
                                     onMainSharedEvent(MainSharedEvent.OpenDrawer(!mainSharedState.openDrawer.open))
+                                } else {
+                                    onMainSharedEvent(MainSharedEvent.TriggerSearchBar(true))
                                 }
                             },
                         ) {
-                            Image(
-                                painter = menuPainter,
-                                contentDescription = "drawer",
-                                contentScale = ContentScale.FillBounds,
-                            )
+                            if (drawerEnabled) {
+                                Image(
+                                    painter = menuPainter,
+                                    contentDescription = "drawer",
+                                    contentScale = ContentScale.FillBounds,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (mainSharedState.search.isActive) {
+                                        Icons.AutoMirrored.Outlined.ArrowBack
+                                    } else {
+                                        Icons.Outlined.Search
+                                    },
+                                    contentDescription = if (mainSharedState.search.isActive) "back" else "search",
+                                )
+                            }
                         }
                     },
                     trailingIcon = {

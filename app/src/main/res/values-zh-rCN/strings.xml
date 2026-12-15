@@ -590,6 +590,22 @@
     <string name="message_filter_extension_all">来源扩展</string>
     <string name="status_bar_blur_title">状态栏模糊</string>
     <string name="status_bar_blur_subtitle">在状态栏区域启用和缓的渐进模糊效果</string>
+    <string name="setting_avatar_shape_title">头像形状</string>
+    <string name="setting_avatar_shape_sheet_subtitle">应用于首页、对话详情与联系人等头像</string>
+    <string name="setting_avatar_shape_preview_group">群聊预览</string>
+    <string name="setting_avatar_shape_preview_contact">联系人预览</string>
+    <string name="avatar_shape_circle">圆形</string>
+    <string name="avatar_shape_square">圆角矩形</string>
+    <string name="avatar_shape_oval">椭圆形</string>
+    <string name="avatar_shape_arch">拱形</string>
+    <string name="avatar_shape_slanted">斜切矩形</string>
+    <string name="avatar_shape_clover_4_leaf">四叶草</string>
+    <string name="avatar_shape_flower">花型</string>
+    <string name="avatar_shape_cookie_7_sided">七瓣曲奇</string>
+    <string name="avatar_shape_cookie_9_sided">九瓣曲奇</string>
+    <string name="avatar_shape_sunny">太阳花</string>
+    <string name="avatar_shape_soft_burst">柔芒星</string>
+    <string name="avatar_shape_gem">宝石</string>
     <string name="get_chat_filter_connection_des">仅来自 %1$s 连接的会话</string>
     <string name="chat_filter_by_connection">按连接筛选</string>
 
@@ -1525,4 +1541,14 @@
     <string name="setting_translation_models_downloading">下载中…</string>
     <string name="setting_translation_models_delete">删除</string>
     <string name="setting_translation_models_download">下载</string>
+    <string name="msg_no_media">暂无媒体</string>
+    <string name="msg_no_media_desc">此会话中分享的图片和视频将显示在这里</string>
+    <string name="msg_no_files_desc">此会话中分享的文档和文件将显示在这里</string>
+    <string name="msg_no_members">暂无成员</string>
+    <string name="msg_no_members_desc">此会话的成员将显示在这里</string>
+    <string name="msg_no_tags_hint">暂未添加标签</string>
+    <string name="msg_members_count">%1$d 位成员</string>
+    <string name="disable_compact_drawer_title">禁用侧边栏</string>
+    <string name="disable_compact_drawer_subtitle">仅在小屏设备上隐藏侧边栏</string>
+    <string name="msg_image_load_failed">图片加载失败</string>
 </resources>

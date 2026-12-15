@@ -588,6 +588,22 @@
     <string name="message_filter_extension_all">From extension</string>
     <string name="status_bar_blur_title">Status bar blur</string>
     <string name="status_bar_blur_subtitle">Apply a gentle progressive blur behind the status bar</string>
+    <string name="setting_avatar_shape_title">Avatar shape</string>
+    <string name="setting_avatar_shape_sheet_subtitle">Applies to chats, messages, and contacts</string>
+    <string name="setting_avatar_shape_preview_group">Group chat</string>
+    <string name="setting_avatar_shape_preview_contact">Contact</string>
+    <string name="avatar_shape_circle">Circle</string>
+    <string name="avatar_shape_square">Rounded square</string>
+    <string name="avatar_shape_oval">Oval</string>
+    <string name="avatar_shape_arch">Arch</string>
+    <string name="avatar_shape_slanted">Slanted</string>
+    <string name="avatar_shape_clover_4_leaf">Clover</string>
+    <string name="avatar_shape_flower">Flower</string>
+    <string name="avatar_shape_cookie_7_sided">7-sided cookie</string>
+    <string name="avatar_shape_cookie_9_sided">9-sided cookie</string>
+    <string name="avatar_shape_sunny">Sunny</string>
+    <string name="avatar_shape_soft_burst">Soft burst</string>
+    <string name="avatar_shape_gem">Gem</string>
     <string name="get_chat_filter_connection_des">Chats from %1$s connection only</string>
     <string name="chat_filter_by_connection">Filter by connection</string>
 
@@ -1523,4 +1539,14 @@
     <string name="setting_translation_models_downloading">Downloading…</string>
     <string name="setting_translation_models_delete">Delete</string>
     <string name="setting_translation_models_download">Download</string>
+    <string name="msg_no_media">No media yet</string>
+    <string name="msg_no_media_desc">Photos and videos shared in this chat will appear here</string>
+    <string name="msg_no_files_desc">Documents and files shared in this chat will appear here</string>
+    <string name="msg_no_members">No members</string>
+    <string name="msg_no_members_desc">Chat participants will appear here</string>
+    <string name="msg_no_tags_hint">No tags added yet</string>
+    <string name="msg_members_count">%1$d members</string>
+    <string name="disable_compact_drawer_title">Disable sidebar</string>
+    <string name="disable_compact_drawer_subtitle">Hide the sidebar on small screens</string>
+    <string name="msg_image_load_failed">Image failed to load</string>
 </resources>

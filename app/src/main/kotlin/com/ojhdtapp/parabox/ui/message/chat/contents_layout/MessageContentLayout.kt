@@ -104,6 +104,8 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.ojhdtapp.parabox.R
+import com.ojhdtapp.parabox.ui.common.ExpressiveImageErrorPlaceholder
+import com.ojhdtapp.parabox.ui.common.rememberExpressiveImageErrorPainter
 import com.ojhdtapp.parabox.core.util.CachedMediaHandle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
@@ -167,6 +169,7 @@ fun ImageLayout(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val errorPainter = rememberExpressiveImageErrorPainter()
     val painter = rememberAsyncImagePainter(
         model = ImageRequest.Builder(context)
             .data(model)
@@ -174,8 +177,8 @@ fun ImageLayout(
             .crossfade(true)
             .memoryCacheKey("$elementId")
             .build(),
-        error = painterResource(id = R.drawable.image_lost),
-        fallback = painterResource(id = R.drawable.image_lost),
+        error = errorPainter,
+        fallback = errorPainter,
         contentScale = ContentScale.Crop,
         onSuccess = {
             coroutineScope.launch {
@@ -193,13 +196,8 @@ fun ImageLayout(
             }
         },
         onError = {
-            val bitmap = BitmapFactory.decodeResource(context.resources, R.drawable.image_lost)
-            boxWidth = with(density) {
-                bitmap.width.toDp()
-            }
-            boxHeight = with(density) {
-                bitmap.height.toDp()
-            }
+            boxWidth = 168.dp
+            boxHeight = 126.dp
         }
     )
     TransformImageView(
@@ -287,10 +285,9 @@ fun TgsStickerLayout(
                     )
                 }
                 loadFailed -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.image_lost),
-                        contentDescription = "sticker_error",
-                        modifier = Modifier.size(64.dp),
+                    ExpressiveImageErrorPlaceholder(
+                        modifier = Modifier.fillMaxSize(),
+                        compact = true,
                     )
                 }
                 else -> {
@@ -530,10 +527,9 @@ fun LoopingVideoLayout(
                     }
                 }
                 loadFailed -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.image_lost),
-                        contentDescription = "animation_error",
-                        modifier = Modifier.size(64.dp),
+                    ExpressiveImageErrorPlaceholder(
+                        modifier = Modifier.fillMaxSize(),
+                        compact = true,
                     )
                 }
                 else -> {
@@ -655,10 +651,9 @@ fun ComposeModel.PreviewerLoopingVideoContent(
                 }
             }
             loadFailed -> {
-                Image(
-                    painter = painterResource(id = R.drawable.image_lost),
-                    contentDescription = "animation_error",
-                    modifier = Modifier.size(96.dp),
+                ExpressiveImageErrorPlaceholder(
+                    onDarkSurface = true,
+                    showLabel = true,
                 )
             }
             else -> {
@@ -719,10 +714,9 @@ fun ComposeModel.PreviewerTgsStickerContent(
                 )
             }
             loadFailed -> {
-                Image(
-                    painter = painterResource(id = R.drawable.image_lost),
-                    contentDescription = "sticker_error",
-                    modifier = Modifier.size(96.dp),
+                ExpressiveImageErrorPlaceholder(
+                    onDarkSurface = true,
+                    showLabel = true,
                 )
             }
             else -> {

@@ -590,6 +590,22 @@
     <string name="message_filter_extension_all">來源擴充功能</string>
     <string name="status_bar_blur_title">狀態列模糊</string>
     <string name="status_bar_blur_subtitle">在狀態列區域啟用柔和的漸進模糊效果</string>
+    <string name="setting_avatar_shape_title">頭像形狀</string>
+    <string name="setting_avatar_shape_sheet_subtitle">套用於首頁、對話詳情與聯絡人等頭像</string>
+    <string name="setting_avatar_shape_preview_group">群組預覽</string>
+    <string name="setting_avatar_shape_preview_contact">聯絡人預覽</string>
+    <string name="avatar_shape_circle">圓形</string>
+    <string name="avatar_shape_square">圓角矩形</string>
+    <string name="avatar_shape_oval">橢圓形</string>
+    <string name="avatar_shape_arch">拱形</string>
+    <string name="avatar_shape_slanted">斜切矩形</string>
+    <string name="avatar_shape_clover_4_leaf">四葉草</string>
+    <string name="avatar_shape_flower">花型</string>
+    <string name="avatar_shape_cookie_7_sided">七瓣曲奇</string>
+    <string name="avatar_shape_cookie_9_sided">九瓣曲奇</string>
+    <string name="avatar_shape_sunny">太陽花</string>
+    <string name="avatar_shape_soft_burst">柔芒星</string>
+    <string name="avatar_shape_gem">寶石</string>
     <string name="get_chat_filter_connection_des">僅來自 %1$s 連線的對話</string>
     <string name="chat_filter_by_connection">按連線篩選</string>
 
@@ -1525,4 +1541,14 @@
     <string name="setting_translation_models_downloading">下載中…</string>
     <string name="setting_translation_models_delete">刪除</string>
     <string name="setting_translation_models_download">下載</string>
+    <string name="msg_no_media">暫無媒體</string>
+    <string name="msg_no_media_desc">此對話中分享的圖片和影片將顯示在這裡</string>
+    <string name="msg_no_files_desc">此對話中分享的文件和檔案將顯示在這裡</string>
+    <string name="msg_no_members">暫無成員</string>
+    <string name="msg_no_members_desc">此對話的成員將顯示在這裡</string>
+    <string name="msg_no_tags_hint">尚未新增標籤</string>
+    <string name="msg_members_count">%1$d 位成員</string>
+    <string name="disable_compact_drawer_title">停用側邊欄</string>
+    <string name="disable_compact_drawer_subtitle">僅在小螢幕裝置上隱藏側邊欄</string>
+    <string name="msg_image_load_failed">圖片載入失敗</string>
 </resources>

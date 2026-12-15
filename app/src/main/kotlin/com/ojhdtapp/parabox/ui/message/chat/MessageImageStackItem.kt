@@ -53,6 +53,7 @@ import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.toFormattedTime
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ImageStackLayout
@@ -118,7 +119,7 @@ fun MessageImageStackItem(
                     CommonAvatar(
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(CircleShape)
+                            .clip(LocalAvatarShape.current)
                             .combinedClickable(
                                 onClick = onAvatarClick,
                                 onLongClick = onAvatarLongClick,

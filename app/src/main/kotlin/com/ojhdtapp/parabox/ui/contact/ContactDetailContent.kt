@@ -69,6 +69,7 @@ import com.ojhdtapp.parabox.domain.model.ContactWithExtensionInfo
 import com.ojhdtapp.parabox.ui.common.BlurTransformation
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.common.placeholder
 
 enum class ContactDetailPresentation {
@@ -202,9 +203,10 @@ fun ContactDetailExpressiveBody(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Hero Avatar with clean surface halo
+                val avatarShape = LocalAvatarShape.current
                 Surface(
                     modifier = Modifier.size(avatarSize + 8.dp),
-                    shape = CircleShape,
+                    shape = avatarShape,
                     color = sheetSurfaceColor,
                     shadowElevation = 3.dp,
                 ) {
@@ -212,11 +214,11 @@ fun ContactDetailExpressiveBody(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(4.dp)
-                            .clip(CircleShape)
+                            .clip(avatarShape)
                             .border(
                                 width = 1.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                shape = CircleShape,
+                                shape = avatarShape,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -638,7 +640,7 @@ fun EmptyRelativeChatItem(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(LocalAvatarShape.current)
                     .size(36.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             )
@@ -676,7 +678,7 @@ fun RelativeChatItem(
         ) {
             CommonAvatar(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(LocalAvatarShape.current)
                     .size(36.dp),
                 backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                 textColor = MaterialTheme.colorScheme.onSecondaryContainer,

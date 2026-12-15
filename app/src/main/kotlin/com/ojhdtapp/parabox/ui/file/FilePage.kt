@@ -59,6 +59,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AudioFile
@@ -79,6 +80,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.VideoFile
@@ -159,6 +161,7 @@ import com.ojhdtapp.parabox.ui.common.clearFocusOnKeyboardDismiss
 import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
 import com.ojhdtapp.parabox.ui.navigation.rememberAppPaneScaffoldDirective
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
+import com.ojhdtapp.parabox.ui.navigation.suite.LocalDrawerEnabled
 import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
@@ -321,20 +324,34 @@ fun FilePage(
                 )
             },
             leadingIcon = {
+                val drawerEnabled = LocalDrawerEnabled.current
                 IconButton(
                     onClick = {
                         if (state.isSearchActive) {
                             viewModel.onEvent(FilePageEvent.SetSearchActive(false))
-                        } else {
+                        } else if (drawerEnabled) {
                             onMainSharedEvent(MainSharedEvent.OpenDrawer(!mainSharedState.openDrawer.open))
+                        } else {
+                            viewModel.onEvent(FilePageEvent.SetSearchActive(true))
                         }
                     }
                 ) {
-                    Image(
-                        painter = menuPainter,
-                        contentDescription = stringResource(R.string.file_cd_drawer),
-                        contentScale = ContentScale.FillBounds,
-                    )
+                    if (drawerEnabled) {
+                        Image(
+                            painter = menuPainter,
+                            contentDescription = stringResource(R.string.file_cd_drawer),
+                            contentScale = ContentScale.FillBounds,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (state.isSearchActive) {
+                                Icons.AutoMirrored.Outlined.ArrowBack
+                            } else {
+                                Icons.Outlined.Search
+                            },
+                            contentDescription = if (state.isSearchActive) "back" else "search",
+                        )
+                    }
                 }
             },
             trailingIcon = {

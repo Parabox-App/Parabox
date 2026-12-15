@@ -507,7 +507,11 @@ fun AppTheme(
             Theme.WATER -> WaterLightThemeColors
         }
     }
-    CompositionLocalProvider(LocalDarkTheme provides resolvedDarkTheme) {
+    val avatarShape = mainSharedState.datastore.avatarShape.toComposeShape()
+    CompositionLocalProvider(
+        LocalDarkTheme provides resolvedDarkTheme,
+        LocalAvatarShape provides avatarShape,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),

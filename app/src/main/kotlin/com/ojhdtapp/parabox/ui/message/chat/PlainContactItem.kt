@@ -29,6 +29,7 @@ import com.ojhdtapp.parabox.core.util.FormUtil
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.common.placeholder
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 
 @Composable
 fun PlainContactItem(
@@ -65,7 +66,7 @@ fun PlainContactItem(
             Spacer(modifier = Modifier.width(16.dp))
             CommonAvatar(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(LocalAvatarShape.current)
                     .size(36.dp)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 model = CommonAvatarModel(model = avatarModel, name = name))
@@ -112,7 +113,7 @@ fun EmptyPlainContactItem(
             Spacer(modifier = Modifier.width(16.dp))
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(LocalAvatarShape.current)
                     .size(36.dp)
                     .background(MaterialTheme.colorScheme.primaryContainer),
 //                    .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),

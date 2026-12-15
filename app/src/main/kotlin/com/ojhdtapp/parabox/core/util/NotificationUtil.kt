@@ -12,6 +12,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.LocusId
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.pm.ShortcutInfo
@@ -470,15 +471,28 @@ class NotificationUtil @Inject constructor(
                                 ).apply {
                                     it.first.contents.filterIsInstance<ParaboxImage>().firstOrNull()?.let { img ->
                                         val model = img.resourceInfo.getModel()
+                                        val mediaKind = ExtensionMediaLoader.detectAnimatedMediaKind(img.fileName)
                                         val cacheKey = "${it.first.messageId}_${model}"
                                         val imageUri = ImageUtil.getCachedImageUri(context, cacheKey) ?: run {
-                                            val bitmap = when (ExtensionMediaLoader.detectAnimatedMediaKind(img.fileName)) {
+                                            val bitmap = when (mediaKind) {
                                                 AnimatedMediaKind.IMAGE -> ImageUtil.getBitmapWithCoil(context, model, maxSizePx = 768)
                                                 AnimatedMediaKind.LOOPING_VIDEO -> ImageUtil.getVideoFrameBitmap(context, model)
                                                 AnimatedMediaKind.TGS_LOTTIE -> null
                                             }
-                                            bitmap?.let { bm ->
-                                                ImageUtil.getImageUriFromBitmapWithCache(context, bm, cacheKey)
+                                            if (bitmap != null) {
+                                                ImageUtil.getImageUriFromBitmapWithCache(context, bitmap, cacheKey)
+                                            } else if (mediaKind != AnimatedMediaKind.TGS_LOTTIE) {
+                                                val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                                                    Configuration.UI_MODE_NIGHT_YES
+                                                val fallbackKey = "image_load_failed_notification_$isNight"
+                                                ImageUtil.getCachedImageUri(context, fallbackKey)
+                                                    ?: ImageUtil.getImageUriFromBitmapWithCache(
+                                                        context,
+                                                        ImageUtil.createImageErrorBitmap(context),
+                                                        fallbackKey,
+                                                    )
+                                            } else {
+                                                null
                                             }
                                         }
                                         if (imageUri != null) {

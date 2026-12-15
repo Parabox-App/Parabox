@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 
 @Composable
 fun PickerItem(
@@ -40,7 +41,7 @@ fun PickerItem(
         ) {
             CommonAvatar(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(LocalAvatarShape.current)
                     .size(32.dp)
                     .background(MaterialTheme.colorScheme.primary),
                 model = CommonAvatarModel(model = avatarModel, name = title))

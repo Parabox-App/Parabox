@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DismissibleDrawerSheet
 import androidx.compose.material3.DismissibleNavigationDrawer
@@ -33,6 +34,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,8 @@ import com.ojhdtapp.parabox.ui.menu.MenuPageEvent
 import com.ojhdtapp.parabox.ui.navigation.MenuTab
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+val LocalDrawerEnabled = compositionLocalOf { true }
 
 /**
  * Unified adaptive navigation shell using Material 3 Drawers (with native built-in predictive back),
@@ -97,6 +101,10 @@ fun NavigationSuite(
     val mainSharedState by mainSharedViewModel.uiState.collectAsStateWithLifecycle()
     val messageBadgeNum by mainSharedViewModel.messageBadgeNum.collectAsStateWithLifecycle()
 
+    val isDrawerDisabled = navigationType == MenuNavigationType.BOTTOM_NAVIGATION &&
+        mainSharedState.datastore.disableCompactDrawer
+    val drawerEnabled = !isDrawerDisabled
+
     val showBottomBar = navigationType == MenuNavigationType.BOTTOM_NAVIGATION &&
         isAtTopLevel &&
         !mainSharedState.search.isActive
@@ -133,7 +141,13 @@ fun NavigationSuite(
     }
 
     // Respond to programmatic drawer open/close events (e.g. hamburger button in SearchBar).
-    LaunchedEffect(mainSharedState.openDrawer) {
+    LaunchedEffect(mainSharedState.openDrawer, isDrawerDisabled) {
+        if (isDrawerDisabled) {
+            if (drawerState.isOpen) {
+                drawerState.close()
+            }
+            return@LaunchedEffect
+        }
         val targetOpen = mainSharedState.openDrawer.open
         if (targetOpen != drawerState.isOpen) {
             if (mainSharedState.openDrawer.snap) {
@@ -158,8 +172,10 @@ fun NavigationSuite(
                 }
             }
             is MenuPageEvent.OnMenuClick -> {
-                coroutineScope.launch {
-                    if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                if (!isDrawerDisabled) {
+                    coroutineScope.launch {
+                        if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                    }
                 }
             }
             is MenuPageEvent.OnBarItemClicked -> {
@@ -170,91 +186,102 @@ fun NavigationSuite(
         }
     }
 
-    if (navigationType == MenuNavigationType.PERMANENT_NAVIGATION_DRAWER) {
-        DismissibleNavigationDrawer(
-            modifier = modifier.background(MaterialTheme.colorScheme.surface),
-            drawerState = drawerState,
-            drawerContent = {
-                DismissibleDrawerSheet(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    drawerState = drawerState,
-                    windowInsets = DrawerDefaults.windowInsets.union(
-                        WindowInsets.displayCutout.only(WindowInsetsSides.Start),
-                    ),
-                ) {
-                    MenuNavigationDrawerContent(
-                        currentTab = currentTab,
-                        unreadCount = messageBadgeNum,
-                        navigationType = navigationType,
-                        onSelectTab = onSelectTab,
-                        onOpenSettings = {
-                            coroutineScope.launch { drawerState.close() }
-                            onOpenSettings()
-                        },
-                        onEvent = menuEventHandler,
-                    )
-                }
-            },
-        ) {
-            MenuAppContent(
-                currentTab = currentTab,
-                navigationType = navigationType,
-                showBottomBar = showBottomBar,
-                bottomBarCollapsed = bottomBarCollapsed,
-                bottomBarScrollConnection = bottomBarScrollConnection,
+    val drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+    val drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+
+    CompositionLocalProvider(LocalDrawerEnabled provides drawerEnabled) {
+        if (navigationType == MenuNavigationType.PERMANENT_NAVIGATION_DRAWER) {
+            DismissibleNavigationDrawer(
+                modifier = modifier.background(MaterialTheme.colorScheme.surface),
                 drawerState = drawerState,
-                mainSharedState = mainSharedState,
-                unreadCount = messageBadgeNum,
-                onSelectTab = onSelectTab,
-                onEvent = menuEventHandler,
-                content = content,
-            )
-        }
-    } else {
-        ModalNavigationDrawer(
-            modifier = modifier.background(MaterialTheme.colorScheme.surface),
-            drawerState = drawerState,
-            gesturesEnabled = !mainSharedState.search.isActive && isAtTopLevel,
-            drawerContent = {
-                ModalDrawerSheet(
-                    modifier = Modifier
-                        .width(304.dp)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
+                drawerContent = {
+                    DismissibleDrawerSheet(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        drawerState = drawerState,
+                        drawerShape = drawerShape,
+                        drawerContainerColor = drawerContainerColor,
+                        drawerContentColor = MaterialTheme.colorScheme.onSurface,
+                        windowInsets = DrawerDefaults.windowInsets.union(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Start),
+                        ),
+                    ) {
+                        MenuNavigationDrawerContent(
+                            currentTab = currentTab,
+                            unreadCount = messageBadgeNum,
+                            navigationType = navigationType,
+                            onSelectTab = onSelectTab,
+                            onOpenSettings = {
+                                coroutineScope.launch { drawerState.close() }
+                                onOpenSettings()
+                            },
+                            onEvent = menuEventHandler,
+                        )
+                    }
+                },
+            ) {
+                MenuAppContent(
+                    currentTab = currentTab,
+                    navigationType = navigationType,
+                    showBottomBar = showBottomBar,
+                    bottomBarCollapsed = bottomBarCollapsed,
+                    bottomBarScrollConnection = bottomBarScrollConnection,
                     drawerState = drawerState,
-                    windowInsets = DrawerDefaults.windowInsets.union(
-                        WindowInsets.displayCutout.only(WindowInsetsSides.Start),
-                    ),
-                ) {
-                    MenuNavigationDrawerContent(
-                        currentTab = currentTab,
-                        unreadCount = messageBadgeNum,
-                        navigationType = navigationType,
-                        onSelectTab = onSelectTab,
-                        onOpenSettings = {
-                            coroutineScope.launch { drawerState.close() }
-                            onOpenSettings()
-                        },
-                        onEvent = menuEventHandler,
-                    )
-                }
-            },
-        ) {
-            MenuAppContent(
-                currentTab = currentTab,
-                navigationType = navigationType,
-                showBottomBar = showBottomBar,
-                bottomBarCollapsed = bottomBarCollapsed,
-                bottomBarScrollConnection = bottomBarScrollConnection,
+                    mainSharedState = mainSharedState,
+                    unreadCount = messageBadgeNum,
+                    onSelectTab = onSelectTab,
+                    onEvent = menuEventHandler,
+                    content = content,
+                )
+            }
+        } else {
+            ModalNavigationDrawer(
+                modifier = modifier.background(MaterialTheme.colorScheme.surface),
                 drawerState = drawerState,
-                mainSharedState = mainSharedState,
-                unreadCount = messageBadgeNum,
-                onSelectTab = onSelectTab,
-                onEvent = menuEventHandler,
-                content = content,
-            )
+                gesturesEnabled = drawerEnabled && !mainSharedState.search.isActive && isAtTopLevel,
+                drawerContent = {
+                    ModalDrawerSheet(
+                        modifier = Modifier
+                            .width(304.dp)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        drawerState = drawerState,
+                        drawerShape = drawerShape,
+                        drawerContainerColor = drawerContainerColor,
+                        drawerContentColor = MaterialTheme.colorScheme.onSurface,
+                        windowInsets = DrawerDefaults.windowInsets.union(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Start),
+                        ),
+                    ) {
+                        MenuNavigationDrawerContent(
+                            currentTab = currentTab,
+                            unreadCount = messageBadgeNum,
+                            navigationType = navigationType,
+                            onSelectTab = onSelectTab,
+                            onOpenSettings = {
+                                coroutineScope.launch { drawerState.close() }
+                                onOpenSettings()
+                            },
+                            onEvent = menuEventHandler,
+                        )
+                    }
+                },
+            ) {
+                MenuAppContent(
+                    currentTab = currentTab,
+                    navigationType = navigationType,
+                    showBottomBar = showBottomBar,
+                    bottomBarCollapsed = bottomBarCollapsed,
+                    bottomBarScrollConnection = bottomBarScrollConnection,
+                    drawerState = drawerState,
+                    mainSharedState = mainSharedState,
+                    unreadCount = messageBadgeNum,
+                    onSelectTab = onSelectTab,
+                    onEvent = menuEventHandler,
+                    content = content,
+                )
+            }
         }
     }
 }

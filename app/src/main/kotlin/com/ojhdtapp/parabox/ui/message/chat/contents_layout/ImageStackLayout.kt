@@ -69,6 +69,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Size
 import com.ojhdtapp.parabox.R
+import com.ojhdtapp.parabox.ui.common.rememberExpressiveImageErrorPainter
 import com.ojhdtapp.parabox.ui.message.chat.StackedImageEntry
 import com.origeek.imageViewer.previewer.ImagePreviewerState
 import com.origeek.imageViewer.previewer.TransformImageView
@@ -267,14 +268,15 @@ private fun CollapsedPhotoDeck(
             ) {
                 if (depth == 0) {
                     key(entry.elementId) {
+                        val errorPainter = rememberExpressiveImageErrorPainter()
                         val painter = rememberAsyncImagePainter(
                             model = ImageRequest.Builder(context)
                                 .data(entry.image.resourceInfo.getModel())
                                 .size(Size.ORIGINAL)
                                 .crossfade(true)
                                 .build(),
-                            error = painterResource(id = R.drawable.image_lost),
-                            fallback = painterResource(id = R.drawable.image_lost),
+                            error = errorPainter,
+                            fallback = errorPainter,
                             contentScale = ContentScale.Crop,
                         )
                         Box(
@@ -377,14 +379,15 @@ private fun CollapsedPhotoDeck(
                         }
                     }
                 } else {
+                    val errorPainter = rememberExpressiveImageErrorPainter()
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(entry.image.resourceInfo.getModel())
                             .crossfade(true)
                             .build(),
                         contentDescription = null,
-                        error = painterResource(id = R.drawable.image_lost),
-                        fallback = painterResource(id = R.drawable.image_lost),
+                        error = errorPainter,
+                        fallback = errorPainter,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -461,14 +464,15 @@ private fun ExpandedPhotoGrid(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         rowEntries.forEach { entry ->
+                            val errorPainter = rememberExpressiveImageErrorPainter()
                             val painter = rememberAsyncImagePainter(
                                 model = ImageRequest.Builder(context)
                                     .data(entry.image.resourceInfo.getModel())
                                     .size(Size.ORIGINAL)
                                     .crossfade(true)
                                     .build(),
-                                error = painterResource(id = R.drawable.image_lost),
-                                fallback = painterResource(id = R.drawable.image_lost),
+                                error = errorPainter,
+                                fallback = errorPainter,
                                 contentScale = ContentScale.Crop,
                             )
                             Box(

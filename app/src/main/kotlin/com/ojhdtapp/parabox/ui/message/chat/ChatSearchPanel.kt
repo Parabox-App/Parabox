@@ -75,6 +75,7 @@ import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.common.EmptySearchResultItem
 import com.ojhdtapp.parabox.ui.common.MyFilterChip
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
@@ -650,7 +651,7 @@ private fun ChatSearchMessageItem(
             CommonAvatar(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
+                    .clip(LocalAvatarShape.current)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 model = CommonAvatarModel(
                     model = item.sender.avatar.getModel(),
@@ -807,7 +808,7 @@ private fun ChatSenderPickerDialog(
                             CommonAvatar(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(CircleShape)
+                                    .clip(LocalAvatarShape.current)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 model = CommonAvatarModel(
                                     model = contact.avatar.getModel(),

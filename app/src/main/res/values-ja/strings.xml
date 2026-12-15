@@ -588,6 +588,22 @@
     <string name="message_filter_extension_all">拡張機能</string>
     <string name="status_bar_blur_title">ステータスバーのぼかし</string>
     <string name="status_bar_blur_subtitle">ステータスバー領域に滑らかなグラデーションぼかしを有効にします</string>
+    <string name="setting_avatar_shape_title">アバターの形状</string>
+    <string name="setting_avatar_shape_sheet_subtitle">ホーム、チャット詳細、連絡先などのアバターに適用されます</string>
+    <string name="setting_avatar_shape_preview_group">グループ</string>
+    <string name="setting_avatar_shape_preview_contact">連絡先</string>
+    <string name="avatar_shape_circle">円形</string>
+    <string name="avatar_shape_square">角丸四角</string>
+    <string name="avatar_shape_oval">楕円</string>
+    <string name="avatar_shape_arch">アーチ</string>
+    <string name="avatar_shape_slanted">斜め四角</string>
+    <string name="avatar_shape_clover_4_leaf">クローバー</string>
+    <string name="avatar_shape_flower">フラワー</string>
+    <string name="avatar_shape_cookie_7_sided">7角クッキー</string>
+    <string name="avatar_shape_cookie_9_sided">9角クッキー</string>
+    <string name="avatar_shape_sunny">サニー</string>
+    <string name="avatar_shape_soft_burst">ソフトバースト</string>
+    <string name="avatar_shape_gem">ジェム</string>
     <string name="get_chat_filter_connection_des">%1$s 接続からのチャットのみ</string>
     <string name="chat_filter_by_connection">接続で絞り込み</string>
 
@@ -1523,4 +1539,14 @@
     <string name="setting_translation_models_downloading">ダウンロード中…</string>
     <string name="setting_translation_models_delete">削除</string>
     <string name="setting_translation_models_download">ダウンロード</string>
+    <string name="msg_no_media">メディアはありません</string>
+    <string name="msg_no_media_desc">このチャットで共有された写真や動画がここに表示されます</string>
+    <string name="msg_no_files_desc">このチャットで共有されたファイルがここに表示されます</string>
+    <string name="msg_no_members">メンバーはいません</string>
+    <string name="msg_no_members_desc">チャットのメンバーがここに表示されます</string>
+    <string name="msg_no_tags_hint">タグはまだありません</string>
+    <string name="msg_members_count">%1$d 人のメンバー</string>
+    <string name="disable_compact_drawer_title">サイドバーを無効化</string>
+    <string name="disable_compact_drawer_subtitle">小画面端末でサイドバーを非表示にする</string>
+    <string name="msg_image_load_failed">画像を読み込めませんでした</string>
 </resources>
