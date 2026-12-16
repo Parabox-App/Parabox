@@ -357,10 +357,12 @@ fun MessageItem(
                 horizontalAlignment = if (isSentByMe) Alignment.End else Alignment.Start
             ) {
                 var isMenuVisible by rememberSaveable { mutableStateOf(false) }
+                val isFavorited = messageWithSender.message.messageId in state.favoritedMessageIds
                 DisableSelection {
                     MessageDropdownMenu(
                         message = messageWithSender.message,
                         isVerified = isVerified,
+                        isFavorited = isFavorited,
                         isMenuVisible = isMenuVisible,
                         readOnly = readOnly,
                         enableTranslation = enableTranslation,

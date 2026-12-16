@@ -62,6 +62,7 @@ data class MessagePageState(
         val forwardState: ForwardState = ForwardState(),
         val translationsByMessageId: Map<Long, com.ojhdtapp.parabox.domain.service.translation.MessageTranslationUiState> = emptyMap(),
         val detectedLanguagesByMessageId: Map<Long, String> = emptyMap(),
+        val favoritedMessageIds: Set<Long> = emptySet(),
     )
 
     data class EditAreaState @OptIn(ExperimentalFoundationApi::class) constructor(

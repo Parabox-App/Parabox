@@ -210,4 +210,7 @@ sealed interface MessagePageEvent : UiEvent {
         val uid: String,
         val timestamp: Long,
     ) : MessagePageEvent
+    data class ToggleFavoriteMessage(val message: Message) : MessagePageEvent
+    data class BatchFavoriteMessages(val messages: List<Message>) : MessagePageEvent
+    data class UpdateFavoritedMessageIds(val messageIds: Set<Long>) : MessagePageEvent
 }

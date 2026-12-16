@@ -241,6 +241,7 @@ fun ChatInfoExtraPane(
     layoutType: LayoutType,
     previewerState: ImagePreviewerState,
     messageLazyPagingItems: LazyPagingItems<ChatPageUiModel>,
+    onOpenChatFavorites: (chatId: Long) -> Unit = {},
     onClose: () -> Unit,
     onEvent: (MessagePageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
@@ -265,8 +266,10 @@ fun ChatInfoExtraPane(
                 contactPagingDataFlow = viewModel.contactPagingDataFlow,
                 infoAreaState = state.chatDetail.infoAreaState,
                 transferTasksByResourceKey = state.chatDetail.transferTasksByResourceKey,
+                chatFavoriteCount = state.chatDetail.favoritedMessageIds.size,
                 previewerState = previewerState,
                 imageSnapshotList = state.chatDetail.imagePreviewerState.imageSnapshotList,
+                onOpenChatFavorites = onOpenChatFavorites,
                 onImageClick = { _, elementId ->
                     coroutineScope.launch {
                         refreshImageSnapshotList(

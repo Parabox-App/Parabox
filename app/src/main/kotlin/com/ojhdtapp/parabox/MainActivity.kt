@@ -483,6 +483,24 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
+                    fun openFavorites(
+                        initialCategory: String? = null,
+                        initialTagId: Long? = null,
+                        initialChatId: Long? = null,
+                    ) {
+                        val target = RootRoute.Favorites(
+                            initialCategory = initialCategory,
+                            initialTagId = initialTagId,
+                            initialChatId = initialChatId,
+                        )
+                        if (rootBackStack.lastOrNull() != target) {
+                            if (rootBackStack.lastOrNull() is RootRoute.Favorites) {
+                                rootBackStack.removeLastOrNull()
+                            }
+                            rootBackStack.add(target)
+                        }
+                    }
+
                     fun exitSettings() {
                         if (rootBackStack.size > 1) {
                             rootBackStack.removeLastOrNull()
@@ -654,6 +672,7 @@ class MainActivity : AppCompatActivity() {
                                         currentTab = currentRoute.tab,
                                         isAtTopLevel = currentRoute.isTopLevel,
                                         onSelectTab = ::selectMenuTab,
+                                        onOpenFavorites = { openFavorites() },
                                         onOpenSettings = { openSettings() },
                                     ) {
                                         NavDisplay(
@@ -741,6 +760,9 @@ class MainActivity : AppCompatActivity() {
                                                         layoutType = layoutType,
                                                         previewerState = previewerState,
                                                         messageLazyPagingItems = messageLazyPagingItems,
+                                                        onOpenChatFavorites = { chatId ->
+                                                            openFavorites(initialChatId = chatId)
+                                                        },
                                                         onClose = ::closeChatInfo,
                                                         onEvent = messagePageViewModel::sendEvent,
                                                         onMainSharedEvent = mainSharedViewModel::sendEvent,
@@ -874,6 +896,27 @@ class MainActivity : AppCompatActivity() {
                                     viewModel = settingPageViewModel,
                                     onExitSettings = ::exitSettings,
                                     onOpenGuide = guideModel::replay,
+                                )
+                            }
+
+                            entry<RootRoute.Favorites> { key ->
+                                val paneDirective = rememberAppPaneScaffoldDirective()
+                                val favLayoutType = paneDirective.toLayoutType()
+                                com.ojhdtapp.parabox.ui.favorite.FavoritePage(
+                                    modifier = Modifier.fillMaxSize(),
+                                    initialCategory = key.initialCategory,
+                                    initialTagId = key.initialTagId,
+                                    initialChatId = key.initialChatId,
+                                    layoutType = favLayoutType,
+                                    onNavigateBack = ::exitSettings,
+                                    onJumpToOriginal = { target ->
+                                        mainSharedViewModel.sendEvent(
+                                            MainSharedEvent.LoadMessage(
+                                                chat = target.chat,
+                                                scrollToMessageId = target.messageId,
+                                            )
+                                        )
+                                    },
                                 )
                             }
                         },

@@ -108,6 +108,7 @@ class MessagePageViewModel @Inject constructor(
     val messageForwardHelper: com.ojhdtapp.parabox.domain.service.forward.MessageForwardHelper,
     val entityExtractionEngine: com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine,
     val translationOrchestrator: com.ojhdtapp.parabox.domain.service.translation.MessageTranslationOrchestrator,
+    val favoriteRepository: com.ojhdtapp.parabox.domain.repository.FavoriteRepository,
 ) : BaseViewModel<MessagePageState, MessagePageEvent, MessagePageEffect>() {
 
     init {
@@ -145,6 +146,7 @@ class MessagePageViewModel @Inject constructor(
     private var activeFocusedChat: Chat? = null
     private var chatSyncJob: Job? = null
     private var chatTranslationsJob: Job? = null
+    private var chatFavoritesJob: Job? = null
     private var chatSearchJob: Job? = null
     private val lastChatSyncAtMs = ConcurrentHashMap<Long, Long>()
     private val historySyncController = com.ojhdtapp.parabox.ui.message.chat.ChatHistorySyncController()
@@ -667,6 +669,7 @@ class MessagePageViewModel @Inject constructor(
                 chatSearchJob = null
                 loadSubChatsForCompiledChat(event.chat)
                 observeTranslationsForChat(event.chat)
+                observeFavoritesForChat(event.chat)
                 event.scrollToMessageId?.let { targetMsgId ->
                     viewModelScope.launch(Dispatchers.IO) {
                         val msgRes = getMessage.byId(targetMsgId)
@@ -2382,6 +2385,73 @@ class MessagePageViewModel @Inject constructor(
                         chatSearchState = MessagePageState.ChatSearchState(isActive = false),
                     )
                 )
+            }
+
+            is MessagePageEvent.ToggleFavoriteMessage -> {
+                val msg = event.message
+                val alreadyFavorited = msg.messageId in state.chatDetail.favoritedMessageIds
+                val currentChat = state.chatDetail.chat
+                viewModelScope.launch(Dispatchers.IO) {
+                    if (alreadyFavorited) {
+                        favoriteRepository.removeFavoriteByMessageId(msg.messageId)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.favorite_removed_toast),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    } else {
+                        favoriteRepository.addFavorite(msg, currentChat)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.favorite_saved_toast),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+                state
+            }
+
+            is MessagePageEvent.BatchFavoriteMessages -> {
+                val messages = event.messages
+                val currentChat = state.chatDetail.chat
+                if (messages.isNotEmpty()) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val saved = favoriteRepository.addFavorites(messages, currentChat)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.favorite_batch_saved_toast, saved.size),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        selectedMessageList = emptyList(),
+                    )
+                )
+            }
+
+            is MessagePageEvent.UpdateFavoritedMessageIds -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        favoritedMessageIds = event.messageIds,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun observeFavoritesForChat(chat: Chat) {
+        chatFavoritesJob?.cancel()
+        chatFavoritesJob = viewModelScope.launch(Dispatchers.IO) {
+            favoriteRepository.observeFavoritedMessageIdsByChat(chat.chatId).collect { ids ->
+                sendEvent(MessagePageEvent.UpdateFavoritedMessageIds(ids))
             }
         }
     }

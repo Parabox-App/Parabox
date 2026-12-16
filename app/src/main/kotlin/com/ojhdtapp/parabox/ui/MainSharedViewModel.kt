@@ -27,6 +27,7 @@ import com.ojhdtapp.parabox.ui.base.BaseViewModel
 import com.ojhdtapp.parabox.ui.base.UiEffect
 import com.ojhdtapp.parabox.ui.theme.AppFont
 import com.ojhdtapp.parabox.ui.theme.AvatarShape
+import com.ojhdtapp.parabox.ui.theme.ChineseFont
 import com.ojhdtapp.parabox.ui.theme.Theme
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo
 import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxConnectionStatus
@@ -1361,6 +1362,13 @@ class MainSharedViewModel @Inject constructor(
         }
     }
 
+    val favoriteCount: StateFlow<Int> = appDatabase.favoriteDao.observeTotalCount()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = 0,
+        )
+
     val messageBadgeNum: StateFlow<Int> = context.dataStore.data
         .map { it[DataStoreKeys.MESSAGE_BADGE_NUM] ?: 0 }
         .distinctUntilChanged()
@@ -1476,6 +1484,7 @@ class MainSharedViewModel @Inject constructor(
                     darkMode = it[DataStoreKeys.SETTINGS_DARK_MODE]?.let { ord -> DataStoreKeys.DarkMode.fromOrdinal(ord) }
                         ?: DataStoreKeys.DarkMode.FOLLOW_SYSTEM,
                     appFont = AppFont.fromKey(it[DataStoreKeys.SETTINGS_FONT_FAMILY]),
+                    chineseFont = ChineseFont.fromKey(it[DataStoreKeys.SETTINGS_CHINESE_FONT_FAMILY]),
                     avatarShape = AvatarShape.fromKey(it[DataStoreKeys.SETTINGS_AVATAR_SHAPE]),
                 )
             }

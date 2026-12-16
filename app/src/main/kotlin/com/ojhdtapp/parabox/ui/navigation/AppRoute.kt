@@ -17,6 +17,13 @@ sealed interface RootRoute : NavKey {
 
     @Serializable
     data class Settings(val initialCategory: Setting? = null) : RootRoute
+
+    @Serializable
+    data class Favorites(
+        val initialCategory: String? = null,
+        val initialTagId: Long? = null,
+        val initialChatId: Long? = null,
+    ) : RootRoute
 }
 
 /**

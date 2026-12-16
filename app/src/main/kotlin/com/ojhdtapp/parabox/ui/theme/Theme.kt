@@ -20,6 +20,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -508,8 +509,18 @@ fun AppTheme(
         }
     }
     val avatarShape = mainSharedState.datastore.avatarShape.toComposeShape()
-    val typography = remember(mainSharedState.datastore.appFont) {
-        appTypography(mainSharedState.datastore.appFont)
+    val isHkChineseLocale = LocalConfiguration.current.isTraditionalChineseHk()
+    val typography = remember(
+        mainSharedState.datastore.appFont,
+        mainSharedState.datastore.chineseFont,
+        isHkChineseLocale,
+    ) {
+        appTypography(
+            context = context,
+            appFont = mainSharedState.datastore.appFont,
+            chineseFont = mainSharedState.datastore.chineseFont,
+            isHkChineseLocale = isHkChineseLocale,
+        )
     }
     CompositionLocalProvider(
         LocalDarkTheme provides resolvedDarkTheme,
@@ -529,6 +540,7 @@ private data class DarkDynamicThemePrefs(
     val selectedTheme: Theme = Theme.WILLOW,
     val customMonetSeed: Int? = null,
     val appFont: AppFont = AppFont.GOOGLE_SANS,
+    val chineseFont: ChineseFont = ChineseFont.SYSTEM_DEFAULT,
 )
 
 /**
@@ -559,11 +571,12 @@ fun ParaboxDarkDynamicTheme(
                     null
                 }
                 val appFont = AppFont.fromKey(prefs[DataStoreKeys.SETTINGS_FONT_FAMILY])
-                DarkDynamicThemePrefs(dynamic, theme, bgSeed, appFont)
+                val chineseFont = ChineseFont.fromKey(prefs[DataStoreKeys.SETTINGS_CHINESE_FONT_FAMILY])
+                DarkDynamicThemePrefs(dynamic, theme, bgSeed, appFont, chineseFont)
             }
     }
     val themePrefs by prefsFlow.collectAsState(initial = DarkDynamicThemePrefs())
-    val (enableDynamicColor, selectedTheme, customMonetSeed, appFont) = themePrefs
+    val (enableDynamicColor, selectedTheme, customMonetSeed, appFont, chineseFont) = themePrefs
     val customMonetColors = remember(customMonetSeed) {
         customMonetSeed?.let { seed ->
             MonetThemeGenerator.generateColorScheme(seedColor = seed, isDark = true)
@@ -581,8 +594,14 @@ fun ParaboxDarkDynamicTheme(
             Theme.WATER -> WaterDarkThemeColors
         }
     }
-    val typography = remember(appFont) {
-        appTypography(appFont)
+    val isHkChineseLocale = LocalConfiguration.current.isTraditionalChineseHk()
+    val typography = remember(appFont, chineseFont, isHkChineseLocale) {
+        appTypography(
+            context = context,
+            appFont = appFont,
+            chineseFont = chineseFont,
+            isHkChineseLocale = isHkChineseLocale,
+        )
     }
     CompositionLocalProvider(LocalDarkTheme provides true) {
         MaterialExpressiveTheme(

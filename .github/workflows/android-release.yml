@@ -108,7 +108,11 @@ jobs:
 
       - name: Install cargo-ndk
         if: env.SKIP_PUBLISH != 'true'
-        uses: taiki-e/install-action@cargo-ndk
+        run: |
+          set -euo pipefail
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install --locked cargo-ndk
+          fi
 
       - name: Build WhatsApp native JNI libraries
         if: env.SKIP_PUBLISH != 'true'
@@ -116,7 +120,8 @@ jobs:
           BUILD_ALL_ABIS: '1'
         run: |
           set -euo pipefail
-          ./extensionWhatsapp/scripts/build_native.sh
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash ./extensionWhatsapp/scripts/build_native.sh
 
       - name: Build release APKs and Play App Bundle
         if: env.SKIP_PUBLISH != 'true'

@@ -14,11 +14,13 @@ import com.ojhdtapp.parabox.data.local.DatabaseBackup
 import com.ojhdtapp.parabox.data.repository.ChatRepositoryImpl
 import com.ojhdtapp.parabox.data.repository.ConnectionInfoRepositoryImpl
 import com.ojhdtapp.parabox.data.repository.ContactRepositoryImpl
+import com.ojhdtapp.parabox.data.repository.FavoriteRepositoryImpl
 import com.ojhdtapp.parabox.data.repository.MessageRepositoryImpl
 import com.ojhdtapp.parabox.domain.cloud.KtorCloudServiceImpl
 import com.ojhdtapp.parabox.domain.repository.ChatRepository
 import com.ojhdtapp.parabox.domain.repository.ConnectionInfoRepository
 import com.ojhdtapp.parabox.domain.repository.ContactRepository
+import com.ojhdtapp.parabox.domain.repository.FavoriteRepository
 import com.ojhdtapp.parabox.domain.repository.MainRepository
 import com.ojhdtapp.parabox.domain.repository.MessageRepository
 import com.ojhdtapp.parabox.domain.service.automation.AutomationEngine
@@ -243,4 +245,14 @@ object AppModule {
     @Singleton
     fun provideEntityExtractionEngine(): com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine =
         com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine()
+
+    @Provides
+    @Singleton
+    fun provideFavoriteRepository(
+        @ApplicationContext applicationContext: Context,
+        database: AppDatabase,
+    ): FavoriteRepository = FavoriteRepositoryImpl(
+        context = applicationContext,
+        db = database,
+    )
 }

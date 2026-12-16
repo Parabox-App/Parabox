@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -111,9 +112,12 @@ import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
 import com.ojhdtapp.parabox.ui.theme.AppFont
 import com.ojhdtapp.parabox.ui.theme.AvatarShape
+import com.ojhdtapp.parabox.ui.theme.ChineseFont
+import com.ojhdtapp.parabox.ui.theme.FlavorFonts
 import com.ojhdtapp.parabox.ui.theme.MorphPolygonShape
 import com.ojhdtapp.parabox.ui.theme.Theme
 import com.ojhdtapp.parabox.ui.theme.applyAppNightMode
+import com.ojhdtapp.parabox.ui.theme.isTraditionalChineseHk
 import me.saket.cascade.CascadeDropdownMenu
 
 @Composable
@@ -385,6 +389,65 @@ private fun Content(
                     position = SettingGroupPosition.MIDDLE,
                 ) {
                     showFontMenu = true
+                }
+            }
+        }
+        item {
+            val showChineseFontOption = FlavorFonts.isMtrSungSupported &&
+                LocalConfiguration.current.isTraditionalChineseHk()
+            AnimatedVisibility(
+                visible = showChineseFontOption,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                Box {
+                    var showChineseFontMenu by remember { mutableStateOf(false) }
+                    val currentChineseFont = mainSharedState.datastore.chineseFont
+                    CascadeDropdownMenu(
+                        expanded = showChineseFontMenu,
+                        onDismissRequest = { showChineseFontMenu = false },
+                        offset = DpOffset(16.dp, 0.dp),
+                        properties = PopupProperties(
+                            dismissOnBackPress = true,
+                            dismissOnClickOutside = true,
+                            focusable = true,
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        ChineseFont.entries.forEach { font ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(id = font.nameResId),
+                                        fontFamily = font.previewFontFamily,
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (font == currentChineseFont) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null)
+                                    }
+                                },
+                                onClick = {
+                                    onMainSharedEvent(
+                                        MainSharedEvent.UpdateSettingString(
+                                            DataStoreKeys.SETTINGS_CHINESE_FONT_FAMILY,
+                                            font.key,
+                                        )
+                                    )
+                                    showChineseFontMenu = false
+                                },
+                            )
+                        }
+                    }
+                    SettingItem(
+                        title = stringResource(id = R.string.setting_chinese_font_title),
+                        subTitle = stringResource(id = currentChineseFont.nameResId),
+                        selected = false,
+                        layoutType = layoutType,
+                        position = SettingGroupPosition.MIDDLE,
+                    ) {
+                        showChineseFontMenu = true
+                    }
                 }
             }
         }

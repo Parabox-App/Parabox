@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Forward
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
@@ -251,6 +252,20 @@ fun NormalChatTopBar(
                             }
                         }
                         if (chatDetail.selectedMessageList.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    onEvent(
+                                        MessagePageEvent.BatchFavoriteMessages(
+                                            messages = chatDetail.selectedMessageList,
+                                        )
+                                    )
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.BookmarkAdd,
+                                    contentDescription = stringResource(R.string.favorite_action_batch_save),
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     onEvent(

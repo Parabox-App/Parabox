@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuOpen
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
@@ -124,8 +125,10 @@ fun MenuNavigationDrawerContent(
     modifier: Modifier = Modifier,
     currentTab: MenuTab,
     unreadCount: Int,
+    favoriteCount: Int = 0,
     navigationType: MenuNavigationType,
     onSelectTab: (MenuTab) -> Unit,
+    onOpenFavorites: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onEvent: (event: MenuPageEvent) -> Unit,
 ) {
@@ -270,6 +273,52 @@ fun MenuNavigationDrawerContent(
         colors = drawerItemColors,
         icon = {
             Icon(
+                imageVector = Icons.Outlined.Bookmarks,
+                contentDescription = stringResource(id = R.string.favorites_title),
+            )
+        },
+        label = {
+            Text(
+                text = stringResource(id = R.string.favorites_title),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        badge = if (favoriteCount > 0) {
+            {
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                ) {
+                    Text(
+                        text = if (favoriteCount > 99) "99+" else "$favoriteCount",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        selected = false,
+        onClick = {
+            onEvent(MenuPageEvent.OnDrawerItemClicked(false))
+            onOpenFavorites()
+        },
+    )
+    NavigationDrawerItem(
+        modifier = Modifier
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .height(56.dp),
+        shape = CircleShape,
+        colors = drawerItemColors,
+        icon = {
+            Icon(
                 imageVector = Icons.Outlined.Settings,
                 contentDescription = stringResource(id = R.string.settings),
             )
@@ -298,7 +347,9 @@ fun MenuNavigationRail(
     modifier: Modifier = Modifier,
     currentTab: MenuTab,
     unreadCount: Int,
+    favoriteCount: Int = 0,
     onSelectTab: (MenuTab) -> Unit,
+    onOpenFavorites: () -> Unit = {},
     onEvent: (event: MenuPageEvent) -> Unit,
 ) {
     NavigationRail(
@@ -366,6 +417,34 @@ fun MenuNavigationRail(
                     imageVector = if (currentTab == MenuTab.Contact) Icons.Default.Contacts else Icons.Outlined.Contacts,
                     contentDescription = stringResource(id = R.string.contact_person),
                 )
+            },
+            label = null,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(
+            modifier = Modifier.width(32.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        NavigationRailItem(
+            selected = false,
+            onClick = onOpenFavorites,
+            icon = {
+                BadgedBox(badge = {
+                    if (favoriteCount > 0) {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        ) {
+                            Text(text = if (favoriteCount > 99) "99+" else "$favoriteCount")
+                        }
+                    }
+                }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Bookmarks,
+                        contentDescription = stringResource(id = R.string.favorites_title),
+                    )
+                }
             },
             label = null,
         )

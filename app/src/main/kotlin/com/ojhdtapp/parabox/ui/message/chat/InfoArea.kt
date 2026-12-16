@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -174,11 +175,13 @@ fun InfoArea(
     contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
     infoAreaState: MessagePageState.InfoAreaState,
     transferTasksByResourceKey: Map<String, TransferTaskEntity> = emptyMap(),
+    chatFavoriteCount: Int = 0,
     previewerState: ImagePreviewerState,
     imageSnapshotList: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>,
     onImageClick: (indexOfSnapshot: Int, elementId: Long) -> Unit,
     onLazyGridEndReached: () -> Unit,
     onShowContactDetail: (contactWithExtensionInfo: ContactWithExtensionInfo) -> Unit,
+    onOpenChatFavorites: (chatId: Long) -> Unit = { },
     onClose: () -> Unit = { },
     onEvent: (MessagePageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit = { },
@@ -292,6 +295,8 @@ fun InfoArea(
                 0 -> {
                     InfoSettingArea(
                         infoAreaState = infoAreaState,
+                        chatFavoriteCount = chatFavoriteCount,
+                        onOpenChatFavorites = onOpenChatFavorites,
                         onEvent = onEvent,
                         onMainSharedEvent = onMainSharedEvent,
                     )
@@ -356,6 +361,8 @@ fun InfoArea(
 fun InfoSettingArea(
     modifier: Modifier = Modifier,
     infoAreaState: MessagePageState.InfoAreaState,
+    chatFavoriteCount: Int = 0,
+    onOpenChatFavorites: (chatId: Long) -> Unit = { },
     onEvent: (MessagePageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit = { },
 ) {
@@ -382,6 +389,23 @@ fun InfoSettingArea(
                 chat = chat,
                 containerColor = cardColor,
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            SettingItem(
+                title = stringResource(R.string.favorite_chat_saved_entry),
+                subTitle = stringResource(R.string.favorite_chat_saved_count, chatFavoriteCount),
+                leadingIcon = {
+                    InfoSettingIconBadge(
+                        icon = Icons.Outlined.Bookmarks,
+                        active = chatFavoriteCount > 0,
+                    )
+                },
+                selected = false,
+                layoutType = LayoutType.NORMAL,
+                position = SettingGroupPosition.SINGLE,
+                containerColor = cardColor,
+            ) {
+                onOpenChatFavorites(chat.chatId)
+            }
         }
 
         // Notification section
