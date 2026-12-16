@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.domain.model.RecentQuery
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
 import com.ojhdtapp.parabox.domain.model.filter.MessageFilter
 import com.ojhdtapp.parabox.ui.base.UiState
+import com.ojhdtapp.parabox.ui.theme.AppFont
 import com.ojhdtapp.parabox.ui.theme.AvatarShape
 import com.ojhdtapp.parabox.ui.theme.Theme
 
@@ -66,6 +67,7 @@ data class MainSharedState(
         val enableForegroundNotification: Boolean = false,
         val theme: Theme = Theme.WILLOW,
         val darkMode: DataStoreKeys.DarkMode = DataStoreKeys.DarkMode.FOLLOW_SYSTEM,
+        val appFont: AppFont = AppFont.GOOGLE_SANS,
         val avatarShape: AvatarShape = AvatarShape.CIRCLE,
     )
     data class Search(

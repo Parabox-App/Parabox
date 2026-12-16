@@ -5,8 +5,10 @@ import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.insert
+import androidx.compose.ui.text.TextRange
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -22,6 +24,8 @@ import com.ojhdtapp.parabox.core.util.PlacesSearchService
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.buildFileName
 import com.ojhdtapp.parabox.domain.model.Chat
+import com.ojhdtapp.parabox.domain.model.ChatDraft
+import com.ojhdtapp.parabox.domain.model.ChatDraftHelper
 import com.ojhdtapp.parabox.domain.model.ChatWithLatestMessage
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.model.Contact
@@ -55,9 +59,12 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -143,6 +150,146 @@ class MessagePageViewModel @Inject constructor(
     private val historySyncController = com.ojhdtapp.parabox.ui.message.chat.ChatHistorySyncController()
     private val historySyncJobs = ConcurrentHashMap<Long, Job>()
 
+    private data class HydratedChatDraft(
+        val text: String,
+        val quoteReply: ChatPageUiModel.MessageWithSender?,
+        val atMentions: List<Contact>,
+    )
+
+    private val draftCache = ConcurrentHashMap<Long, HydratedChatDraft>()
+    private val draftPersistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var draftSaveJob: Job? = null
+    private var draftLoadJob: Job? = null
+    @Volatile
+    private var hydratedDraftChatId: Long? = null
+
+    fun onDraftInputChanged(chatId: Long) {
+        val detail = uiState.value.chatDetail
+        if (detail.chat?.chatId != chatId) return
+        val edit = detail.editAreaState
+        val text = edit.input.text.toString()
+        val quote = edit.chosenQuoteReply
+        val mentions = edit.pendingAtMentions
+        if (hydratedDraftChatId != chatId) {
+            if (!ChatDraftHelper.isEmptyDraft(text, quote?.message?.messageId)) {
+                draftLoadJob?.cancel()
+                draftLoadJob = null
+                hydratedDraftChatId = chatId
+            } else {
+                return
+            }
+        }
+        persistDraftSnapshot(
+            chatId = chatId,
+            text = text,
+            quoteReply = quote,
+            atMentions = mentions,
+            immediate = false,
+        )
+    }
+
+    fun flushCurrentDraft() {
+        val detail = uiState.value.chatDetail
+        val chatId = detail.chat?.chatId ?: return
+        if (hydratedDraftChatId != chatId) return
+        val edit = detail.editAreaState
+        persistDraftSnapshot(
+            chatId = chatId,
+            text = edit.input.text.toString(),
+            quoteReply = edit.chosenQuoteReply,
+            atMentions = edit.pendingAtMentions,
+            immediate = true,
+        )
+    }
+
+    private fun buildChatDraft(
+        chatId: Long,
+        text: String,
+        quoteReply: ChatPageUiModel.MessageWithSender?,
+        atMentions: List<Contact>,
+    ): ChatDraft {
+        val quotePreview = quoteReply?.message?.let { msg ->
+            val raw = if (msg.contents.size > 1) {
+                msg.contents.joinToString(" ") { it.contentToString() }
+            } else {
+                msg.contentString
+            }
+            ChatDraftHelper.formatPreviewText(raw)
+        }
+        return ChatDraft(
+            chatId = chatId,
+            text = text,
+            quoteReplyMessageId = quoteReply?.message?.messageId,
+            quoteReplySenderName = quoteReply?.sender?.name?.takeIf { it.isNotBlank() },
+            quoteReplyPreview = quotePreview?.takeIf { it.isNotBlank() },
+            atMentions = ChatDraftHelper.toDraftAtMentions(text, atMentions),
+            updatedAt = System.currentTimeMillis(),
+        )
+    }
+
+    private fun persistDraftSnapshot(
+        chatId: Long,
+        text: String,
+        quoteReply: ChatPageUiModel.MessageWithSender?,
+        atMentions: List<Contact>,
+        immediate: Boolean,
+    ) {
+        val prunedMentions = ChatDraftHelper.pruneMentions(text, atMentions)
+        if (ChatDraftHelper.isEmptyDraft(text, quoteReply?.message?.messageId)) {
+            draftCache.remove(chatId)
+        } else {
+            draftCache[chatId] = HydratedChatDraft(
+                text = text,
+                quoteReply = quoteReply,
+                atMentions = prunedMentions,
+            )
+        }
+        draftSaveJob?.cancel()
+        draftSaveJob = null
+        val draft = buildChatDraft(chatId, text, quoteReply, prunedMentions)
+        if (immediate) {
+            draftPersistScope.launch {
+                runCatching {
+                    if (draft.isEmpty) {
+                        getChat.repository.clearDraft(chatId)
+                    } else {
+                        getChat.repository.saveDraft(draft)
+                    }
+                }.onFailure { err ->
+                    Log.w("parabox", "Failed to flush draft for chat=$chatId", err)
+                }
+            }
+        } else {
+            draftSaveJob = viewModelScope.launch {
+                delay(DRAFT_SAVE_DEBOUNCE_MS)
+                withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching {
+                        if (draft.isEmpty) {
+                            getChat.repository.clearDraft(chatId)
+                        } else {
+                            getChat.repository.saveDraft(draft)
+                        }
+                    }.onFailure { err ->
+                        Log.w("parabox", "Failed to save draft for chat=$chatId", err)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun clearDraftForChat(chatId: Long) {
+        draftSaveJob?.cancel()
+        draftSaveJob = null
+        draftCache.remove(chatId)
+        draftPersistScope.launch {
+            runCatching {
+                getChat.repository.clearDraft(chatId)
+            }.onFailure { err ->
+                Log.w("parabox", "Failed to clear draft for chat=$chatId", err)
+            }
+        }
+    }
+
     fun onChatFocusEnter(chat: Chat, forceSync: Boolean = false) {
         val previous = activeFocusedChat
         if (previous != null && previous.chatId != chat.chatId) {
@@ -183,6 +330,7 @@ class MessagePageViewModel @Inject constructor(
     }
 
     fun onChatFocusExit(chat: Chat) {
+        flushCurrentDraft()
         if (activeFocusedChat?.chatId != chat.chatId) return
         activeFocusedChat = null
         chatSyncJob?.cancel()
@@ -369,6 +517,9 @@ class MessagePageViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        flushCurrentDraft()
+        draftSaveJob?.cancel()
+        draftLoadJob?.cancel()
         activeFocusedChat?.let { focused ->
             findConnectionSuccess(focused.extensionId)?.notifyChatFocus(focused.uid, opened = false)
         }
@@ -386,6 +537,7 @@ class MessagePageViewModel @Inject constructor(
         private const val CHAT_ENTRY_SYNC_DEBOUNCE_MS = 3_000L
         private const val MAX_GAP_HEAL_CHAIN_ROUNDS = 3
         private const val GAP_HEAL_CHAIN_MIN_BATCH = 15
+        private const val DRAFT_SAVE_DEBOUNCE_MS = 350L
     }
 
     private val chatUpdates = ChatUpdateHandler(context, updateChat, viewModelScope, ::sendEffect)
@@ -411,6 +563,49 @@ class MessagePageViewModel @Inject constructor(
                 state.copy(
                     editingChatTags = event.obj
                 )
+            }
+
+            is MessagePageEvent.UpdateChatBasicInfo -> {
+                val trimmedName = event.name.trim()
+                if (trimmedName.isEmpty()) return state
+                val resolvedAvatar = withContext(Dispatchers.IO) {
+                    if (event.customAvatarSourceUri != null) {
+                        com.ojhdtapp.parabox.ui.message.chat.ChatOriginalAvatarStore.saveOriginalAvatarIfAbsent(
+                            context = context,
+                            chatId = event.chatId,
+                            originalAvatar = event.oldAvatar,
+                        )
+                        val persisted = persistChatAvatar(event.chatId, event.customAvatarSourceUri)
+                        if (persisted != null) {
+                            ParaboxResourceInfo.ParaboxLocalInfo.UriLocalInfo(persisted)
+                        } else {
+                            event.avatar
+                        }
+                    } else {
+                        event.avatar
+                    }
+                }
+                val succeeded = withContext(Dispatchers.IO) {
+                    updateChat.basicInfo(event.chatId, trimmedName, resolvedAvatar)
+                }
+                if (succeeded) {
+                    sendEffect(
+                        MessagePageEffect.ShowSnackBar(
+                            message = context.getString(R.string.msg_action_succeeded),
+                            label = context.getString(R.string.cancel),
+                            callback = {
+                                viewModelScope.launch(Dispatchers.IO) {
+                                    if (!updateChat.basicInfo(event.chatId, event.oldName, event.oldAvatar)) {
+                                        sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_action_failed)))
+                                    }
+                                }
+                            },
+                        )
+                    )
+                } else {
+                    sendEffect(MessagePageEffect.ShowSnackBar(context.getString(R.string.msg_action_failed)))
+                }
+                state
             }
 
             is MessagePageEvent.AddOrRemoveSelectedChatFilter -> {
@@ -452,6 +647,19 @@ class MessagePageViewModel @Inject constructor(
             }
 
             is MessagePageEvent.LoadMessage -> {
+                val prevChatId = state.chatDetail.chat?.chatId
+                if (prevChatId != null && hydratedDraftChatId == prevChatId) {
+                    val prevEdit = state.chatDetail.editAreaState
+                    persistDraftSnapshot(
+                        chatId = prevChatId,
+                        text = prevEdit.input.text.toString(),
+                        quoteReply = prevEdit.chosenQuoteReply,
+                        atMentions = prevEdit.pendingAtMentions,
+                        immediate = true,
+                    )
+                }
+                draftLoadJob?.cancel()
+                draftLoadJob = null
                 if (state.chatDetail.infoAreaState.expanded) {
                     cancelRealTimeChatCollection()
                 }
@@ -482,14 +690,94 @@ class MessagePageViewModel @Inject constructor(
                         )
                     }
                 }
+                val targetChatId = event.chat.chatId
+                val cachedDraft = draftCache[targetChatId]
+                val initialEditAreaState = if (cachedDraft != null) {
+                    hydratedDraftChatId = targetChatId
+                    MessagePageState.EditAreaState(
+                        input = TextFieldState(
+                            initialText = cachedDraft.text,
+                            initialSelection = TextRange(cachedDraft.text.length),
+                        ),
+                        pendingAtMentions = cachedDraft.atMentions,
+                        chosenQuoteReply = cachedDraft.quoteReply,
+                        iconShrink = cachedDraft.text.length > 6,
+                        memeList = refreshMemeList(),
+                    )
+                } else {
+                    hydratedDraftChatId = null
+                    draftLoadJob = viewModelScope.launch(Dispatchers.IO) {
+                        val saved = runCatching { getChat.repository.getDraft(targetChatId) }.getOrNull()
+                        if (saved == null || saved.isEmpty) {
+                            if (uiState.value.chatDetail.chat?.chatId == targetChatId) {
+                                hydratedDraftChatId = targetChatId
+                            }
+                            return@launch
+                        }
+                        val quoteReply = saved.quoteReplyMessageId?.let { msgId ->
+                            runCatching { getChat.repository.resolveQuoteReply(msgId) }.getOrNull()
+                        }
+                        val mentions = runCatching {
+                            getChat.repository.resolveAtMentions(saved.text, saved.atMentions)
+                        }.getOrDefault(emptyList())
+                        if (ChatDraftHelper.isEmptyDraft(saved.text, quoteReply?.message?.messageId)) {
+                            runCatching { getChat.repository.clearDraft(targetChatId) }
+                            if (uiState.value.chatDetail.chat?.chatId == targetChatId) {
+                                hydratedDraftChatId = targetChatId
+                            }
+                            return@launch
+                        }
+                        draftCache[targetChatId] = HydratedChatDraft(
+                            text = saved.text,
+                            quoteReply = quoteReply,
+                            atMentions = mentions,
+                        )
+                        sendEvent(
+                            MessagePageEvent.ApplyRestoredDraft(
+                                chatId = targetChatId,
+                                text = saved.text,
+                                quoteReply = quoteReply,
+                                atMentions = mentions,
+                            )
+                        )
+                    }
+                    MessagePageState.EditAreaState(
+                        memeList = refreshMemeList(),
+                    )
+                }
                 return state.copy(
                     chatDetail = MessagePageState.ChatDetail(
                         chat = event.chat,
-                        editAreaState = MessagePageState.EditAreaState(
-                            memeList = refreshMemeList()
-                        ),
+                        editAreaState = initialEditAreaState,
                         historySyncState = historySyncController.getStatus(event.chat.chatId),
                         detectedLanguagesByMessageId = translationOrchestrator.detectedLanguages.value,
+                    )
+                )
+            }
+
+            is MessagePageEvent.ApplyRestoredDraft -> {
+                if (state.chatDetail.chat?.chatId != event.chatId) return state
+                val currentEdit = state.chatDetail.editAreaState
+                if (!ChatDraftHelper.isEmptyDraft(
+                        currentEdit.input.text.toString(),
+                        currentEdit.chosenQuoteReply?.message?.messageId,
+                    )
+                ) {
+                    hydratedDraftChatId = event.chatId
+                    return state
+                }
+                hydratedDraftChatId = event.chatId
+                return state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = currentEdit.copy(
+                            input = TextFieldState(
+                                initialText = event.text,
+                                initialSelection = TextRange(event.text.length),
+                            ),
+                            pendingAtMentions = event.atMentions,
+                            chosenQuoteReply = event.quoteReply,
+                            iconShrink = event.text.length > 6,
+                        )
                     )
                 )
             }
@@ -1266,6 +1554,7 @@ class MessagePageViewModel @Inject constructor(
                 state.chatDetail.editAreaState.input.edit {
                     delete(0, length)
                 }
+                currentChat?.chatId?.let { clearDraftForChat(it) }
                 dispatchSendMessage(sendMessage = sendMessage, targetChat = targetChat, existingMessageId = null)
                 state.copy(
                     chatDetail = state.chatDetail.copy(
@@ -3083,4 +3372,23 @@ class MessagePageViewModel @Inject constructor(
             .flatMapLatest { getChat(it.selectedChatFilterLists) }.cachedIn(viewModelScope)
     val pinnedChatPagingDataFlow: Flow<PagingData<Chat>> =
         getChat.pinned().cachedIn(viewModelScope)
+
+    private fun persistChatAvatar(chatId: Long, sourceUri: Uri): Uri? {
+        return runCatching {
+            val dir = java.io.File(context.filesDir, "chat_avatars").apply { mkdirs() }
+            val destFile = java.io.File(dir, "chat_avatar_${chatId}_${System.currentTimeMillis()}.jpg")
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                destFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            if (destFile.length() <= 0L) {
+                destFile.delete()
+                return null
+            }
+            destFile.toUri()
+        }.onFailure {
+            Log.e("parabox", "Failed to persist chat avatar for chatId=$chatId", it)
+        }.getOrNull()
+    }
 }

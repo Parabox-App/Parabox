@@ -91,8 +91,32 @@ jobs:
         if: env.SKIP_PUBLISH != 'true'
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: 'platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;${{ env.BUILD_TOOLS_VERSION }}'
+          packages: 'platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;${{ env.BUILD_TOOLS_VERSION }} ndk;27.2.12479018'
           log-accepted-android-sdk-licenses: 'false'
+
+      - name: Set up Rust toolchain for WhatsApp native library
+        if: env.SKIP_PUBLISH != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Cache Rust build for WhatsApp extension
+        if: env.SKIP_PUBLISH != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: extensionWhatsapp/native -> target
+
+      - name: Install cargo-ndk
+        if: env.SKIP_PUBLISH != 'true'
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Build WhatsApp native JNI libraries
+        if: env.SKIP_PUBLISH != 'true'
+        env:
+          BUILD_ALL_ABIS: '1'
+        run: |
+          set -euo pipefail
+          ./extensionWhatsapp/scripts/build_native.sh
 
       - name: Build release APKs and Play App Bundle
         if: env.SKIP_PUBLISH != 'true'
@@ -103,10 +127,10 @@ jobs:
             test -x "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/$tool"
           done
           version_args=("-PparaboxReleaseVersionCode=$VERSION_CODE" "-PparaboxReleaseVersionName=$VERSION_NAME")
-          ./gradlew --no-daemon :app:assembleStandardRelease :extensionTdlib:assembleRelease "${version_args[@]}"
+          ./gradlew --no-daemon :app:assembleStandardRelease :extensionTdlib:assembleRelease :extensionWhatsapp:assembleRelease "${version_args[@]}"
           ./gradlew --no-daemon :app:bundlePlayRelease -PparaboxPlayBundle=true "${version_args[@]}"
 
-      - name: Sign and verify six APKs
+      - name: Sign and verify nine APKs
         if: env.SKIP_PUBLISH != 'true'
         env:
           APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
@@ -117,6 +141,10 @@ jobs:
           TDLIB_KEYSTORE_PASSWORD: ${{ secrets.TDLIB_KEYSTORE_PASSWORD }}
           TDLIB_KEY_ALIAS: ${{ secrets.TDLIB_KEY_ALIAS }}
           TDLIB_KEY_PASSWORD: ${{ secrets.TDLIB_KEY_PASSWORD }}
+          WHATSAPP_KEYSTORE_BASE64: ${{ secrets.WHATSAPP_KEYSTORE_BASE64 }}
+          WHATSAPP_KEYSTORE_PASSWORD: ${{ secrets.WHATSAPP_KEYSTORE_PASSWORD }}
+          WHATSAPP_KEY_ALIAS: ${{ secrets.WHATSAPP_KEY_ALIAS }}
+          WHATSAPP_KEY_PASSWORD: ${{ secrets.WHATSAPP_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
@@ -166,6 +194,7 @@ jobs:
 
           sign_module app Parabox APP com.ojhdtapp.parabox standard
           sign_module extensionTdlib Parabox-TDLib TDLIB com.ojhdt.parabox.extension.tdlib
+          sign_module extensionWhatsapp Parabox-WhatsApp WHATSAPP com.ojhdt.parabox.extension.whatsapp
           (cd release-assets && sha256sum -- *.apk > SHA256SUMS.txt)
 
       - name: Sign Play App Bundle with the upload key

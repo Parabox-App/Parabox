@@ -3,45 +3,37 @@ package com.ojhdt.parabox.extension.demo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
-import com.ojhdt.parabox.extension.demo.ui.theme.ParaboxTheme
+import com.ojhdt.parabox.extension.ui.components.ExtensionHeroInfo
+import com.ojhdt.parabox.extension.ui.components.ExtensionHomeScaffold
+import com.ojhdt.parabox.extension.ui.theme.ExtensionBrand
+import com.ojhdt.parabox.extension.ui.theme.ParaboxExtensionExpressiveTheme
+import com.ojhdt.parabox.extension.ui.theme.enableExpressiveEdgeToEdge
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableExpressiveEdgeToEdge()
         setContent {
-            ParaboxTheme {
-                // A surface container using the 'background' color from the theme
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    Greeting("Android")
-                }
+            ParaboxExtensionExpressiveTheme(brand = ExtensionBrand.DEMO) {
+                DemoExtensionHomeScreen()
             }
         }
     }
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = stringResource(R.string.greeting_hello, name),
-        modifier = modifier
+private fun DemoExtensionHomeScreen() {
+    ExtensionHomeScaffold(
+        hero = ExtensionHeroInfo(
+            title = stringResource(R.string.app_name),
+            subtitle = stringResource(R.string.demo_extension_name),
+            guideText = stringResource(R.string.demo_extension_description),
+            icon = Icons.Rounded.Science,
+        ),
+        showAccountsSection = false,
     )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    ParaboxTheme {
-        Greeting("Android")
-    }
 }

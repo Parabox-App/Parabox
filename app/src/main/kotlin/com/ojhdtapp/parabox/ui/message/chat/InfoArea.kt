@@ -184,7 +184,10 @@ fun InfoArea(
     onMainSharedEvent: (MainSharedEvent) -> Unit = { },
 ) {
     val coroutineScope = rememberCoroutineScope()
-    Column(modifier = modifier) {
+    var showEditChatInfoSheet by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             modifier = Modifier.statusBarsPadding(),
             title = {
@@ -205,10 +208,12 @@ fun InfoArea(
                     },
                     state = rememberTooltipState(),
                 ) {
-                    IconButton(onClick = {
-                        onEvent(MessagePageEvent.OpenInfoArea(false))
-                        onClose()
-                    }) {
+                    IconButton(
+                        enabled = infoAreaState.realTimeChat != null,
+                        onClick = {
+                            showEditChatInfoSheet = true
+                        },
+                    ) {
                         Icon(imageVector = Icons.Outlined.Edit, contentDescription = "edit")
                     }
                 }
@@ -320,6 +325,29 @@ fun InfoArea(
                 }
             }
         }
+        }
+
+        EditChatInfoDialog(
+            openDialog = showEditChatInfoSheet,
+            chat = infoAreaState.realTimeChat,
+            onDismiss = { showEditChatInfoSheet = false },
+            onConfirm = { newName, newAvatar, customAvatarSourceUri ->
+                val editingChat = infoAreaState.realTimeChat
+                showEditChatInfoSheet = false
+                if (editingChat != null) {
+                    onEvent(
+                        MessagePageEvent.UpdateChatBasicInfo(
+                            chatId = editingChat.chatId,
+                            name = newName,
+                            avatar = newAvatar,
+                            oldName = editingChat.name,
+                            oldAvatar = editingChat.avatar,
+                            customAvatarSourceUri = customAvatarSourceUri,
+                        )
+                    )
+                }
+            },
+        )
     }
 }
 

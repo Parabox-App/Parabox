@@ -508,6 +508,9 @@ fun AppTheme(
         }
     }
     val avatarShape = mainSharedState.datastore.avatarShape.toComposeShape()
+    val typography = remember(mainSharedState.datastore.appFont) {
+        appTypography(mainSharedState.datastore.appFont)
+    }
     CompositionLocalProvider(
         LocalDarkTheme provides resolvedDarkTheme,
         LocalAvatarShape provides avatarShape,
@@ -515,11 +518,18 @@ fun AppTheme(
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),
-            typography = AppTypography,
+            typography = typography,
             content = content
         )
     }
 }
+
+private data class DarkDynamicThemePrefs(
+    val enableDynamicColor: Boolean = true,
+    val selectedTheme: Theme = Theme.WILLOW,
+    val customMonetSeed: Int? = null,
+    val appFont: AppFont = AppFont.GOOGLE_SANS,
+)
 
 /**
  * Lightweight Material You dark theme for standalone dark-surface activities (e.g., [VideoPlayerActivity]).
@@ -548,11 +558,12 @@ fun ParaboxDarkDynamicTheme(
                 } else {
                     null
                 }
-                Triple(dynamic, theme, bgSeed)
+                val appFont = AppFont.fromKey(prefs[DataStoreKeys.SETTINGS_FONT_FAMILY])
+                DarkDynamicThemePrefs(dynamic, theme, bgSeed, appFont)
             }
     }
-    val themePrefs by prefsFlow.collectAsState(initial = Triple(true, Theme.WILLOW, null))
-    val (enableDynamicColor, selectedTheme, customMonetSeed) = themePrefs
+    val themePrefs by prefsFlow.collectAsState(initial = DarkDynamicThemePrefs())
+    val (enableDynamicColor, selectedTheme, customMonetSeed, appFont) = themePrefs
     val customMonetColors = remember(customMonetSeed) {
         customMonetSeed?.let { seed ->
             MonetThemeGenerator.generateColorScheme(seedColor = seed, isDark = true)
@@ -570,11 +581,14 @@ fun ParaboxDarkDynamicTheme(
             Theme.WATER -> WaterDarkThemeColors
         }
     }
+    val typography = remember(appFont) {
+        appTypography(appFont)
+    }
     CompositionLocalProvider(LocalDarkTheme provides true) {
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),
-            typography = AppTypography,
+            typography = typography,
             content = content,
         )
     }

@@ -12,6 +12,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.ojhdtapp.parabox.data.local.entity.ChatArchiveUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatBasicInfoUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatCompiledUpdate
+import com.ojhdtapp.parabox.data.local.entity.ChatDraftEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatHideUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatWithLatestMessageEntity
@@ -41,7 +42,8 @@ interface ChatDao {
     )
     fun getChatPagingSource(): PagingSource<Int, ChatWithLatestMessageEntity>
 
-    @RawQuery(observedEntities = [ChatEntity::class, MessageEntity::class])
+    @Transaction
+    @RawQuery(observedEntities = [ChatEntity::class, MessageEntity::class, ChatDraftEntity::class])
     fun getChatPagingSource(query: SupportSQLiteQuery): PagingSource<Int, ChatWithLatestMessageEntity>
 
 

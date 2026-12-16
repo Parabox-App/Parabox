@@ -25,6 +25,7 @@ rootProject.name = "Parabox"
 include(":app")
 include(":parabox-protocol")
 include(":Parabox Development Kit")
+include(":parabox-extension-ui")
 include(":app:hidden-api")
 include(":extensionDemo")
 include(":extensionTdlib")
@@ -33,4 +34,7 @@ if (file("extensionQq").exists()) {
 }
 if (file("extensionWechat").exists()) {
     include(":extensionWechat")
+}
+if (file("extensionWhatsapp").exists()) {
+    include(":extensionWhatsapp")
 }

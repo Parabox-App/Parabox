@@ -588,6 +588,9 @@
     <string name="message_filter_extension_all">From extension</string>
     <string name="status_bar_blur_title">Status bar blur</string>
     <string name="status_bar_blur_subtitle">Apply a gentle progressive blur behind the status bar</string>
+    <string name="setting_font_title">Font</string>
+    <string name="setting_font_google_sans">Google Sans</string>
+    <string name="setting_font_system_default">System default</string>
     <string name="setting_avatar_shape_title">Avatar shape</string>
     <string name="setting_avatar_shape_sheet_subtitle">Applies to chats, messages, and contacts</string>
     <string name="setting_avatar_shape_preview_group">Group chat</string>
@@ -1549,4 +1552,12 @@
     <string name="disable_compact_drawer_title">Disable sidebar</string>
     <string name="disable_compact_drawer_subtitle">Hide the sidebar on small screens</string>
     <string name="msg_image_load_failed">Image failed to load</string>
+    <string name="msg_edit_chat_name_label">Chat name</string>
+    <string name="msg_edit_chat_name_hint">Enter chat name</string>
+    <string name="msg_edit_chat_name_empty_error">Chat name cannot be empty</string>
+    <string name="msg_change_avatar">Change avatar</string>
+    <string name="msg_reset_avatar">Reset</string>
+    <string name="msg_draft_prefix">[Draft]</string>
+    <string name="msg_draft_quote_prefix">[Reply]</string>
+    <string name="msg_draft_quote_sender_prefix">[Reply %1$s]</string>
 </resources>

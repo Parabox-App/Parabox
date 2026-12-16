@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -292,5 +291,5 @@ internal fun rememberChatImeScrollModifier(
     DisposableEffect(observer) {
         onDispose { observer.cancel() }
     }
-    return Modifier.nestedScroll(observer).imeNestedScroll()
+    return Modifier.nestedScroll(observer).safeImeNestedScroll()
 }
