@@ -40,6 +40,7 @@ import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.core.util.toTimeUntilNow
 import com.ojhdtapp.parabox.domain.model.Chat
+import com.ojhdtapp.parabox.domain.model.ChatDraftHelper
 import com.ojhdtapp.parabox.domain.model.ChatWithLatestMessage
 import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
@@ -73,6 +74,7 @@ fun ChatItem(
         }
     )
     val primaryColor = MaterialTheme.colorScheme.primary
+    val draftColor = MaterialTheme.colorScheme.error
     val textColor by animateColorAsState(
         targetValue = if (isEditing && isExpanded) {
             MaterialTheme.colorScheme.onSecondaryContainer
@@ -164,12 +166,41 @@ fun ChatItem(
                     },
                 )
                 Spacer(modifier = Modifier.height(4.dp))
+                val draft = chatWithLatestMessage.draft?.takeUnless { it.isEmpty }
                 Text(
                     modifier = Modifier.placeholder(
-                        isLoading = contact is Resource.Loading,
+                        isLoading = draft == null && contact is Resource.Loading,
                         backgroundColor = MaterialTheme.colorScheme.secondaryContainer
                     ),
                     text = buildAnnotatedString {
+                        if (draft != null) {
+                            withStyle(style = SpanStyle(color = draftColor)) {
+                                append(context.getString(R.string.msg_draft_prefix))
+                                append(" ")
+                            }
+                            withStyle(style = SpanStyle(color = textColor)) {
+                                val textPreview = ChatDraftHelper.formatPreviewText(draft.text)
+                                if (textPreview.isNotEmpty()) {
+                                    append(textPreview)
+                                } else if (draft.quoteReplyMessageId != null) {
+                                    val quotePrefix = if (!draft.quoteReplySenderName.isNullOrBlank()) {
+                                        context.getString(
+                                            R.string.msg_draft_quote_sender_prefix,
+                                            draft.quoteReplySenderName
+                                        )
+                                    } else {
+                                        context.getString(R.string.msg_draft_quote_prefix)
+                                    }
+                                    append(quotePrefix)
+                                    val quotePreview = draft.quoteReplyPreview.orEmpty()
+                                    if (quotePreview.isNotBlank()) {
+                                        append(" ")
+                                        append(quotePreview)
+                                    }
+                                }
+                            }
+                            return@buildAnnotatedString
+                        }
                         val message = chatWithLatestMessage.message ?: return@buildAnnotatedString
                         val senderName = if (message.sentByMe) username else contact.data?.name
                         if (!senderName.isNullOrBlank()) {
@@ -189,7 +220,8 @@ fun ChatItem(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = textColor,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))

@@ -588,6 +588,9 @@
     <string name="message_filter_extension_all">拡張機能</string>
     <string name="status_bar_blur_title">ステータスバーのぼかし</string>
     <string name="status_bar_blur_subtitle">ステータスバー領域に滑らかなグラデーションぼかしを有効にします</string>
+    <string name="setting_font_title">フォント</string>
+    <string name="setting_font_google_sans">Google Sans</string>
+    <string name="setting_font_system_default">システムデフォルト</string>
     <string name="setting_avatar_shape_title">アバターの形状</string>
     <string name="setting_avatar_shape_sheet_subtitle">ホーム、チャット詳細、連絡先などのアバターに適用されます</string>
     <string name="setting_avatar_shape_preview_group">グループ</string>
@@ -1549,4 +1552,12 @@
     <string name="disable_compact_drawer_title">サイドバーを無効化</string>
     <string name="disable_compact_drawer_subtitle">小画面端末でサイドバーを非表示にする</string>
     <string name="msg_image_load_failed">画像を読み込めませんでした</string>
+    <string name="msg_edit_chat_name_label">チャット名</string>
+    <string name="msg_edit_chat_name_hint">チャット名を入力</string>
+    <string name="msg_edit_chat_name_empty_error">チャット名を入力してください</string>
+    <string name="msg_change_avatar">アイコンを変更</string>
+    <string name="msg_reset_avatar">リセット</string>
+    <string name="msg_draft_prefix">[下書き]</string>
+    <string name="msg_draft_quote_prefix">[返信]</string>
+    <string name="msg_draft_quote_sender_prefix">[%1$s に返信]</string>
 </resources>

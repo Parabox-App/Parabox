@@ -25,6 +25,7 @@ import com.ojhdtapp.parabox.domain.use_case.GetContact
 import com.ojhdtapp.parabox.domain.use_case.Query
 import com.ojhdtapp.parabox.ui.base.BaseViewModel
 import com.ojhdtapp.parabox.ui.base.UiEffect
+import com.ojhdtapp.parabox.ui.theme.AppFont
 import com.ojhdtapp.parabox.ui.theme.AvatarShape
 import com.ojhdtapp.parabox.ui.theme.Theme
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxBasicInfo
@@ -1474,6 +1475,7 @@ class MainSharedViewModel @Inject constructor(
                         ?: Theme.WILLOW,
                     darkMode = it[DataStoreKeys.SETTINGS_DARK_MODE]?.let { ord -> DataStoreKeys.DarkMode.fromOrdinal(ord) }
                         ?: DataStoreKeys.DarkMode.FOLLOW_SYSTEM,
+                    appFont = AppFont.fromKey(it[DataStoreKeys.SETTINGS_FONT_FAMILY]),
                     avatarShape = AvatarShape.fromKey(it[DataStoreKeys.SETTINGS_AVATAR_SHAPE]),
                 )
             }

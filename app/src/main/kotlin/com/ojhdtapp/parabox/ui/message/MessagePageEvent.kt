@@ -17,6 +17,7 @@ import com.ojhdtapp.parabox.ui.message.chat.ToolbarState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import java.io.File
 
 sealed interface MessagePageEvent : UiEvent {
@@ -30,9 +31,23 @@ sealed interface MessagePageEvent : UiEvent {
     data class UpdateChatArchive(val chatId: Long, val value: Boolean, val oldValue: Boolean) : ChatUpdate
     data class UpdateChatTags(val chatId: Long, val value: List<String>, val oldValue: List<String>) : ChatUpdate
     data class UpdateChatNotificationEnabled(val chatId: Long, val value: Boolean, val oldValue: Boolean) : ChatUpdate
+    data class UpdateChatBasicInfo(
+        val chatId: Long,
+        val name: String,
+        val avatar: ParaboxResourceInfo,
+        val oldName: String?,
+        val oldAvatar: ParaboxResourceInfo,
+        val customAvatarSourceUri: Uri? = null,
+    ) : MessagePageEvent
     data class ShowChatDetail(val chatId: Long, val detail: Chat): MessagePageEvent
     data class UpdateEditingChatTags(val obj: ChatTagsUpdate?): MessagePageEvent
     data class LoadMessage(val chat: Chat, val scrollToMessageId: Long? = null): MessagePageEvent
+    data class ApplyRestoredDraft(
+        val chatId: Long,
+        val text: String,
+        val quoteReply: ChatPageUiModel.MessageWithSender?,
+        val atMentions: List<Contact>,
+    ) : MessagePageEvent
     data class OpenEditArea(val open: Boolean): MessagePageEvent
     data class OpenInfoArea(val open: Boolean) : MessagePageEvent
     data class UpdateInfoAreaRealTimeChat(val chat: Chat?, val loadState: LoadState): MessagePageEvent

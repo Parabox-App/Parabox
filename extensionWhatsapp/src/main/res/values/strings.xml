@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parabox WhatsApp Extension</string>
+    <string name="wa_extension_name">WhatsApp (Native)</string>
+    <string name="wa_extension_description">Standalone local WhatsApp Multi-Device extension built on Rust protocol with QR &amp; phone pairing code login</string>
+    <string name="auth_activity_title">Link WhatsApp Device</string>
+
+    <string name="provider_init_auth_title">Link WhatsApp</string>
+    <string name="provider_init_auth_desc">Tap below to link this device as a WhatsApp companion via QR code or 8-digit phone pairing code. No external server required.</string>
+    <string name="provider_init_auth_button">Link WhatsApp Account</string>
+    <string name="provider_error_invalid_credentials">Failed to obtain valid WhatsApp credentials. Please link again.</string>
+    <string name="provider_error_session_not_persisted">WhatsApp session database was not saved properly. Please link again.</string>
+    <string name="provider_default_account_label">WhatsApp Account</string>
+
+    <string name="provider_config_cat_account_media">Account &amp; Media</string>
+    <string name="provider_config_auto_download_title">Auto-download Message Media</string>
+    <string name="provider_config_auto_download_desc">Automatically decrypt and download incoming media and share with host via FileProvider</string>
+    <string name="provider_config_max_download_title">Auto-download Size Limit (MB)</string>
+    <string name="provider_config_max_download_desc">Media larger than this limit will be streamed on demand (1–500)</string>
+    <string name="provider_config_max_download_label">Limit (MB)</string>
+    <string name="provider_config_mark_read_title">Mark Chat Read on Open</string>
+    <string name="provider_config_mark_read_desc">Send read receipts to WhatsApp when opening a conversation in Parabox</string>
+    <string name="provider_config_cat_actions">Account Actions</string>
+    <string name="provider_config_clear_cache_title">Clear Media Cache</string>
+    <string name="provider_config_clear_cache_desc">Free cached media files for this WhatsApp account without unlinking</string>
+    <string name="provider_config_clear_cache_confirm_title">Clear Media Cache</string>
+    <string name="provider_config_clear_cache_confirm_desc">Clear local media cache for %1$s?</string>
+    <string name="provider_config_logout_title">Unlink &amp; Sign Out</string>
+    <string name="provider_config_logout_desc">Log out this companion device from WhatsApp and delete local session database</string>
+    <string name="provider_config_logout_confirm_title">Sign Out of WhatsApp</string>
+    <string name="provider_config_logout_confirm_desc">Are you sure you want to unlink %1$s? You will need to pair again.</string>
+    <string name="provider_config_logout_confirm_button">Sign Out</string>
+    <string name="provider_error_max_download_range">Please enter a number between 1 and 500</string>
+    <string name="provider_error_missing_account_id">Missing account identifier (account_id)</string>
+    <string name="provider_result_cache_cleared">Cleared %1$s MB of media cache</string>
+    <string name="provider_result_logged_out">Signed out and unlinked WhatsApp account</string>
+    <string name="provider_error_unsupported_action">Unsupported action: %1$s</string>
+
+    <string name="action_clear">Clear</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_copy">Copy Code</string>
+    <string name="action_retry">Retry</string>
+
+    <string name="session_error_missing_account_id">Missing WhatsApp account identifier (account_id). Please remove and re-link.</string>
+    <string name="session_error_invalid_session">WhatsApp session database is missing. Please link your device again.</string>
+    <string name="session_error_start_failed">Unable to start native WhatsApp client</string>
+    <string name="session_error_logged_out">WhatsApp device was unlinked or logged out. Please remove this connection and link again.</string>
+    <string name="session_error_banned">WhatsApp reported a temporary restriction or client outdated error: %1$s</string>
+    <string name="session_status_reconnecting">Reconnecting to WhatsApp…</string>
+    <string name="session_status_timeout_retrying">WhatsApp connection timed out, retrying…</string>
+
+    <string name="auth_tab_qr">QR Code</string>
+    <string name="auth_tab_pair_code">Phone Number</string>
+    <string name="auth_qr_hint">Open WhatsApp on your phone → Linked Devices → Link a Device, then scan this QR code.</string>
+    <string name="auth_qr_loading">Generating QR code…</string>
+    <string name="auth_phone_label">Phone Number (with country code)</string>
+    <string name="auth_phone_placeholder">e.g. 8613800138000 or 14155552671</string>
+    <string name="auth_phone_submit">Get Pairing Code</string>
+    <string name="auth_pair_code_hint">Open WhatsApp on your phone → Linked Devices → Link a Device → Link with phone number instead, then enter this code:</string>
+    <string name="auth_pair_code_copied">Pairing code copied</string>
+    <string name="auth_status_connecting">Connecting to WhatsApp…</string>
+    <string name="auth_status_paired">Paired! Finishing connection…</string>
+    <string name="auth_error_invalid_phone">Please enter digits only with country code (e.g. 8613800138000)</string>
+
+    <string name="main_title">Parabox WhatsApp</string>
+    <string name="main_setup_guide">This is a standalone Parabox v2 extension. Open Parabox → Connections → Add Connection → WhatsApp (Native) to link an account.</string>
+    <string name="main_no_saved_accounts">No linked WhatsApp accounts yet.</string>
+    <string name="main_account_subtitle">%1$s · %2$s</string>
+    <string name="main_clear_cache">Clear Cache</string>
+    <string name="main_logout">Sign Out</string>
+    <string name="main_cache_cleared">Cleared %2$s MB cache for %1$s</string>
+    <string name="main_logged_out">Signed out %1$s</string>
+</resources>

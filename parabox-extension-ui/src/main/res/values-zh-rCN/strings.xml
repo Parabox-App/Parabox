@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ext_ui_open_parabox">打开 Parabox</string>
+    <string name="ext_ui_parabox_not_installed">未检测到 Parabox 主应用</string>
+    <string name="ext_ui_accounts_section">已关联账号</string>
+    <string name="ext_ui_action_refresh">刷新</string>
+    <string name="ext_ui_action_close">关闭</string>
+    <string name="ext_ui_action_cancel">取消</string>
+    <string name="ext_ui_action_clear_cache">清理缓存</string>
+    <string name="ext_ui_action_logout">登出</string>
+    <string name="ext_ui_action_copy">复制配对码</string>
+    <string name="ext_ui_action_retry">刷新二维码</string>
+    <string name="ext_ui_logout_confirm_title">登出账号</string>
+    <string name="ext_ui_logout_confirm_desc">确定要登出 %1$s 吗？本地登录凭证与缓存将被清理。</string>
+    <string name="ext_ui_status_active">运行中</string>
+    <string name="ext_ui_status_saved">已保存</string>
+</resources>

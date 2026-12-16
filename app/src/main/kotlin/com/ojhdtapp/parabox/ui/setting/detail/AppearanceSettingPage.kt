@@ -109,6 +109,7 @@ import com.ojhdtapp.parabox.ui.setting.SettingHeader
 import com.ojhdtapp.parabox.ui.setting.SettingItem
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
+import com.ojhdtapp.parabox.ui.theme.AppFont
 import com.ojhdtapp.parabox.ui.theme.AvatarShape
 import com.ojhdtapp.parabox.ui.theme.MorphPolygonShape
 import com.ojhdtapp.parabox.ui.theme.Theme
@@ -333,6 +334,57 @@ private fun Content(
                     position = SettingGroupPosition.MIDDLE,
                 ) {
                     isMenuVisible = true
+                }
+            }
+        }
+        item {
+            Box {
+                var showFontMenu by remember { mutableStateOf(false) }
+                val currentFont = mainSharedState.datastore.appFont
+                CascadeDropdownMenu(
+                    expanded = showFontMenu,
+                    onDismissRequest = { showFontMenu = false },
+                    offset = DpOffset(16.dp, 0.dp),
+                    properties = PopupProperties(
+                        dismissOnBackPress = true,
+                        dismissOnClickOutside = true,
+                        focusable = true,
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    AppFont.entries.forEach { font ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(id = font.nameResId),
+                                    fontFamily = font.fontFamily,
+                                )
+                            },
+                            trailingIcon = {
+                                if (font == currentFont) {
+                                    Icon(Icons.Outlined.Check, contentDescription = null)
+                                }
+                            },
+                            onClick = {
+                                onMainSharedEvent(
+                                    MainSharedEvent.UpdateSettingString(
+                                        DataStoreKeys.SETTINGS_FONT_FAMILY,
+                                        font.key,
+                                    )
+                                )
+                                showFontMenu = false
+                            },
+                        )
+                    }
+                }
+                SettingItem(
+                    title = stringResource(id = R.string.setting_font_title),
+                    subTitle = stringResource(id = currentFont.nameResId),
+                    selected = false,
+                    layoutType = layoutType,
+                    position = SettingGroupPosition.MIDDLE,
+                ) {
+                    showFontMenu = true
                 }
             }
         }

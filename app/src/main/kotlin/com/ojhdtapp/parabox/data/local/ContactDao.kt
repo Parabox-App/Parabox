@@ -43,6 +43,9 @@ interface ContactDao {
     )
     fun getContactById(contactId: Long): ContactEntity?
 
+    @Query("SELECT * FROM contact_entity WHERE contactId IN (:contactIds)")
+    suspend fun getContactsByIds(contactIds: List<Long>): List<ContactEntity>
+
     @Transaction
     @Query(
         "SELECT * FROM contact_entity " +

@@ -540,14 +540,28 @@ fun NormalChatPage(
                     viewModel.onChatFocusEnter(currentChat, forceSync = true)
                 }
                 firstResumeSeen = true
+            } else if (event == Lifecycle.Event.ON_STOP) {
+                viewModel.flushCurrentDraft()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.flushCurrentDraft()
             if (currentChat != null) {
                 viewModel.onChatFocusExit(currentChat)
             }
+        }
+    }
+
+    LaunchedEffect(
+        chatId,
+        editState.input.text.toString(),
+        editState.chosenQuoteReply?.message?.messageId,
+        editState.pendingAtMentions,
+    ) {
+        if (chatId != null) {
+            viewModel.onDraftInputChanged(chatId)
         }
     }
     val editorRequester = remember(chatId) { FocusRequester() }

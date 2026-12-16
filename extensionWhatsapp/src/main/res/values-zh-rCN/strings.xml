@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parabox WhatsApp 扩展</string>
+    <string name="wa_extension_name">WhatsApp (原生直连)</string>
+    <string name="wa_extension_description">基于 Rust 原生协议的纯本地 WhatsApp 多设备扩展，支持扫码与手机号配对码登录，无需自建后端</string>
+    <string name="auth_activity_title">关联 WhatsApp 设备</string>
+
+    <string name="provider_init_auth_title">关联 WhatsApp</string>
+    <string name="provider_init_auth_desc">点击下方按钮以伴随设备身份关联 WhatsApp，支持二维码扫描或 8 位手机号配对码登录，无需自建服务器。</string>
+    <string name="provider_init_auth_button">前往关联 WhatsApp</string>
+    <string name="provider_error_invalid_credentials">未能获取有效的 WhatsApp 凭证，请重新关联。</string>
+    <string name="provider_error_session_not_persisted">WhatsApp 会话数据未正确保存，请重新关联。</string>
+    <string name="provider_default_account_label">WhatsApp 账号</string>
+
+    <string name="provider_config_cat_account_media">账号与媒体</string>
+    <string name="provider_config_auto_download_title">自动下载消息媒体</string>
+    <string name="provider_config_auto_download_desc">接收图片、语音、视频和文件时自动解密下载并通过 FileProvider 共享给宿主</string>
+    <string name="provider_config_max_download_title">自动下载大小上限 (MB)</string>
+    <string name="provider_config_max_download_desc">超过该体积的媒体将按需流式加载（1–500）</string>
+    <string name="provider_config_max_download_label">上限 (MB)</string>
+    <string name="provider_config_mark_read_title">打开聊天自动标为已读</string>
+    <string name="provider_config_mark_read_desc">在 Parabox 打开会话时向 WhatsApp 同步已读回执</string>
+    <string name="provider_config_cat_actions">账号操作</string>
+    <string name="provider_config_clear_cache_title">清理媒体缓存</string>
+    <string name="provider_config_clear_cache_desc">释放当前 WhatsApp 账号下载的本地媒体缓存，不影响登录状态</string>
+    <string name="provider_config_clear_cache_confirm_title">清理媒体缓存</string>
+    <string name="provider_config_clear_cache_confirm_desc">确定要清理 %1$s 的本地媒体缓存吗？</string>
+    <string name="provider_config_logout_title">登出并取消关联</string>
+    <string name="provider_config_logout_desc">从 WhatsApp 注销当前伴随设备并删除本地会话数据库</string>
+    <string name="provider_config_logout_confirm_title">登出 WhatsApp</string>
+    <string name="provider_config_logout_confirm_desc">确定要登出 %1$s 吗？登出后需要重新扫码或配对。</string>
+    <string name="provider_config_logout_confirm_button">确定登出</string>
+    <string name="provider_error_max_download_range">请输入 1 到 500 之间的数字</string>
+    <string name="provider_error_missing_account_id">缺少账号标识 (account_id)</string>
+    <string name="provider_result_cache_cleared">已清理 %1$s MB 媒体缓存</string>
+    <string name="provider_result_logged_out">已登出当前 WhatsApp 账号</string>
+    <string name="provider_error_unsupported_action">不支持的操作：%1$s</string>
+
+    <string name="action_clear">清理</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_copy">复制配对码</string>
+    <string name="action_retry">重试</string>
+
+    <string name="session_error_missing_account_id">缺少 WhatsApp 账号标识 (account_id)，请删除后重新关联。</string>
+    <string name="session_error_invalid_session">WhatsApp 本地会话数据库不存在，请重新关联设备。</string>
+    <string name="session_error_start_failed">无法启动原生 WhatsApp 客户端</string>
+    <string name="session_error_logged_out">WhatsApp 设备已被移除或登出，请删除此连接后重新关联。</string>
+    <string name="session_error_banned">WhatsApp 返回限制或版本过期提示：%1$s</string>
+    <string name="session_status_reconnecting">正在重新连接 WhatsApp…</string>
+    <string name="session_status_timeout_retrying">WhatsApp 连接超时，正在重试…</string>
+
+    <string name="auth_tab_qr">二维码扫码</string>
+    <string name="auth_tab_pair_code">手机号配对码</string>
+    <string name="auth_qr_hint">在手机上打开 WhatsApp → 已关联的设备 → 关联新设备，然后扫描下方二维码。</string>
+    <string name="auth_qr_loading">正在生成二维码…</string>
+    <string name="auth_phone_label">手机号（含国际区号，纯数字）</string>
+    <string name="auth_phone_placeholder">例如 8613800138000 或 14155552671</string>
+    <string name="auth_phone_submit">获取 8 位配对码</string>
+    <string name="auth_pair_code_hint">在手机上打开 WhatsApp → 已关联的设备 → 关联新设备 → 改用手机号关联，然后输入以下配对码：</string>
+    <string name="auth_pair_code_copied">配对码已复制</string>
+    <string name="auth_status_connecting">正在连接 WhatsApp…</string>
+    <string name="auth_status_paired">配对成功！正在完成同步…</string>
+    <string name="auth_error_invalid_phone">请输入含国际区号的纯数字手机号（例如 8613800138000）</string>
+
+    <string name="main_title">Parabox WhatsApp</string>
+    <string name="main_setup_guide">这是一个独立的 Parabox v2 扩展。请在 Parabox 主应用中打开「连接 → 添加连接 → WhatsApp (原生直连)」完成账号关联。</string>
+    <string name="main_no_saved_accounts">暂无已关联的 WhatsApp 账号。</string>
+    <string name="main_account_subtitle">%1$s · %2$s</string>
+    <string name="main_clear_cache">清理缓存</string>
+    <string name="main_logout">登出</string>
+    <string name="main_cache_cleared">已为 %1$s 清理 %2$s MB 缓存</string>
+    <string name="main_logged_out">已登出 %1$s</string>
+</resources>

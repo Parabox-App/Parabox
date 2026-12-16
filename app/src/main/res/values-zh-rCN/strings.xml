@@ -590,6 +590,9 @@
     <string name="message_filter_extension_all">来源扩展</string>
     <string name="status_bar_blur_title">状态栏模糊</string>
     <string name="status_bar_blur_subtitle">在状态栏区域启用和缓的渐进模糊效果</string>
+    <string name="setting_font_title">字体</string>
+    <string name="setting_font_google_sans">Google Sans</string>
+    <string name="setting_font_system_default">跟随系统</string>
     <string name="setting_avatar_shape_title">头像形状</string>
     <string name="setting_avatar_shape_sheet_subtitle">应用于首页、对话详情与联系人等头像</string>
     <string name="setting_avatar_shape_preview_group">群聊预览</string>
@@ -1551,4 +1554,12 @@
     <string name="disable_compact_drawer_title">禁用侧边栏</string>
     <string name="disable_compact_drawer_subtitle">仅在小屏设备上隐藏侧边栏</string>
     <string name="msg_image_load_failed">图片加载失败</string>
+    <string name="msg_edit_chat_name_label">会话名称</string>
+    <string name="msg_edit_chat_name_hint">输入会话名称</string>
+    <string name="msg_edit_chat_name_empty_error">会话名称不能为空</string>
+    <string name="msg_change_avatar">更换头像</string>
+    <string name="msg_reset_avatar">恢复默认</string>
+    <string name="msg_draft_prefix">[草稿]</string>
+    <string name="msg_draft_quote_prefix">[回复]</string>
+    <string name="msg_draft_quote_sender_prefix">[回复 %1$s]</string>
 </resources>

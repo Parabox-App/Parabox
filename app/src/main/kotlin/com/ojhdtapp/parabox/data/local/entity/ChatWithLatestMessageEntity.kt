@@ -10,12 +10,15 @@ data class ChatWithLatestMessageEntity(
     @Embedded
     val chat: ChatEntity,
     @Relation(parentColumn = "latestMessageId", entityColumn = "messageId")
-    val message: MessageEntity?
+    val message: MessageEntity?,
+    @Relation(parentColumn = "chatId", entityColumn = "chatId")
+    val draft: ChatDraftEntity? = null,
 ){
     fun toChatWithLatestMessage() : ChatWithLatestMessage{
         return ChatWithLatestMessage(
-            chat.toChat(),
-            message?.toMessage()
+            chat = chat.toChat(),
+            message = message?.toMessage(),
+            draft = draft?.toChatDraft()?.takeUnless { it.isEmpty },
         )
     }
 }

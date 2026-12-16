@@ -7,8 +7,10 @@ import com.ojhdtapp.parabox.core.util.Resource
 import com.ojhdtapp.parabox.data.local.AppDatabase
 import com.ojhdtapp.parabox.data.local.buildChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatArchiveUpdate
+import com.ojhdtapp.parabox.data.local.entity.ChatBasicInfoUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatBeanEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatCompiledUpdate
+import com.ojhdtapp.parabox.data.local.entity.ChatDraftEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatHideUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatNotificationEnabledUpdate
@@ -17,8 +19,13 @@ import com.ojhdtapp.parabox.data.local.entity.ChatTagsUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatUnreadMessagesNumUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatWithLatestMessageEntity
 import com.ojhdtapp.parabox.domain.model.Chat
+import com.ojhdtapp.parabox.domain.model.ChatDraft
+import com.ojhdtapp.parabox.domain.model.Contact
+import com.ojhdtapp.parabox.domain.model.DraftAtMention
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
 import com.ojhdtapp.parabox.domain.repository.ChatRepository
+import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -176,6 +183,14 @@ class ChatRepositoryImpl @Inject constructor(
         return db.chatDao.updateNotificationEnabled(ChatNotificationEnabledUpdate(chatId, value)) == 1
     }
 
+    override fun updateBasicInfo(chatId: Long, name: String?, avatar: ParaboxResourceInfo): Boolean {
+        val updated = db.chatDao.updateBasicInfo(ChatBasicInfoUpdate(chatId, name, avatar)) == 1
+        if (updated) {
+            MainRepositoryImpl.invalidateCompiledChatsCache()
+        }
+        return updated
+    }
+
     override fun containsContact(contactId: Long): Flow<Resource<List<Chat>>> {
         return flow {
             emit(Resource.Loading())
@@ -303,6 +318,75 @@ class ChatRepositoryImpl @Inject constructor(
         } else {
             null
         }
+    }
+
+    override suspend fun getDraft(chatId: Long): ChatDraft? = withContext(Dispatchers.IO) {
+        db.chatDraftDao.getDraftByChatId(chatId)?.toChatDraft()?.takeUnless { it.isEmpty }
+    }
+
+    override suspend fun saveDraft(draft: ChatDraft) = withContext(Dispatchers.IO) {
+        if (draft.isEmpty) {
+            db.chatDraftDao.deleteDraftByChatId(draft.chatId)
+        } else {
+            // Ensure parent chat still exists before upserting due to FK constraint.
+            if (db.chatDao.getChatByIdWithoutObserve(draft.chatId) != null) {
+                db.chatDraftDao.upsertDraft(ChatDraftEntity.fromChatDraft(draft))
+            }
+        }
+    }
+
+    override suspend fun clearDraft(chatId: Long) = withContext(Dispatchers.IO) {
+        db.chatDraftDao.deleteDraftByChatId(chatId)
+    }
+
+    override suspend fun resolveQuoteReply(messageId: Long): ChatPageUiModel.MessageWithSender? =
+        withContext(Dispatchers.IO) {
+            val messageEntity = db.messageDao.getMessageById(messageId) ?: return@withContext null
+            val senderEntity = db.contactDao.getContactById(messageEntity.senderId) ?: return@withContext null
+            ChatPageUiModel.MessageWithSender(
+                message = messageEntity.toMessage(),
+                sender = senderEntity.toContact(),
+            )
+        }
+
+    override suspend fun resolveAtMentions(
+        text: String,
+        mentions: List<DraftAtMention>,
+    ): List<Contact> = withContext(Dispatchers.IO) {
+        if (text.isEmpty() || mentions.isEmpty()) return@withContext emptyList()
+        val contactIds = mentions.map { it.contactId }.filter { it > 0L }.distinct()
+        val dbContactsById = if (contactIds.isNotEmpty()) {
+            db.contactDao.getContactsByIds(contactIds).associate { it.contactId to it.toContact() }
+        } else {
+            emptyMap()
+        }
+        mentions.mapNotNull { saved ->
+            val dbContact = dbContactsById[saved.contactId]
+            val resolved = if (dbContact != null) {
+                // Keep saved mention name if the contact was renamed so MentionTextParser
+                // can still match the "@<name>" token present in the draft text.
+                if (dbContact.name != saved.name &&
+                    saved.name.isNotBlank() &&
+                    text.contains("@${saved.name}") &&
+                    !text.contains("@${dbContact.name}")
+                ) {
+                    dbContact.copy().apply { name = saved.name }
+                } else {
+                    dbContact
+                }
+            } else {
+                Contact(
+                    name = saved.name,
+                    avatar = ParaboxResourceInfo.ParaboxEmptyInfo,
+                    pkg = saved.pkg,
+                    uid = saved.uid,
+                    connectionId = saved.connectionId,
+                    isFriend = saved.isFriend,
+                    contactId = saved.contactId,
+                )
+            }
+            resolved.takeIf { it.name.isNotBlank() && text.contains("@${it.name}") }
+        }.distinctBy { it.uid }
     }
 
     companion object {

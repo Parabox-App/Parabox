@@ -135,5 +135,13 @@ class Converters(
         private val resourceProtobuf = ProtoBuf {
             serializersModule = sharedSerializersModule
         }
+
+        @OptIn(ExperimentalSerializationApi::class)
+        fun encodeResource(value: ParaboxResourceInfo): String =
+            resourceProtobuf.encodeToHexString(value)
+
+        @OptIn(ExperimentalSerializationApi::class)
+        fun decodeResource(value: String): ParaboxResourceInfo =
+            resourceProtobuf.decodeFromHexString(value)
     }
 }

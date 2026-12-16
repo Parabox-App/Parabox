@@ -7,6 +7,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ojhdtapp.parabox.data.local.entity.AutomationLogEntity
 import com.ojhdtapp.parabox.data.local.entity.AutomationRuleEntity
+import com.ojhdtapp.parabox.data.local.entity.ChatDraftEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ContactChatCrossRef
 import com.ojhdtapp.parabox.data.local.entity.ContactEntity
@@ -28,8 +29,9 @@ import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
         AutomationRuleEntity::class,
         AutomationLogEntity::class,
         MessageTranslationEntity::class,
+        ChatDraftEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -43,6 +45,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val transferTaskDao: TransferTaskDao
     abstract val automationDao: AutomationDao
     abstract val messageTranslationDao: MessageTranslationDao
+    abstract val chatDraftDao: ChatDraftDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -195,6 +198,26 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_message_translation_entity_messageId` ON `message_translation_entity` (`messageId`)"
+                )
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `chat_draft_entity` (
+                        `chatId` INTEGER NOT NULL,
+                        `text` TEXT NOT NULL,
+                        `quoteReplyMessageId` INTEGER,
+                        `quoteReplySenderName` TEXT,
+                        `quoteReplyPreview` TEXT,
+                        `atMentionsJson` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`chatId`),
+                        FOREIGN KEY(`chatId`) REFERENCES `chat_entity`(`chatId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
                 )
             }
         }

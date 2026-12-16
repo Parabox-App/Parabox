@@ -1,6 +1,7 @@
 package com.ojhdtapp.parabox.domain.use_case
 
 import com.ojhdtapp.parabox.domain.repository.ChatRepository
+import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import javax.inject.Inject
 
 class UpdateChat @Inject constructor(
@@ -28,5 +29,9 @@ class UpdateChat @Inject constructor(
 
     fun notificationEnabled(chatId: Long, value: Boolean): Boolean {
         return chatRepository.updateNotificationEnabled(chatId, value)
+    }
+
+    fun basicInfo(chatId: Long, name: String?, avatar: ParaboxResourceInfo): Boolean {
+        return chatRepository.updateBasicInfo(chatId, name, avatar)
     }
 }
