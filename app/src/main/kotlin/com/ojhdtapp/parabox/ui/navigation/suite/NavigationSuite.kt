@@ -26,6 +26,7 @@ import androidx.compose.material3.DismissibleNavigationDrawer
 import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -55,9 +56,12 @@ import androidx.window.core.layout.WindowSizeClass
 import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
 import com.ojhdtapp.parabox.ui.MainSharedViewModel
+import com.ojhdtapp.parabox.ui.RootNavigateTarget
+import com.ojhdtapp.parabox.ui.SettingNavigateTarget
 import com.ojhdtapp.parabox.ui.menu.MenuNavigationType
 import com.ojhdtapp.parabox.ui.menu.MenuPageEvent
 import com.ojhdtapp.parabox.ui.navigation.MenuTab
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -239,7 +243,17 @@ fun NavigationSuite(
                     unreadCount = messageBadgeNum,
                     favoriteCount = favoriteCount,
                     onSelectTab = onSelectTab,
+                    onOpenSearch = {
+                        mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
+                    },
                     onOpenFavorites = onOpenFavorites,
+                    onOpenExtensions = {
+                        coroutineScope.launch {
+                            mainSharedViewModel.sendEvent(MainSharedEvent.RootNavigate(RootNavigateTarget.Setting))
+                            delay(300)
+                            mainSharedViewModel.sendEvent(MainSharedEvent.SettingNavigate(SettingNavigateTarget.ADDONS))
+                        }
+                    },
                     onEvent = menuEventHandler,
                     content = content,
                 )
@@ -293,7 +307,17 @@ fun NavigationSuite(
                     unreadCount = messageBadgeNum,
                     favoriteCount = favoriteCount,
                     onSelectTab = onSelectTab,
+                    onOpenSearch = {
+                        mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
+                    },
                     onOpenFavorites = onOpenFavorites,
+                    onOpenExtensions = {
+                        coroutineScope.launch {
+                            mainSharedViewModel.sendEvent(MainSharedEvent.RootNavigate(RootNavigateTarget.Setting))
+                            delay(300)
+                            mainSharedViewModel.sendEvent(MainSharedEvent.SettingNavigate(SettingNavigateTarget.ADDONS))
+                        }
+                    },
                     onEvent = menuEventHandler,
                     content = content,
                 )
@@ -302,6 +326,7 @@ fun NavigationSuite(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MenuAppContent(
     modifier: Modifier = Modifier,
@@ -315,16 +340,19 @@ fun MenuAppContent(
     unreadCount: Int,
     favoriteCount: Int = 0,
     onSelectTab: (MenuTab) -> Unit,
+    onOpenSearch: () -> Unit = {},
     onOpenFavorites: () -> Unit = {},
+    onOpenExtensions: () -> Unit = {},
     onEvent: (event: MenuPageEvent) -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val motionScheme = MaterialTheme.motionScheme
     Row(modifier = modifier.fillMaxWidth()) {
         AnimatedVisibility(
             modifier = Modifier.zIndex(1f),
             visible = navigationType == MenuNavigationType.NAVIGATION_RAIL,
-            enter = slideInHorizontally { -it },
-            exit = slideOutHorizontally { -it },
+            enter = slideInHorizontally(animationSpec = motionScheme.defaultSpatialSpec()) { -it },
+            exit = slideOutHorizontally(animationSpec = motionScheme.defaultSpatialSpec()) { -it },
         ) {
             MenuNavigationRail(
                 currentTab = currentTab,
@@ -367,8 +395,8 @@ fun MenuAppContent(
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = showBottomBar,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = slideInVertically(animationSpec = motionScheme.defaultSpatialSpec()) { it },
+                exit = slideOutVertically(animationSpec = motionScheme.defaultSpatialSpec()) { it },
             ) {
                 if (useFloatingNavigation) {
                     FloatingMenuNavigationBar(
@@ -377,6 +405,9 @@ fun MenuAppContent(
                         collapsed = bottomBarCollapsed,
                         enabled = showBottomBar,
                         onSelectTab = onSelectTab,
+                        onOpenSearch = onOpenSearch,
+                        onOpenFavorites = onOpenFavorites,
+                        onOpenExtensions = onOpenExtensions,
                         onEvent = onEvent,
                     )
                 } else {
