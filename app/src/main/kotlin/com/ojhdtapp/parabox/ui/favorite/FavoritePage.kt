@@ -209,92 +209,12 @@ fun FavoritePage(
         }
     }
 
-    BackHandler(enabled = searchExpanded || state.filter.selectedChatId != null) {
+    val hasOpenOverlay = showFilterSheet || tagPickerItem != null || showCreateTagDialog || editingTag != null || editingNoteItem != null
+    BackHandler(enabled = !hasOpenOverlay && (searchExpanded || state.filter.selectedChatId != null)) {
         when {
             searchExpanded -> closeSearch()
             state.filter.selectedChatId != null -> viewModel.clearChatFilter()
         }
-    }
-
-    // Portrait Tags & Platform Filter BottomSheet
-    if (showFilterSheet) {
-        FavoriteFilterBottomSheet(
-            tags = state.tags,
-            selectedTagId = state.filter.selectedTagId,
-            availablePlatforms = state.availablePlatforms,
-            selectedExtensionId = state.filter.selectedExtensionId,
-            onSelectTag = { tagId ->
-                viewModel.selectTag(tagId)
-                showFilterSheet = false
-            },
-            onCreateTag = {
-                showFilterSheet = false
-                showCreateTagDialog = true
-            },
-            onEditTag = { tag ->
-                showFilterSheet = false
-                editingTag = tag
-            },
-            onSelectPlatform = { extId ->
-                viewModel.selectPlatform(extId)
-            },
-            onDismiss = { showFilterSheet = false },
-        )
-    }
-
-    // Dialogs & BottomSheets
-    tagPickerItem?.let { item ->
-        val latestItem = state.items.firstOrNull { it.favoriteId == item.favoriteId } ?: item
-        FavoriteTagPickerBottomSheet(
-            allTags = state.tags,
-            initialSelectedTagIds = latestItem.tags.map { it.tagId }.toSet(),
-            onConfirm = { selectedIds ->
-                viewModel.setTagsForFavorite(latestItem.favoriteId, selectedIds)
-            },
-            onCreateNewTag = {
-                pendingAssignFavoriteId = latestItem.favoriteId
-                showCreateTagDialog = true
-            },
-            onDismiss = { tagPickerItem = null },
-        )
-    }
-
-    if (showCreateTagDialog || editingTag != null) {
-        FavoriteTagEditorDialog(
-            editingTag = editingTag,
-            onConfirm = { name, emoji, colorToken ->
-                val target = editingTag
-                if (target == null) {
-                    viewModel.createTag(
-                        name = name,
-                        emoji = emoji,
-                        colorToken = colorToken,
-                        assignToFavoriteId = pendingAssignFavoriteId,
-                    )
-                } else {
-                    viewModel.updateTag(target.tagId, name, emoji, colorToken)
-                }
-                pendingAssignFavoriteId = null
-            },
-            onDelete = if (editingTag != null) {
-                { tagId -> viewModel.deleteTag(tagId) }
-            } else {
-                null
-            },
-            onDismiss = {
-                showCreateTagDialog = false
-                editingTag = null
-                pendingAssignFavoriteId = null
-            },
-        )
-    }
-
-    editingNoteItem?.let { item ->
-        FavoriteNoteEditorDialog(
-            initialNote = item.note,
-            onConfirm = { note -> viewModel.updateNote(item.favoriteId, note) },
-            onDismiss = { editingNoteItem = null },
-        )
     }
 
     val isSplit = layoutType == LayoutType.SPLIT
@@ -309,8 +229,9 @@ fun FavoritePage(
     val activePlatform = state.availablePlatforms.firstOrNull { it.extensionId == state.filter.selectedExtensionId }
     val activeCount = state.items.size
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -703,6 +624,7 @@ fun FavoritePage(
 
                 // Main Content Area
                 val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                val itemPlacementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
                 val floatingBarClearance = 88.dp + navBarBottomPadding
                 AnimatedContent(
                     targetState = Triple(
@@ -732,6 +654,9 @@ fun FavoritePage(
                                     onToggleGroup = viewModel::toggleChatGroupExpanded,
                                     onJumpToOriginal = viewModel::jumpToOriginalMessage,
                                     onTagClick = { tag -> viewModel.selectTag(tag.tagId) },
+                                    onRemoveTag = { item, tag ->
+                                        viewModel.removeTagFromFavorite(item.favoriteId, tag.tagId)
+                                    },
                                     onManageTags = { item -> tagPickerItem = item },
                                     onEditNote = { item -> editingNoteItem = item },
                                     onTogglePin = viewModel::togglePin,
@@ -764,6 +689,11 @@ fun FavoritePage(
                                     FavoriteMediaGridTile(
                                         item = item,
                                         onClick = { viewModel.jumpToOriginalMessage(item) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = fastEffectsSpec,
+                                            placementSpec = itemPlacementSpec,
+                                            fadeOutSpec = fastEffectsSpec,
+                                        ),
                                     )
                                 }
                             }
@@ -785,10 +715,18 @@ fun FavoritePage(
                                         item = item,
                                         onJumpToOriginal = { viewModel.jumpToOriginalMessage(item) },
                                         onTagClick = { tag -> viewModel.selectTag(tag.tagId) },
+                                        onRemoveTag = { tag ->
+                                            viewModel.removeTagFromFavorite(item.favoriteId, tag.tagId)
+                                        },
                                         onManageTags = { tagPickerItem = item },
                                         onEditNote = { editingNoteItem = item },
                                         onTogglePin = { viewModel.togglePin(item) },
                                         onRemove = { viewModel.removeFavorite(item.favoriteId) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = fastEffectsSpec,
+                                            placementSpec = itemPlacementSpec,
+                                            fadeOutSpec = fastEffectsSpec,
+                                        ),
                                     )
                                 }
                             }
@@ -808,6 +746,87 @@ fun FavoritePage(
             )
             }
         }
+    }
+
+    // In-window Predictive Back + Adaptive Landscape/Large-Screen Overlays
+    FavoriteFilterSheetOverlay(
+        visible = showFilterSheet,
+        tags = state.tags,
+        selectedTagId = state.filter.selectedTagId,
+        availablePlatforms = state.availablePlatforms,
+        selectedExtensionId = state.filter.selectedExtensionId,
+        onSelectTag = { tagId ->
+            viewModel.selectTag(tagId)
+            showFilterSheet = false
+        },
+        onCreateTag = {
+            showFilterSheet = false
+            showCreateTagDialog = true
+        },
+        onEditTag = { tag ->
+            showFilterSheet = false
+            editingTag = tag
+        },
+        onSelectPlatform = { extId ->
+            viewModel.selectPlatform(extId)
+        },
+        onDismiss = { showFilterSheet = false },
+    )
+
+    val activePickerItem = tagPickerItem?.let { item ->
+        state.items.firstOrNull { it.favoriteId == item.favoriteId } ?: item
+    }
+    FavoriteTagPickerBottomSheet(
+        visible = activePickerItem != null,
+        allTags = state.tags,
+        initialSelectedTagIds = activePickerItem?.tags?.map { it.tagId }?.toSet().orEmpty(),
+        onConfirm = { selectedIds ->
+            activePickerItem?.let { viewModel.setTagsForFavorite(it.favoriteId, selectedIds) }
+        },
+        onCreateNewTag = {
+            pendingAssignFavoriteId = activePickerItem?.favoriteId
+            showCreateTagDialog = true
+        },
+        onDismiss = { tagPickerItem = null },
+    )
+
+    FavoriteTagEditorDialog(
+        visible = showCreateTagDialog || editingTag != null,
+        editingTag = editingTag,
+        onConfirm = { name, emoji, colorToken ->
+            val target = editingTag
+            if (target == null) {
+                viewModel.createTag(
+                    name = name,
+                    emoji = emoji,
+                    colorToken = colorToken,
+                    assignToFavoriteId = pendingAssignFavoriteId,
+                )
+            } else {
+                viewModel.updateTag(target.tagId, name, emoji, colorToken)
+            }
+            pendingAssignFavoriteId = null
+        },
+        onDelete = if (editingTag != null) {
+            { tagId -> viewModel.deleteTag(tagId) }
+        } else {
+            null
+        },
+        onDismiss = {
+            showCreateTagDialog = false
+            editingTag = null
+            pendingAssignFavoriteId = null
+        },
+    )
+
+    FavoriteNoteEditorDialog(
+        visible = editingNoteItem != null,
+        initialNote = editingNoteItem?.note.orEmpty(),
+        onConfirm = { note ->
+            editingNoteItem?.let { viewModel.updateNote(it.favoriteId, note) }
+        },
+        onDismiss = { editingNoteItem = null },
+    )
     }
 }
 
@@ -888,152 +907,6 @@ private fun FavoriteFloatingToolbarItem(
                 color = contentColor,
                 maxLines = 1,
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun FavoriteFilterBottomSheet(
-    tags: List<FavoriteTag>,
-    selectedTagId: Long?,
-    availablePlatforms: List<FavoritePlatformOption>,
-    selectedExtensionId: Long?,
-    onSelectTag: (Long?) -> Unit,
-    onCreateTag: () -> Unit,
-    onEditTag: (FavoriteTag) -> Unit,
-    onSelectPlatform: (Long?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Custom Tags section
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.favorite_custom_tags),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                FilledTonalButton(
-                    onClick = onCreateTag,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.favorite_new_tag),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                tags.forEach { tag ->
-                    val selected = selectedTagId == tag.tagId
-                    val container = if (selected) {
-                        favoriteTagContainerColor(tag.colorToken)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    }
-                    val content = if (selected) {
-                        favoriteTagContentColor(tag.colorToken)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = container,
-                        border = if (selected) BorderStroke(1.5.dp, content.copy(alpha = 0.45f)) else null,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { onSelectTag(tag.tagId) },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(text = tag.emoji, fontSize = 15.sp)
-                            Text(
-                                text = if (tag.itemCount > 0) "${tag.name} ${tag.itemCount}" else tag.name,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                ),
-                                color = content,
-                            )
-                            IconButton(
-                                onClick = { onEditTag(tag) },
-                                modifier = Modifier.size(24.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Edit,
-                                    contentDescription = stringResource(R.string.favorite_edit_tag),
-                                    tint = content.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Platform filter section (only if multiple platforms exist)
-            if (availablePlatforms.size > 1) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Text(
-                    text = stringResource(R.string.favorite_platform_filter),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterChip(
-                        selected = selectedExtensionId == null,
-                        onClick = { onSelectPlatform(null) },
-                        shape = CircleShape,
-                        label = { Text(stringResource(R.string.favorite_all_platforms)) },
-                    )
-                    availablePlatforms.forEach { platform ->
-                        FilterChip(
-                            selected = selectedExtensionId == platform.extensionId,
-                            onClick = { onSelectPlatform(platform.extensionId) },
-                            shape = CircleShape,
-                            label = { Text(platform.name) },
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

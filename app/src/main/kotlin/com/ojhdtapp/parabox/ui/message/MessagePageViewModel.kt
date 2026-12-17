@@ -643,6 +643,35 @@ class MessagePageViewModel @Inject constructor(
                 null // Room invalidates the list. Do not republish a stale page snapshot.
             }
 
+            is MessagePageEvent.DeleteCompiledChat -> {
+                val deleted = withContext(Dispatchers.IO) {
+                    updateChat.deleteCompiledChat(event.chatId)
+                }
+                if (deleted) {
+                    cancelRealTimeChatCollection()
+                    subChatsLoadJob?.cancel()
+                    chatSearchJob?.cancel()
+                    chatSearchJob = null
+                    selectedSubChatByCompiledChat.remove(event.chatId)
+                    if (hydratedDraftChatId == event.chatId) {
+                        hydratedDraftChatId = null
+                    }
+                    withContext(Dispatchers.Main) {
+                        event.onSuccess()
+                    }
+                    state.copy(
+                        chatDetail = MessagePageState.ChatDetail()
+                    )
+                } else {
+                    sendEffect(
+                        MessagePageEffect.ShowSnackBar(
+                            message = context.getString(R.string.msg_delete_compiled_chat_failed)
+                        )
+                    )
+                    state
+                }
+            }
+
             is MessagePageEvent.ShowChatDetail -> {
                 Toast.makeText(context, event.detail.chatId.toString(), Toast.LENGTH_SHORT).show()
                 state

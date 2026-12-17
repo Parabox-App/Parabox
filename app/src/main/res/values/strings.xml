@@ -1436,6 +1436,10 @@
     <string name="msg_recent_contacts">Recent contacts</string>
     <string name="msg_recent_searches">Recent searches</string>
     <string name="msg_recompile_chat">Edit compiled chat</string>
+    <string name="msg_delete_compiled_chat">Delete compiled chat</string>
+    <string name="msg_delete_compiled_chat_confirm_title">Delete compiled chat?</string>
+    <string name="msg_delete_compiled_chat_confirm_desc">Only this compiled chat will be removed. Original sub-chats and their messages will not be affected.</string>
+    <string name="msg_delete_compiled_chat_failed">Failed to delete compiled chat</string>
     <string name="msg_record_audio_failed">Recording failed, please try again</string>
     <string name="msg_record_audio_too_short">Recording too short, cancelled</string>
     <string name="msg_release_to_send">Release to send</string>

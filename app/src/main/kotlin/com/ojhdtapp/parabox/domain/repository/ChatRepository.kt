@@ -43,6 +43,7 @@ interface ChatRepository {
         subChatIds: List<Long>,
         editingChatId: Long? = null,
     ): Chat?
+    suspend fun deleteCompiledChat(chatId: Long): Boolean
     suspend fun getDraft(chatId: Long): ChatDraft?
     suspend fun saveDraft(draft: ChatDraft)
     suspend fun clearDraft(chatId: Long)

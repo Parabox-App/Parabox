@@ -39,6 +39,10 @@ sealed interface MessagePageEvent : UiEvent {
         val oldAvatar: ParaboxResourceInfo,
         val customAvatarSourceUri: Uri? = null,
     ) : MessagePageEvent
+    data class DeleteCompiledChat(
+        val chatId: Long,
+        val onSuccess: () -> Unit = {},
+    ) : MessagePageEvent
     data class ShowChatDetail(val chatId: Long, val detail: Chat): MessagePageEvent
     data class UpdateEditingChatTags(val obj: ChatTagsUpdate?): MessagePageEvent
     data class LoadMessage(val chat: Chat, val scrollToMessageId: Long? = null): MessagePageEvent

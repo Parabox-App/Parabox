@@ -1438,6 +1438,10 @@
     <string name="msg_recent_contacts">近期聯絡人</string>
     <string name="msg_recent_searches">近期搜尋</string>
     <string name="msg_recompile_chat">再次編輯合併對話</string>
+    <string name="msg_delete_compiled_chat">刪除合併對話</string>
+    <string name="msg_delete_compiled_chat_confirm_title">刪除合併對話</string>
+    <string name="msg_delete_compiled_chat_confirm_desc">只會刪除目前合併對話，不會影響原有子對話及其訊息記錄。</string>
+    <string name="msg_delete_compiled_chat_failed">刪除合併對話失敗</string>
     <string name="msg_record_audio_failed">錄音失敗，請重試</string>
     <string name="msg_record_audio_too_short">錄音時間太短，已取消</string>
     <string name="msg_release_to_send">放開傳送</string>

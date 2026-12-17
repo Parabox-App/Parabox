@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Extension
@@ -67,6 +68,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -85,6 +87,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
@@ -733,6 +736,54 @@ fun InfoSettingArea(
         }
 
         if (chat?.subChatIds?.isNotEmpty() == true) {
+            var showDeleteCompiledConfirm by remember(chat.chatId) { mutableStateOf(false) }
+            if (showDeleteCompiledConfirm) {
+                com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog(
+                    onDismissRequest = { showDeleteCompiledConfirm = false },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    title = {
+                        Text(text = stringResource(R.string.msg_delete_compiled_chat_confirm_title))
+                    },
+                    text = {
+                        Text(text = stringResource(R.string.msg_delete_compiled_chat_confirm_desc))
+                    },
+                    confirmButton = {
+                        TextButton(
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                            onClick = {
+                                showDeleteCompiledConfirm = false
+                                onEvent(
+                                    MessagePageEvent.DeleteCompiledChat(
+                                        chatId = chat.chatId,
+                                        onSuccess = {
+                                            onMainSharedEvent(
+                                                MainSharedEvent.MenuNavigate(
+                                                    com.ojhdtapp.parabox.ui.MenuNavigateTarget.Message
+                                                )
+                                            )
+                                        },
+                                    )
+                                )
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.delete_confirm))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteCompiledConfirm = false }) {
+                            Text(text = stringResource(R.string.cancel))
+                        }
+                    },
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             FilledTonalButton(
                 modifier = Modifier
@@ -757,6 +808,32 @@ fun InfoSettingArea(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.msg_recompile_chat),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            FilledTonalButton(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(48.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+                onClick = {
+                    showDeleteCompiledConfirm = true
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.msg_delete_compiled_chat),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

@@ -130,4 +130,7 @@ interface ChatDao {
 
     @Query("SELECT * FROM chat_entity ORDER BY chatId DESC")
     suspend fun getAllChatsSnapshot(): List<ChatEntity>
+
+    @Query("DELETE FROM chat_entity WHERE chatId = :chatId")
+    suspend fun deleteChatById(chatId: Long): Int
 }

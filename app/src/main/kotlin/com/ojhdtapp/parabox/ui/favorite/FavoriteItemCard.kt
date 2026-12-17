@@ -8,8 +8,10 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,8 +72,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,12 +102,13 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxLocation
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun FavoriteItemCard(
     item: FavoriteItem,
     onJumpToOriginal: () -> Unit,
     onTagClick: (FavoriteTag) -> Unit,
+    onRemoveTag: (FavoriteTag) -> Unit = {},
     onManageTags: () -> Unit,
     onEditNote: () -> Unit,
     onTogglePin: () -> Unit,
@@ -111,6 +116,7 @@ fun FavoriteItemCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     var expandedText by remember(item.favoriteId) { mutableStateOf(false) }
     var menuExpanded by remember(item.favoriteId) { mutableStateOf(false) }
@@ -514,17 +520,25 @@ fun FavoriteItemCard(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     item.tags.forEach { tag ->
                         Surface(
                             shape = CircleShape,
                             color = favoriteTagContainerColor(tag.colorToken),
                             modifier = Modifier
+                                .height(28.dp)
                                 .clip(CircleShape)
-                                .clickable { onTagClick(tag) },
+                                .combinedClickable(
+                                    onClick = { onTagClick(tag) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onRemoveTag(tag)
+                                    },
+                                ),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -542,19 +556,26 @@ fun FavoriteItemCard(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
+                            .then(
+                                if (item.tags.isEmpty()) Modifier.height(28.dp) else Modifier.size(28.dp)
+                            )
                             .clip(CircleShape)
                             .clickable(onClick = onManageTags),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = if (item.tags.isEmpty()) {
+                                Modifier.padding(horizontal = 10.dp)
+                            } else {
+                                Modifier
+                            },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Add,
                                 contentDescription = stringResource(R.string.favorite_action_add_tag),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(15.dp),
                             )
                             if (item.tags.isEmpty()) {
                                 Text(

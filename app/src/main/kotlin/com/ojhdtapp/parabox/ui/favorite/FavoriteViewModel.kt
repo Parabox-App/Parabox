@@ -264,6 +264,12 @@ class FavoriteViewModel @Inject constructor(
         }
     }
 
+    fun removeTagFromFavorite(favoriteId: Long, tagId: Long) {
+        viewModelScope.launch {
+            favoriteRepository.toggleTagForFavorite(favoriteId, tagId)
+        }
+    }
+
     fun createTag(name: String, emoji: String, colorToken: Int, assignToFavoriteId: Long? = null) {
         viewModelScope.launch {
             val newId = favoriteRepository.createTag(name, emoji, colorToken)

@@ -34,4 +34,8 @@ class UpdateChat @Inject constructor(
     fun basicInfo(chatId: Long, name: String?, avatar: ParaboxResourceInfo): Boolean {
         return chatRepository.updateBasicInfo(chatId, name, avatar)
     }
+
+    suspend fun deleteCompiledChat(chatId: Long): Boolean {
+        return chatRepository.deleteCompiledChat(chatId)
+    }
 }

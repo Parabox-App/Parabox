@@ -1436,6 +1436,10 @@
     <string name="msg_recent_contacts">最近の連絡先</string>
     <string name="msg_recent_searches">最近の検索</string>
     <string name="msg_recompile_chat">まとめチャットを再編集</string>
+    <string name="msg_delete_compiled_chat">まとめチャットを削除</string>
+    <string name="msg_delete_compiled_chat_confirm_title">まとめチャットを削除</string>
+    <string name="msg_delete_compiled_chat_confirm_desc">このまとめチャットのみが削除されます。元のサブチャットやメッセージ履歴には影響しません。</string>
+    <string name="msg_delete_compiled_chat_failed">まとめチャットの削除に失敗しました</string>
     <string name="msg_record_audio_failed">録音に失敗しました。もう一度お試しください</string>
     <string name="msg_record_audio_too_short">録音時間が短すぎるためキャンセルされました</string>
     <string name="msg_release_to_send">離して送信</string>

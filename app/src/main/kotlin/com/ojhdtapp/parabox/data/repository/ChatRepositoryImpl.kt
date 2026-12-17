@@ -320,6 +320,21 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deleteCompiledChat(chatId: Long): Boolean = withContext(Dispatchers.IO) {
+        val existing = db.chatDao.getChatByIdWithoutObserve(chatId) ?: return@withContext false
+        if (existing.subChatIds.isEmpty() && existing.pkg != COMPILED_CHAT_PKG) {
+            return@withContext false
+        }
+        db.chatDraftDao.deleteDraftByChatId(chatId)
+        val deleted = db.chatDao.deleteChatById(chatId)
+        if (deleted > 0) {
+            MainRepositoryImpl.invalidateCompiledChatsCache()
+            true
+        } else {
+            false
+        }
+    }
+
     override suspend fun getDraft(chatId: Long): ChatDraft? = withContext(Dispatchers.IO) {
         db.chatDraftDao.getDraftByChatId(chatId)?.toChatDraft()?.takeUnless { it.isEmpty }
     }
