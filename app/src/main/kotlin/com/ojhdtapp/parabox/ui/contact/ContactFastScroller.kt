@@ -2,10 +2,8 @@ package com.ojhdtapp.parabox.ui.contact
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,6 +61,7 @@ import kotlin.math.roundToInt
  *   runs at most once per frame without coroutine queue buildup.
  * - Floating letter indicator reads precomputed [entryIndexToLetter] in O(1) without Pinyin or Paging work.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContactFastScroller(
     listState: LazyListState,
@@ -79,6 +79,7 @@ fun ContactFastScroller(
 
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
+    val motionScheme = MaterialTheme.motionScheme
 
     val thumbHeightDp = 48.dp
     val bubbleSizeDp = 68.dp
@@ -119,11 +120,12 @@ fun ContactFastScroller(
         label = "fast_scroller_alpha",
     )
 
-    val thumbWidth by animateDpAsState(
+    val rawThumbWidth by animateDpAsState(
         targetValue = if (isDragging) 8.dp else 4.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motionScheme.fastSpatialSpec(),
         label = "fast_scroller_thumb_width",
     )
+    val thumbWidth = rawThumbWidth.coerceAtLeast(2.dp)
 
     val thumbColor by animateColorAsState(
         targetValue = if (isDragging) {
@@ -131,7 +133,7 @@ fun ContactFastScroller(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
         },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = motionScheme.fastEffectsSpec(),
         label = "fast_scroller_thumb_color",
     )
 
@@ -240,18 +242,15 @@ fun ContactFastScroller(
         ) {
             AnimatedVisibility(
                 visible = isDragging && activeLetter.isNotEmpty(),
-                enter = fadeIn(tween(120)) + scaleIn(
+                enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()) + scaleIn(
                     initialScale = 0.72f,
                     transformOrigin = TransformOrigin(1f, 0.85f),
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
+                    animationSpec = motionScheme.fastSpatialSpec(),
                 ),
-                exit = fadeOut(tween(150)) + scaleOut(
+                exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()) + scaleOut(
                     targetScale = 0.78f,
                     transformOrigin = TransformOrigin(1f, 0.85f),
-                    animationSpec = tween(150),
+                    animationSpec = motionScheme.fastEffectsSpec(),
                 ),
             ) {
                 Surface(

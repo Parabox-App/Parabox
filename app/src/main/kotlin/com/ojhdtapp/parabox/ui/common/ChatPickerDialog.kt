@@ -65,6 +65,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.LoadState
 import com.ojhdtapp.parabox.domain.model.Chat
@@ -115,7 +116,9 @@ fun ChatPickerDialog(
 
     AnimatedVisibility(
         visible = openDialog,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .zIndex(30f),
         enter = fadeIn(tween(180)) + scaleIn(
             initialScale = 0.94f,
             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),

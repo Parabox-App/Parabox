@@ -1,10 +1,14 @@
 package com.ojhdtapp.parabox.ui.contact
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,14 +18,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,18 +47,26 @@ fun ContactSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
+            .padding(top = 14.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = letter,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Text(
+                text = letter,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContactListItemRow(
     contactWithExtensionInfo: ContactWithExtensionInfo,
@@ -63,14 +78,18 @@ fun ContactListItemRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     val highlighted = isSelected && isExpanded
+
     val containerColor by animateColorAsState(
         targetValue = if (highlighted) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         },
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = motionScheme.fastEffectsSpec(),
         label = "contact_item_bg",
     )
     val contentColor by animateColorAsState(
@@ -79,17 +98,69 @@ fun ContactListItemRow(
         } else {
             MaterialTheme.colorScheme.onSurface
         },
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = motionScheme.fastEffectsSpec(),
         label = "contact_item_fg",
     )
+    val friendBadgeBg by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+        } else {
+            MaterialTheme.colorScheme.tertiaryContainer
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "contact_friend_badge_bg",
+    )
+    val friendBadgeFg by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onTertiaryContainer
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "contact_friend_badge_fg",
+    )
+    val connectionBadgeBg by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "contact_conn_badge_bg",
+    )
+    val connectionBadgeFg by animateColorAsState(
+        targetValue = if (highlighted) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "contact_conn_badge_fg",
+    )
 
-    val topRadius = if (isFirstInSection) 24.dp else 4.dp
-    val bottomRadius = if (isLastInSection) 24.dp else 4.dp
+    val baseTopRadius = if (isFirstInSection) 24.dp else 4.dp
+    val baseBottomRadius = if (isLastInSection) 24.dp else 4.dp
+    val rawTopRadius by animateDpAsState(
+        targetValue = if (highlighted) 22.dp else baseTopRadius,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "contact_item_top_radius",
+    )
+    val rawBottomRadius by animateDpAsState(
+        targetValue = if (highlighted) 22.dp else baseBottomRadius,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "contact_item_bottom_radius",
+    )
     val shape = RoundedCornerShape(
-        topStart = topRadius,
-        topEnd = topRadius,
-        bottomStart = bottomRadius,
-        bottomEnd = bottomRadius,
+        topStart = rawTopRadius.coerceAtLeast(0.dp),
+        topEnd = rawTopRadius.coerceAtLeast(0.dp),
+        bottomStart = rawBottomRadius.coerceAtLeast(0.dp),
+        bottomEnd = rawBottomRadius.coerceAtLeast(0.dp),
+    )
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "contact_item_press_scale",
     )
 
     val contact = contactWithExtensionInfo.contact
@@ -97,11 +168,21 @@ fun ContactListItemRow(
         ?.let { it.alias.ifBlank { it.name } }.orEmpty()
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
         shape = shape,
         color = containerColor,
         contentColor = contentColor,
-        onClick = onClick,
     ) {
         Row(
             modifier = Modifier
@@ -128,7 +209,9 @@ fun ContactListItemRow(
             ) {
                 Text(
                     text = contact.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
                     color = contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -137,22 +220,16 @@ fun ContactListItemRow(
             if (showFriendBadge && contact.isFriend) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
-                    color = if (highlighted) {
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    },
-                    contentColor = if (highlighted) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onTertiaryContainer
-                    },
+                    color = friendBadgeBg,
+                    contentColor = friendBadgeFg,
                     shape = CircleShape,
                 ) {
                     Text(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         text = stringResource(R.string.msg_friend_badge),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         maxLines = 1,
                     )
                 }
@@ -160,49 +237,21 @@ fun ContactListItemRow(
             if (connectionLabel.isNotBlank()) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
-                    color = if (highlighted) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    },
-                    contentColor = if (highlighted) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    },
+                    color = connectionBadgeBg,
+                    contentColor = connectionBadgeFg,
                     shape = CircleShape,
                 ) {
                     Text(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                         text = connectionLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun ContactStickyHeader(
-    modifier: Modifier = Modifier,
-    character: String,
-) {
-    Row(
-        modifier = modifier.padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.size(36.dp)) {
-            Text(
-                text = character,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.Center),
-            )
         }
     }
 }

@@ -5,10 +5,21 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +28,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +48,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -70,6 +85,7 @@ import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -107,6 +123,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -152,7 +169,12 @@ import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.common.LayoutType
 import com.ojhdtapp.parabox.ui.common.placeholder
 import com.ojhdtapp.parabox.ui.common.rememberExpressiveImageErrorPainter
+import com.ojhdtapp.parabox.ui.contact.ContactFastScroller
+import com.ojhdtapp.parabox.ui.contact.ContactListData
+import com.ojhdtapp.parabox.ui.contact.ContactListEntry
+import com.ojhdtapp.parabox.ui.contact.ContactSectionHeader
 import com.ojhdtapp.parabox.ui.file.fileIconForExtension
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ExpressiveShapeLoadingIndicator
@@ -175,7 +197,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun InfoArea(
     modifier: Modifier = Modifier,
-    contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
+    memberListData: ContactListData,
     infoAreaState: MessagePageState.InfoAreaState,
     transferTasksByResourceKey: Map<String, TransferTaskEntity> = emptyMap(),
     chatFavoriteCount: Int = 0,
@@ -326,9 +348,8 @@ fun InfoArea(
 
                 3 -> {
                     InfoContactArea(
-                        contactPagingDataFlow = contactPagingDataFlow,
+                        memberListData = memberListData,
                         onShowContactDetail = onShowContactDetail,
-                        onEvent = onEvent,
                     )
                 }
             }
@@ -1666,28 +1687,27 @@ fun InfoFileArea(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InfoContactArea(
     modifier: Modifier = Modifier,
-    contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
+    memberListData: ContactListData,
     onShowContactDetail: (contactWithExtensionInfo: ContactWithExtensionInfo) -> Unit,
-    onEvent: (MessagePageEvent) -> Unit,
 ) {
-    val contactLazyPagingItems = contactPagingDataFlow.collectAsLazyPagingItems()
+    val motionScheme = MaterialTheme.motionScheme
     val cardColor = SettingExpressiveColors.cardContainerColor()
-    val refreshState = contactLazyPagingItems.loadState.refresh
 
-    if (refreshState is PagingLoadState.Loading && contactLazyPagingItems.itemCount == 0) {
+    if (!memberListData.isLoaded) {
         Box(
             modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            ExpressiveShapeLoadingIndicator()
+            ContainedLoadingIndicator()
         }
         return
     }
 
-    if (refreshState is PagingLoadState.NotLoading && contactLazyPagingItems.itemCount == 0) {
+    if (memberListData.entries.isEmpty()) {
         InfoExpressiveEmptyState(
             modifier = modifier.fillMaxSize(),
             icon = Icons.Outlined.Groups,
@@ -1697,124 +1717,179 @@ fun InfoContactArea(
         return
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-    ) {
-        item(key = "members_count_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val listState = rememberLazyListState()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listContentPadding = PaddingValues(
+        start = 16.dp,
+        end = 16.dp,
+        top = 12.dp,
+        bottom = 24.dp + navBarBottom,
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = listContentPadding,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            item(
+                key = "members_count_header",
+                contentType = "header",
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Groups,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.msg_members_count, contactLazyPagingItems.itemCount),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFeatureSettings = "tnum",
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-
-        items(
-            count = contactLazyPagingItems.itemCount,
-            key = contactLazyPagingItems.itemKey { it.contact.contactId },
-        ) { index ->
-            val item = contactLazyPagingItems[index]
-            if (item == null) {
-                InfoMemberPlaceholderCard(
-                    modifier = Modifier.animateItem(),
-                    containerColor = cardColor,
-                )
-            } else {
-                val currentLetter = FormUtil.getFirstLetter(item.contact.name)
-                val prevLetter = (index - 1).takeIf { it >= 0 }
-                    ?.let { contactLazyPagingItems.peek(it) }
-                    ?.let { FormUtil.getFirstLetter(it.contact.name) }
-                val nextLetter = (index + 1).takeIf { it < contactLazyPagingItems.itemCount }
-                    ?.let { contactLazyPagingItems.peek(it) }
-                    ?.let { FormUtil.getFirstLetter(it.contact.name) }
-
-                val isFirstInSection = prevLetter == null || prevLetter != currentLetter
-                val isLastInSection = nextLetter == null || nextLetter != currentLetter
-                val position = when {
-                    isFirstInSection && isLastInSection -> SettingGroupPosition.SINGLE
-                    isFirstInSection -> SettingGroupPosition.TOP
-                    isLastInSection -> SettingGroupPosition.BOTTOM
-                    else -> SettingGroupPosition.MIDDLE
-                }
-
-                Column(modifier = Modifier.animateItem()) {
-                    if (isFirstInSection) {
-                        Text(
-                            text = currentLetter,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(
-                                start = 8.dp,
-                                end = 8.dp,
-                                top = if (index == 0) 10.dp else 16.dp,
-                                bottom = 6.dp,
-                            ),
-                        )
-                    }
-                    InfoMemberCard(
-                        item = item,
-                        position = position,
-                        containerColor = cardColor,
-                        onClick = { onShowContactDetail(item) },
+                    Icon(
+                        imageVector = Icons.Outlined.Groups,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
                     )
-                    if (!isLastInSection) {
-                        Spacer(modifier = Modifier.height(SettingGroupItemGap))
+                    Text(
+                        text = stringResource(R.string.msg_info_tab_members),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    AnimatedVisibility(
+                        visible = memberListData.displayedCount > 0,
+                        enter = scaleIn(
+                            initialScale = 0.7f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                        ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                        exit = scaleOut(
+                            targetScale = 0.7f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                        ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ) {
+                            AnimatedContent(
+                                targetState = memberListData.displayedCount.toString(),
+                                transitionSpec = {
+                                    fadeIn(animationSpec = motionScheme.fastEffectsSpec()) togetherWith
+                                        fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+                                },
+                                label = "info_members_count_badge",
+                            ) { countText ->
+                                Text(
+                                    text = countText,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(
+                items = memberListData.entries,
+                key = { it.stableKey },
+                contentType = { entry ->
+                    when (entry) {
+                        is ContactListEntry.SectionHeader -> "section_header"
+                        is ContactListEntry.ContactRow -> "member_row"
+                    }
+                },
+            ) { entry ->
+                when (entry) {
+                    is ContactListEntry.SectionHeader -> {
+                        ContactSectionHeader(
+                            letter = entry.letter,
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = motionScheme.fastEffectsSpec(),
+                                fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                placementSpec = motionScheme.defaultSpatialSpec(),
+                            ),
+                        )
+                    }
+
+                    is ContactListEntry.ContactRow -> {
+                        InfoMemberCard(
+                            item = entry.item,
+                            isFirstInSection = entry.isFirstInSection,
+                            isLastInSection = entry.isLastInSection,
+                            containerColor = cardColor,
+                            onClick = { onShowContactDetail(entry.item) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = motionScheme.fastEffectsSpec(),
+                                fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                placementSpec = motionScheme.defaultSpatialSpec(),
+                            ),
+                        )
                     }
                 }
             }
         }
-        item {
-            Spacer(modifier = Modifier.navigationBarsPadding())
-        }
+
+        ContactFastScroller(
+            listState = listState,
+            entryIndexToLetter = memberListData.entryIndexToLetter,
+            headerItemCount = 1,
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp + navBarBottom),
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InfoMemberCard(
     item: ContactWithExtensionInfo,
-    position: SettingGroupPosition,
+    isFirstInSection: Boolean,
+    isLastInSection: Boolean,
     containerColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "info_member_press_scale",
+    )
+
+    val topRadius = if (isFirstInSection) 24.dp else 4.dp
+    val bottomRadius = if (isLastInSection) 24.dp else 4.dp
+    val shape = RoundedCornerShape(
+        topStart = topRadius,
+        topEnd = topRadius,
+        bottomStart = bottomRadius,
+        bottomEnd = bottomRadius,
+    )
+
     val contact = item.contact
     val connectionLabel = item.connectionInfo
         ?.let { it.alias.ifBlank { it.name } }
         .orEmpty()
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = settingCardShape(position),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+        shape = shape,
         color = containerColor,
-        onClick = onClick,
     ) {
         Row(
             modifier = Modifier
@@ -1824,8 +1899,8 @@ private fun InfoMemberCard(
         ) {
             CommonAvatar(
                 modifier = Modifier
+                    .clip(LocalAvatarShape.current)
                     .size(44.dp)
-                    .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 backgroundColor = MaterialTheme.colorScheme.primaryContainer,
                 textColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1841,7 +1916,9 @@ private fun InfoMemberCard(
             ) {
                 Text(
                     text = contact.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1857,7 +1934,9 @@ private fun InfoMemberCard(
                     Text(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         text = stringResource(R.string.msg_friend_badge),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         maxLines = 1,
                     )
                 }
@@ -1875,7 +1954,7 @@ private fun InfoMemberCard(
                             .padding(horizontal = 9.dp, vertical = 4.dp),
                         text = connectionLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1888,43 +1967,6 @@ private fun InfoMemberCard(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun InfoMemberPlaceholderCard(
-    containerColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .placeholder(isLoading = true),
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                modifier = Modifier
-                    .width(120.dp)
-                    .placeholder(isLoading = true),
-                text = stringResource(R.string.contact_name),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
             )
         }
     }

@@ -51,6 +51,10 @@ class GetContact @Inject constructor(
                 }
             }
     }
+    fun observeInChatWithExtensionInfo(chatIds: List<Long>): Flow<List<ContactWithExtensionInfo>> {
+        return repository.observeContactsInChatWithExtensionInfo(chatIds)
+    }
+
     fun inChatPagingSource(chatIds: List<Long>) : Flow<PagingData<ContactWithExtensionInfo>> {
         return Pager(
             PagingConfig(
