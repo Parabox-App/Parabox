@@ -1,6 +1,8 @@
 package com.ojhdtapp.parabox.ui.file
 
 import android.content.Context
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -8,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,13 +52,16 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -65,7 +71,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TonalToggleButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -97,6 +107,7 @@ import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.ui.common.MyFilterChip
 import me.saket.cascade.CascadeDropdownMenu
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.workAutomationSection(
     state: FilePageState,
     horizontalPadding: Dp,
@@ -107,25 +118,37 @@ internal fun LazyListScope.workAutomationSection(
     val runningLogsCount = state.automationLogs.count { it.status == AutomationLogStatus.RUNNING }
 
     item(key = "section_automation_header") {
+        val activeCount = rules.count { it.enabled }
         WorkSectionHeader(
-            title = if (rules.isNotEmpty()) {
-                val activeCount = rules.count { it.enabled }
-                stringResource(R.string.file_automation_header_count, activeCount, rules.size)
-            } else {
-                stringResource(R.string.file_automation_header)
-            },
+            title = stringResource(R.string.file_automation_header),
+            badgeText = if (rules.isNotEmpty()) "$activeCount/${rules.size}" else null,
+            badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             horizontalPadding = horizontalPadding,
         )
     }
 
     if (rules.isEmpty()) {
         item(key = "section_automation_empty") {
+            val motionScheme = MaterialTheme.motionScheme
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val pressScale by animateFloatAsState(
+                targetValue = if (isPressed) 0.985f else 1f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "automation_empty_press_scale",
+            )
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding),
+                    .padding(horizontal = horizontalPadding)
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    },
                 shape = RoundedCornerShape(24.dp),
                 color = cardColor,
+                interactionSource = interactionSource,
                 onClick = { onEvent(FilePageEvent.OpenCreateAutomationRule) },
             ) {
                 Row(
@@ -137,8 +160,8 @@ internal fun LazyListScope.workAutomationSection(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
+                            .size(50.dp)
+                            .clip(MaterialShapes.SoftBurst.toShape())
                             .background(MaterialTheme.colorScheme.secondaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -152,7 +175,7 @@ internal fun LazyListScope.workAutomationSection(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.file_automation_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -162,7 +185,10 @@ internal fun LazyListScope.workAutomationSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    FilledTonalButton(onClick = { onEvent(FilePageEvent.OpenCreateAutomationRule) }) {
+                    FilledTonalButton(
+                        onClick = { onEvent(FilePageEvent.OpenCreateAutomationRule) },
+                        shape = CircleShape,
+                    ) {
                         Text(stringResource(R.string.file_automation_create_rule_short))
                     }
                 }
@@ -173,8 +199,9 @@ internal fun LazyListScope.workAutomationSection(
             items = rules,
             key = { _, rule -> "automation_rule_${rule.ruleId}" },
         ) { index, rule ->
-            val topRadius = if (index == 0) 24.dp else 3.dp
-            val bottomRadius = if (index == rules.lastIndex) 24.dp else 3.dp
+            val motionScheme = MaterialTheme.motionScheme
+            val topRadius = if (index == 0) 24.dp else 4.dp
+            val bottomRadius = if (index == rules.lastIndex) 24.dp else 4.dp
             AutomationRuleItem(
                 modifier = Modifier
                     .padding(horizontal = horizontalPadding)
@@ -186,7 +213,11 @@ internal fun LazyListScope.workAutomationSection(
                             bottomEnd = bottomRadius,
                         )
                     )
-                    .animateItem(),
+                    .animateItem(
+                        fadeInSpec = motionScheme.fastEffectsSpec(),
+                        fadeOutSpec = motionScheme.fastEffectsSpec(),
+                        placementSpec = motionScheme.defaultSpatialSpec(),
+                    ),
                 rule = rule,
                 containerColor = cardColor,
                 connections = state.allConnectionOptions,
@@ -237,7 +268,7 @@ internal fun LazyListScope.workAutomationSection(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AutomationRuleItem(
     modifier: Modifier = Modifier,
@@ -252,6 +283,14 @@ private fun AutomationRuleItem(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "automation_rule_press_scale",
+    )
     var menuExpanded by rememberSaveable("rule_menu_${rule.ruleId}") { mutableStateOf(false) }
 
     val actionIcon = when (rule.actionType) {
@@ -262,12 +301,34 @@ private fun AutomationRuleItem(
     val filterSummary = remember(rule, connections, chats) {
         buildRuleFilterSummary(context, rule, connections, chats)
     }
+    val iconContainerColor by animateColorAsState(
+        targetValue = if (rule.enabled) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "automation_icon_bg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (rule.enabled) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "automation_icon_tint",
+    )
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = {
@@ -286,19 +347,15 @@ private fun AutomationRuleItem(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (rule.enabled) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHighest
-                    ),
+                    .size(46.dp)
+                    .clip(if (rule.enabled) MaterialShapes.Clover4Leaf.toShape() else CircleShape)
+                    .background(iconContainerColor),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = actionIcon,
                     contentDescription = null,
-                    tint = if (rule.enabled) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = iconTint,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -351,6 +408,7 @@ private fun AutomationRuleItem(
                 CascadeDropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
+                    shape = RoundedCornerShape(22.dp),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.file_action_view_details)) },
@@ -918,7 +976,7 @@ internal fun AutomationRuleDetailDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AutomationLogsSheet(
     state: FilePageState,
@@ -965,16 +1023,44 @@ internal fun AutomationLogsSheet(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 12.dp),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
             ) {
-                items(AutomationLogFilterTab.entries) { tab ->
-                    MyFilterChip(
-                        selected = state.automationLogFilter == tab,
-                        label = { Text(stringResource(tab.labelRes)) },
-                        onClick = { onSelectFilter(tab) },
-                    )
+                val tabs = AutomationLogFilterTab.entries
+                tabs.forEachIndexed { index, tab ->
+                    val selected = state.automationLogFilter == tab
+                    val shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    TonalToggleButton(
+                        checked = selected,
+                        onCheckedChange = { onSelectFilter(tab) },
+                        shapes = shapes,
+                        colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp),
+                    ) {
+                        Text(
+                            text = stringResource(tab.labelRes),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -1020,6 +1106,7 @@ internal fun AutomationLogsSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AutomationLogRow(
     log: AutomationLogEntity,
@@ -1040,7 +1127,7 @@ private fun AutomationLogRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .background(
                         when (log.status) {
@@ -1053,9 +1140,8 @@ private fun AutomationLogRow(
             ) {
                 when (log.status) {
                     AutomationLogStatus.RUNNING -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
+                        LoadingIndicator(
+                            modifier = Modifier.size(20.dp),
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }

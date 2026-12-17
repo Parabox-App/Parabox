@@ -51,14 +51,17 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -86,7 +89,7 @@ object AccountPanelTransitionKeys {
     const val AVATAR = "account_panel_avatar"
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchBarAccountAvatarButton(
     mainSharedState: MainSharedState,
@@ -95,21 +98,32 @@ fun SearchBarAccountAvatarButton(
     modifier: Modifier = Modifier,
 ) {
     val sharedTransitionScope = LocalAccountPanelSharedTransitionScope.current
+    val motionScheme = MaterialTheme.motionScheme
+    val connections = mainSharedState.accountPanel.connections
+    val hasSyncing = connections.any {
+        it.status == MainSharedState.ConnectionStatusKind.CONNECTING ||
+            it.status == MainSharedState.ConnectionStatusKind.RECONNECTING
+    }
+    val hasError = connections.any { it.status == MainSharedState.ConnectionStatusKind.ERROR }
+    val hasActive = connections.any {
+        it.status == MainSharedState.ConnectionStatusKind.ACTIVE ||
+            it.status == MainSharedState.ConnectionStatusKind.STANDBY
+    }
+
     AnimatedVisibility(
         visible = !mainSharedState.openMainDialog,
-        enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
-        exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)),
+        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
         modifier = modifier,
     ) {
         val animatedVisibilityScope = this
+        val boundsSpec = motionScheme.defaultSpatialSpec<androidx.compose.ui.geometry.Rect>()
         val containerMod = if (sharedTransitionScope != null) {
             with(sharedTransitionScope) {
                 Modifier.sharedBounds(
                     sharedContentState = rememberSharedContentState(key = AccountPanelTransitionKeys.CONTAINER),
                     animatedVisibilityScope = animatedVisibilityScope,
-                    boundsTransform = { _, _ ->
-                        spring(dampingRatio = 0.85f, stiffness = 380f)
-                    },
+                    boundsTransform = { _, _ -> boundsSpec },
                     clipInOverlayDuringTransition = OverlayClip(LocalAvatarShape.current),
                 )
             }
@@ -121,34 +135,80 @@ fun SearchBarAccountAvatarButton(
                 Modifier.sharedElement(
                     sharedContentState = rememberSharedContentState(key = AccountPanelTransitionKeys.AVATAR),
                     animatedVisibilityScope = animatedVisibilityScope,
-                    boundsTransform = { _, _ ->
-                        spring(dampingRatio = 0.85f, stiffness = 380f)
-                    },
+                    boundsTransform = { _, _ -> boundsSpec },
                 )
             }
         } else {
             Modifier
         }
-        IconButton(
-            modifier = containerMod,
-            onClick = onClick,
-        ) {
-            CommonAvatar(
-                modifier = avatarMod
-                    .clip(LocalAvatarShape.current)
-                    .size(avatarSize),
-                model = CommonAvatarModel(
-                    model = mainSharedState.datastore.localAvatarUri.takeIf { it != Uri.EMPTY },
-                    name = mainSharedState.datastore.localName,
+        Box(
+            modifier = containerMod
+                .size(avatarSize + 12.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = androidx.compose.material3.ripple(bounded = false, radius = 22.dp),
+                    onClick = onClick,
                 ),
-                backgroundColor = MaterialTheme.colorScheme.primary,
-                textColor = MaterialTheme.colorScheme.onPrimary,
-            )
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier.size(avatarSize + 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CommonAvatar(
+                    modifier = avatarMod
+                        .clip(LocalAvatarShape.current)
+                        .size(avatarSize),
+                    model = CommonAvatarModel(
+                        model = mainSharedState.datastore.localAvatarUri.takeIf { it != Uri.EMPTY },
+                        name = mainSharedState.datastore.localName,
+                    ),
+                    backgroundColor = MaterialTheme.colorScheme.primary,
+                    textColor = MaterialTheme.colorScheme.onPrimary,
+                )
+                if (connections.isNotEmpty() && !hasSyncing) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            hasError -> {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(MaterialShapes.Gem.toShape())
+                                        .background(MaterialTheme.colorScheme.error),
+                                )
+                            }
+                            hasActive -> {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(MaterialShapes.Clover4Leaf.toShape())
+                                        .background(MaterialTheme.colorScheme.tertiary),
+                                )
+                            }
+                            else -> {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.outline),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AccountStatusPanelOverlay(
     mainSharedState: MainSharedState,
@@ -157,6 +217,7 @@ fun AccountStatusPanelOverlay(
     modifier: Modifier = Modifier,
 ) {
     val sharedTransitionScope = LocalAccountPanelSharedTransitionScope.current
+    val motionScheme = MaterialTheme.motionScheme
     val visible = mainSharedState.openMainDialog
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -210,8 +271,8 @@ fun AccountStatusPanelOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
-        exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMedium)),
+        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
         modifier = modifier
             .fillMaxSize()
             .zIndex(20f),
@@ -249,14 +310,13 @@ fun AccountStatusPanelOverlay(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.TopEnd,
         ) {
+            val boundsSpec = motionScheme.defaultSpatialSpec<androidx.compose.ui.geometry.Rect>()
             val containerModifier = if (sharedTransitionScope != null) {
                 with(sharedTransitionScope) {
                     Modifier.sharedBounds(
                         sharedContentState = rememberSharedContentState(key = AccountPanelTransitionKeys.CONTAINER),
                         animatedVisibilityScope = animatedVisibilityScope,
-                        boundsTransform = { _, _ ->
-                            spring(dampingRatio = 0.85f, stiffness = 380f)
-                        },
+                        boundsTransform = { _, _ -> boundsSpec },
                         clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(28.dp)),
                     )
                 }
@@ -269,9 +329,7 @@ fun AccountStatusPanelOverlay(
                     Modifier.sharedElement(
                         sharedContentState = rememberSharedContentState(key = AccountPanelTransitionKeys.AVATAR),
                         animatedVisibilityScope = animatedVisibilityScope,
-                        boundsTransform = { _, _ ->
-                            spring(dampingRatio = 0.85f, stiffness = 380f)
-                        },
+                        boundsTransform = { _, _ -> boundsSpec },
                     )
                 }
             } else {

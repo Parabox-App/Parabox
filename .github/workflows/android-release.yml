@@ -132,8 +132,13 @@ jobs:
             test -x "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/$tool"
           done
           version_args=("-PparaboxReleaseVersionCode=$VERSION_CODE" "-PparaboxReleaseVersionName=$VERSION_NAME")
-          ./gradlew --no-daemon :app:assembleStandardRelease :extensionTdlib:assembleRelease :extensionWhatsapp:assembleRelease "${version_args[@]}"
-          ./gradlew --no-daemon :app:bundlePlayRelease -PparaboxPlayBundle=true "${version_args[@]}"
+          http_args=("-Dorg.gradle.internal.http.connectionTimeout=60000" "-Dorg.gradle.internal.http.socketTimeout=60000")
+          run_gradle() {
+            ./gradlew --no-daemon "${http_args[@]}" "$@" || \
+              ./gradlew --no-daemon --refresh-dependencies "${http_args[@]}" "$@"
+          }
+          run_gradle :app:assembleStandardRelease :extensionTdlib:assembleRelease :extensionWhatsapp:assembleRelease "${version_args[@]}"
+          run_gradle :app:bundlePlayRelease -PparaboxPlayBundle=true "${version_args[@]}"
 
       - name: Sign and verify nine APKs
         if: env.SKIP_PUBLISH != 'true'

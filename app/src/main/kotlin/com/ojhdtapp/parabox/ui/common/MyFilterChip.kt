@@ -3,6 +3,8 @@ package com.ojhdtapp.parabox.ui.common
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MyFilterChip(
     modifier: Modifier = Modifier,
@@ -27,16 +29,24 @@ fun MyFilterChip(
     withoutLeadingIcon: Boolean = false,
     onClick: () -> Unit
 ){
-    val shapeCorner by animateDpAsState(targetValue = if(selected) 24.dp else 8.dp)
+    val motionScheme = MaterialTheme.motionScheme
+    val shapeCorner by animateDpAsState(
+        targetValue = if (selected) 24.dp else 10.dp,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "filter_chip_corner",
+    )
     FilterChip(
         modifier = modifier,
         selected = selected,
         onClick = onClick,
         enabled = enabled,
         leadingIcon = {
-            AnimatedVisibility(visible = !withoutLeadingIcon && selected,
-                enter = expandHorizontally(),
-                exit = shrinkHorizontally()
+            AnimatedVisibility(
+                visible = !withoutLeadingIcon && selected,
+                enter = expandHorizontally(animationSpec = motionScheme.fastSpatialSpec()) +
+                    fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                exit = shrinkHorizontally(animationSpec = motionScheme.fastSpatialSpec()) +
+                    fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Done,
@@ -47,7 +57,7 @@ fun MyFilterChip(
         },
         trailingIcon = trailingIcon,
         label = label,
-        shape = RoundedCornerShape(shapeCorner),
+        shape = RoundedCornerShape(shapeCorner.coerceAtLeast(0.dp)),
         colors = FilterChipDefaults.filterChipColors(
             containerColor = containerColor,
             labelColor = MaterialTheme.colorScheme.onSurface,

@@ -141,4 +141,10 @@ class ContactRepositoryImpl @Inject constructor(
     override fun getContactInChatWithExtensionInfoPagingSource(chatIds: List<Long>): PagingSource<Int, ContactWithExtensionInfoEntity> {
         return db.contactDao.getContactInChatWithExtensionInfoPagingSource(chatIds)
     }
+
+    override fun observeContactsInChatWithExtensionInfo(chatIds: List<Long>): Flow<List<ContactWithExtensionInfo>> {
+        return db.contactDao.observeContactsInChatWithExtensionInfo(chatIds).map { list ->
+            list.map { it.toContactWithExtensionInfo() }
+        }
+    }
 }

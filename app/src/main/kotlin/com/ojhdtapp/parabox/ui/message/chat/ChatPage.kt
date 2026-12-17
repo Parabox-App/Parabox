@@ -97,6 +97,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.lifecycle.Lifecycle
@@ -259,11 +260,13 @@ fun ChatInfoExtraPane(
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
     }
 
+    val memberListData by viewModel.chatMemberListData.collectAsStateWithLifecycle()
+
     Box(modifier = containerModifier) {
         if (state.chatDetail.chat != null) {
             InfoArea(
                 modifier = Modifier.fillMaxSize(),
-                contactPagingDataFlow = viewModel.contactPagingDataFlow,
+                memberListData = memberListData,
                 infoAreaState = state.chatDetail.infoAreaState,
                 transferTasksByResourceKey = state.chatDetail.transferTasksByResourceKey,
                 chatFavoriteCount = state.chatDetail.favoritedMessageIds.size,

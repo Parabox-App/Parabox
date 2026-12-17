@@ -343,116 +343,6 @@ private fun Content(
         }
         item {
             Box {
-                var showFontMenu by remember { mutableStateOf(false) }
-                val currentFont = mainSharedState.datastore.appFont
-                CascadeDropdownMenu(
-                    expanded = showFontMenu,
-                    onDismissRequest = { showFontMenu = false },
-                    offset = DpOffset(16.dp, 0.dp),
-                    properties = PopupProperties(
-                        dismissOnBackPress = true,
-                        dismissOnClickOutside = true,
-                        focusable = true,
-                    ),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    AppFont.entries.forEach { font ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(id = font.nameResId),
-                                    fontFamily = font.fontFamily,
-                                )
-                            },
-                            trailingIcon = {
-                                if (font == currentFont) {
-                                    Icon(Icons.Outlined.Check, contentDescription = null)
-                                }
-                            },
-                            onClick = {
-                                onMainSharedEvent(
-                                    MainSharedEvent.UpdateSettingString(
-                                        DataStoreKeys.SETTINGS_FONT_FAMILY,
-                                        font.key,
-                                    )
-                                )
-                                showFontMenu = false
-                            },
-                        )
-                    }
-                }
-                SettingItem(
-                    title = stringResource(id = R.string.setting_font_title),
-                    subTitle = stringResource(id = currentFont.nameResId),
-                    selected = false,
-                    layoutType = layoutType,
-                    position = SettingGroupPosition.MIDDLE,
-                ) {
-                    showFontMenu = true
-                }
-            }
-        }
-        item {
-            val showChineseFontOption = FlavorFonts.isMtrSungSupported &&
-                LocalConfiguration.current.isTraditionalChineseHk()
-            AnimatedVisibility(
-                visible = showChineseFontOption,
-                enter = expandVertically(),
-                exit = shrinkVertically(),
-            ) {
-                Box {
-                    var showChineseFontMenu by remember { mutableStateOf(false) }
-                    val currentChineseFont = mainSharedState.datastore.chineseFont
-                    CascadeDropdownMenu(
-                        expanded = showChineseFontMenu,
-                        onDismissRequest = { showChineseFontMenu = false },
-                        offset = DpOffset(16.dp, 0.dp),
-                        properties = PopupProperties(
-                            dismissOnBackPress = true,
-                            dismissOnClickOutside = true,
-                            focusable = true,
-                        ),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        ChineseFont.entries.forEach { font ->
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(id = font.nameResId),
-                                        fontFamily = font.previewFontFamily,
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (font == currentChineseFont) {
-                                        Icon(Icons.Outlined.Check, contentDescription = null)
-                                    }
-                                },
-                                onClick = {
-                                    onMainSharedEvent(
-                                        MainSharedEvent.UpdateSettingString(
-                                            DataStoreKeys.SETTINGS_CHINESE_FONT_FAMILY,
-                                            font.key,
-                                        )
-                                    )
-                                    showChineseFontMenu = false
-                                },
-                            )
-                        }
-                    }
-                    SettingItem(
-                        title = stringResource(id = R.string.setting_chinese_font_title),
-                        subTitle = stringResource(id = currentChineseFont.nameResId),
-                        selected = false,
-                        layoutType = layoutType,
-                        position = SettingGroupPosition.MIDDLE,
-                    ) {
-                        showChineseFontMenu = true
-                    }
-                }
-            }
-        }
-        item {
-            Box {
                 var showNavigationStyleMenu by remember { mutableStateOf(false) }
                 val useFloatingNavigation = mainSharedState.datastore.useFloatingNavigation
                 CascadeDropdownMenu(
@@ -604,7 +494,7 @@ private fun Content(
             }
         }
         item {
-            SettingHeader(text = stringResource(R.string.language))
+            SettingHeader(text = stringResource(R.string.setting_header_language_and_font))
         }
         item {
             Box {
@@ -681,9 +571,121 @@ private fun Content(
                     subTitle = currentLanguageLabel,
                     selected = false,
                     layoutType = layoutType,
-                    position = SettingGroupPosition.SINGLE,
+                    position = SettingGroupPosition.TOP,
                 ) {
                     isMenuVisible = true
+                }
+            }
+        }
+        item {
+            val showChineseFontOption = FlavorFonts.isMtrSungSupported &&
+                LocalConfiguration.current.isTraditionalChineseHk()
+            Box {
+                var showFontMenu by remember { mutableStateOf(false) }
+                val currentFont = mainSharedState.datastore.appFont
+                CascadeDropdownMenu(
+                    expanded = showFontMenu,
+                    onDismissRequest = { showFontMenu = false },
+                    offset = DpOffset(16.dp, 0.dp),
+                    properties = PopupProperties(
+                        dismissOnBackPress = true,
+                        dismissOnClickOutside = true,
+                        focusable = true,
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    AppFont.entries.forEach { font ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(id = font.nameResId),
+                                    fontFamily = font.fontFamily,
+                                )
+                            },
+                            trailingIcon = {
+                                if (font == currentFont) {
+                                    Icon(Icons.Outlined.Check, contentDescription = null)
+                                }
+                            },
+                            onClick = {
+                                onMainSharedEvent(
+                                    MainSharedEvent.UpdateSettingString(
+                                        DataStoreKeys.SETTINGS_FONT_FAMILY,
+                                        font.key,
+                                    )
+                                )
+                                showFontMenu = false
+                            },
+                        )
+                    }
+                }
+                SettingItem(
+                    title = stringResource(id = R.string.setting_font_title),
+                    subTitle = stringResource(id = currentFont.nameResId),
+                    selected = false,
+                    layoutType = layoutType,
+                    position = if (showChineseFontOption) SettingGroupPosition.MIDDLE else SettingGroupPosition.BOTTOM,
+                ) {
+                    showFontMenu = true
+                }
+            }
+        }
+        item {
+            val showChineseFontOption = FlavorFonts.isMtrSungSupported &&
+                LocalConfiguration.current.isTraditionalChineseHk()
+            AnimatedVisibility(
+                visible = showChineseFontOption,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                Box {
+                    var showChineseFontMenu by remember { mutableStateOf(false) }
+                    val currentChineseFont = mainSharedState.datastore.chineseFont
+                    CascadeDropdownMenu(
+                        expanded = showChineseFontMenu,
+                        onDismissRequest = { showChineseFontMenu = false },
+                        offset = DpOffset(16.dp, 0.dp),
+                        properties = PopupProperties(
+                            dismissOnBackPress = true,
+                            dismissOnClickOutside = true,
+                            focusable = true,
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        ChineseFont.entries.forEach { font ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(id = font.nameResId),
+                                        fontFamily = font.previewFontFamily,
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (font == currentChineseFont) {
+                                        Icon(Icons.Outlined.Check, contentDescription = null)
+                                    }
+                                },
+                                onClick = {
+                                    onMainSharedEvent(
+                                        MainSharedEvent.UpdateSettingString(
+                                            DataStoreKeys.SETTINGS_CHINESE_FONT_FAMILY,
+                                            font.key,
+                                        )
+                                    )
+                                    showChineseFontMenu = false
+                                },
+                            )
+                        }
+                    }
+                    SettingItem(
+                        title = stringResource(id = R.string.setting_chinese_font_title),
+                        subTitle = stringResource(id = currentChineseFont.nameResId),
+                        selected = false,
+                        layoutType = layoutType,
+                        position = SettingGroupPosition.BOTTOM,
+                    ) {
+                        showChineseFontMenu = true
+                    }
                 }
             }
         }

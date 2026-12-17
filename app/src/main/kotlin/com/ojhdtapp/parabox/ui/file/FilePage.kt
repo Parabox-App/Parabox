@@ -4,8 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -16,8 +16,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
@@ -30,6 +35,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +49,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,6 +79,7 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.FolderZip
@@ -85,16 +94,22 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DockedSearchBar
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -105,6 +120,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TonalToggleButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -125,6 +143,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -144,6 +163,7 @@ import coil.request.ImageRequest
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.FileUtil
+import com.ojhdtapp.parabox.core.util.splitKeeping
 import com.ojhdtapp.parabox.core.util.toFormattedTime
 import com.ojhdtapp.parabox.data.local.entity.TransferDestination
 import com.ojhdtapp.parabox.data.local.entity.TransferDirection
@@ -164,12 +184,14 @@ import com.ojhdtapp.parabox.ui.navigation.suite.LocalBottomBarClearance
 import com.ojhdtapp.parabox.ui.navigation.suite.LocalDrawerEnabled
 import com.ojhdtapp.parabox.ui.navigation.suite.snackbarBottomBarPadding
 import com.ojhdtapp.parabox.ui.navigation.suite.withBottomBarClearance
+import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import kotlinx.coroutines.flow.collectLatest
 import me.saket.cascade.CascadeDropdownMenu
 
 @OptIn(
     ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalAnimationGraphicsApi::class,
     ExperimentalMaterial3AdaptiveApi::class,
 )
@@ -223,22 +245,6 @@ fun FilePage(
         googleSignInLauncher.launch(intent)
     }
 
-    ChatPickerDialog(
-        openDialog = state.openChatPickerDialog,
-        data = state.filteredPickerChats,
-        query = state.chatPickerQuery,
-        onQueryChange = { viewModel.onEvent(FilePageEvent.UpdateChatPickerQuery(it)) },
-        loadState = state.chatPickerLoadState,
-        onConfirm = { chat ->
-            when (state.chatPickerTarget) {
-                ChatPickerTarget.SEARCH -> viewModel.onEvent(FilePageEvent.SelectSearchChat(chat))
-                ChatPickerTarget.RECENT -> viewModel.onEvent(FilePageEvent.SelectRecentChat(chat))
-                ChatPickerTarget.AUTOMATION_RULE -> viewModel.onEvent(FilePageEvent.AddAutomationRuleChat(chat))
-            }
-        },
-        onDismiss = { viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(false)) },
-    )
-
     state.detailItem?.let { detail ->
         WorkMediaItemDetailDialog(
             item = detail,
@@ -289,18 +295,27 @@ fun FilePage(
         )
     }
 
+    val motionScheme = MaterialTheme.motionScheme
     val shouldHoverSearchBar by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
     }
-    val searchBarShadowElevation by animateDpAsState(
+    val rawSearchBarShadowElevation by animateDpAsState(
         targetValue = if (shouldHoverSearchBar) 3.dp else 0.dp,
+        animationSpec = motionScheme.defaultEffectsSpec(),
         label = "work_searchbar_shadow",
     )
-    val searchBarPadding by animateDpAsState(
+    val searchBarShadowElevation = rawSearchBarShadowElevation.coerceAtLeast(0.dp)
+    val rawSearchBarPadding by animateDpAsState(
         targetValue = if (state.isSearchActive || layoutType == LayoutType.SPLIT) 0.dp else 16.dp,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        animationSpec = motionScheme.defaultSpatialSpec(),
         label = "work_searchbar_padding",
     )
+    val searchBarPadding = rawSearchBarPadding.coerceAtLeast(0.dp)
+    val showWorkBusyIndicator = !state.isSearchActive && (
+        state.activeTransferCount > 0 ||
+            state.googleDrive.isRefreshing ||
+            state.oneDrive.isRefreshing
+        )
     val menuPainter = rememberAnimatedVectorPainter(
         animatedImageVector = AnimatedImageVector.animatedVectorResource(
             id = R.drawable.avd_pathmorph_drawer_hamburger_to_arrow,
@@ -355,26 +370,62 @@ fun FilePage(
                 }
             },
             trailingIcon = {
-                if (state.isSearchActive && state.searchQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = { viewModel.onEvent(FilePageEvent.UpdateSearchQuery("")) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    AnimatedVisibility(
+                        visible = state.isSearchActive && state.searchQuery.isNotEmpty(),
+                        enter = scaleIn(
+                            initialScale = 0.7f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                        ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                        exit = scaleOut(
+                            targetScale = 0.7f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                        ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Clear,
-                            contentDescription = stringResource(R.string.file_cd_clear),
-                        )
+                        IconButton(
+                            onClick = { viewModel.onEvent(FilePageEvent.UpdateSearchQuery("")) },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Clear,
+                                contentDescription = stringResource(R.string.file_cd_clear),
+                            )
+                        }
                     }
-                } else {
                     AnimatedVisibility(
                         visible = !state.isSearchActive,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
+                        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                     ) {
-                        SearchBarAccountAvatarButton(
-                            mainSharedState = mainSharedState,
-                            avatarSize = 36.dp,
-                            onClick = { onMainSharedEvent(MainSharedEvent.SearchAvatarClicked) },
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            AnimatedVisibility(
+                                visible = showWorkBusyIndicator,
+                                enter = scaleIn(
+                                    initialScale = 0.6f,
+                                    animationSpec = motionScheme.fastSpatialSpec(),
+                                ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                                exit = scaleOut(
+                                    targetScale = 0.6f,
+                                    animationSpec = motionScheme.fastSpatialSpec(),
+                                ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
+                            ) {
+                                ContainedLoadingIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                            SearchBarAccountAvatarButton(
+                                mainSharedState = mainSharedState,
+                                avatarSize = 36.dp,
+                                onClick = { onMainSharedEvent(MainSharedEvent.SearchAvatarClicked) },
+                            )
+                        }
                     }
                 }
             },
@@ -394,8 +445,9 @@ fun FilePage(
         }
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         snackbarHost = {
             SnackbarHost(
@@ -586,8 +638,26 @@ fun FilePage(
             }
         }
     }
+
+    ChatPickerDialog(
+        openDialog = state.openChatPickerDialog,
+        data = state.filteredPickerChats,
+        query = state.chatPickerQuery,
+        onQueryChange = { viewModel.onEvent(FilePageEvent.UpdateChatPickerQuery(it)) },
+        loadState = state.chatPickerLoadState,
+        onConfirm = { chat ->
+            when (state.chatPickerTarget) {
+                ChatPickerTarget.SEARCH -> viewModel.onEvent(FilePageEvent.SelectSearchChat(chat))
+                ChatPickerTarget.RECENT -> viewModel.onEvent(FilePageEvent.SelectRecentChat(chat))
+                ChatPickerTarget.AUTOMATION_RULE -> viewModel.onEvent(FilePageEvent.AddAutomationRuleChat(chat))
+            }
+        },
+        onDismiss = { viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(false)) },
+    )
+    }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun LazyListScope.workCloudSection(
     state: FilePageState,
     horizontalPadding: Dp,
@@ -604,12 +674,25 @@ private fun LazyListScope.workCloudSection(
     }
     if (!state.hasAnyCloudService) {
         item(key = "section_cloud_empty") {
+            val motionScheme = MaterialTheme.motionScheme
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val pressScale by animateFloatAsState(
+                targetValue = if (isPressed) 0.985f else 1f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "cloud_empty_press_scale",
+            )
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding),
+                    .padding(horizontal = horizontalPadding)
+                    .graphicsLayer {
+                        scaleX = pressScale
+                        scaleY = pressScale
+                    },
                 shape = RoundedCornerShape(24.dp),
                 color = cardColor,
+                interactionSource = interactionSource,
                 onClick = onOpenCloudSettings,
             ) {
                 Row(
@@ -621,8 +704,8 @@ private fun LazyListScope.workCloudSection(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
+                            .size(50.dp)
+                            .clip(MaterialShapes.SoftBurst.toShape())
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -636,7 +719,7 @@ private fun LazyListScope.workCloudSection(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.file_cloud_not_added_title),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -646,7 +729,10 @@ private fun LazyListScope.workCloudSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    FilledTonalButton(onClick = onOpenCloudSettings) {
+                    FilledTonalButton(
+                        onClick = onOpenCloudSettings,
+                        shape = CircleShape,
+                    ) {
                         Text(stringResource(R.string.file_cloud_go_to_settings))
                     }
                 }
@@ -658,8 +744,8 @@ private fun LazyListScope.workCloudSection(
             if (state.oneDrive.isSignedIn) add("onedrive")
         }
         connectedClouds.forEachIndexed { idx, provider ->
-            val topRadius = if (idx == 0) 24.dp else 3.dp
-            val bottomRadius = if (idx == connectedClouds.lastIndex) 24.dp else 3.dp
+            val topRadius = if (idx == 0) 24.dp else 4.dp
+            val bottomRadius = if (idx == connectedClouds.lastIndex) 24.dp else 4.dp
             val cardShape = RoundedCornerShape(
                 topStart = topRadius,
                 topEnd = topRadius,
@@ -729,6 +815,7 @@ private fun LazyListScope.workCloudSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun LazyListScope.workTransferSection(
     state: FilePageState,
     transferTasks: List<TransferTaskEntity>,
@@ -741,26 +828,50 @@ private fun LazyListScope.workTransferSection(
 ) {
     item(key = "section_transfer_header") {
         WorkSectionHeader(
-            title = if (state.activeTransferCount > 0) {
-                stringResource(R.string.file_transfer_header_count, state.activeTransferCount)
-            } else {
-                stringResource(R.string.file_transfer_header)
-            },
+            title = stringResource(R.string.file_transfer_header),
+            badgeText = state.activeTransferCount.takeIf { it > 0 }?.let { if (it > 99) "99+" else "$it" },
             horizontalPadding = horizontalPadding,
         )
     }
     item(key = "section_transfer_chips") {
-        LazyRow(
-            verticalAlignment = Alignment.CenterVertically,
-            contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 8.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = horizontalPadding, end = horizontalPadding, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         ) {
-            items(TransferFilterTab.entries) { tab ->
-                MyFilterChip(
-                    modifier = Modifier.padding(end = 8.dp),
-                    selected = state.transferFilter == tab,
-                    label = { Text(stringResource(tab.labelRes)) },
-                    onClick = { onEvent(FilePageEvent.SelectTransferFilter(tab)) },
-                )
+            val tabs = TransferFilterTab.entries
+            tabs.forEachIndexed { index, tab ->
+                val selected = state.transferFilter == tab
+                val shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+                TonalToggleButton(
+                    checked = selected,
+                    onCheckedChange = { onEvent(FilePageEvent.SelectTransferFilter(tab)) },
+                    shapes = shapes,
+                    colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                        containerColor = cardColor,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp),
+                ) {
+                    Text(
+                        text = stringResource(tab.labelRes),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -773,12 +884,31 @@ private fun LazyListScope.workTransferSection(
                 shape = RoundedCornerShape(24.dp),
                 color = cardColor,
             ) {
-                Text(
-                    text = stringResource(R.string.file_transfer_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(MaterialShapes.Clover4Leaf.toShape())
+                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DownloadDone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.file_transfer_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     } else {
@@ -786,8 +916,9 @@ private fun LazyListScope.workTransferSection(
             items = visibleTransferTasks,
             key = { _, task -> "transfer_${task.taskId}" },
         ) { index, task ->
-            val topRadius = if (index == 0) 24.dp else 3.dp
-            val bottomRadius = if (index == visibleTransferTasks.lastIndex && transferTasks.size <= maxCollapsedTransfers) 24.dp else 3.dp
+            val motionScheme = MaterialTheme.motionScheme
+            val topRadius = if (index == 0) 24.dp else 4.dp
+            val bottomRadius = if (index == visibleTransferTasks.lastIndex && transferTasks.size <= maxCollapsedTransfers) 24.dp else 4.dp
             val matchedMedia = mediaItemByResourceKey[task.resourceKey]
             val thumbModel: Any? = remember(task.mediaType, task.localUri, task.resourceInfo, matchedMedia) {
                 if (task.mediaType == TransferMediaType.VIDEO) {
@@ -812,7 +943,11 @@ private fun LazyListScope.workTransferSection(
                             bottomStart = bottomRadius,
                         )
                     )
-                    .animateItem(),
+                    .animateItem(
+                        fadeInSpec = motionScheme.fastEffectsSpec(),
+                        fadeOutSpec = motionScheme.fastEffectsSpec(),
+                        placementSpec = motionScheme.defaultSpatialSpec(),
+                    ),
                 task = task,
                 containerColor = cardColor,
                 videoThumbnailModel = thumbModel,
@@ -884,6 +1019,7 @@ private fun LazyListScope.workTransferSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun LazyListScope.workRecentSection(
     state: FilePageState,
     recentItems: List<WorkMediaItem>,
@@ -900,34 +1036,19 @@ private fun LazyListScope.workRecentSection(
     item(key = "section_recent_chips") {
         LazyRow(
             verticalAlignment = Alignment.CenterVertically,
-            contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 10.dp),
         ) {
             item(key = "chip_recent_pick_chat") {
                 val selectedChat = state.recentChat
-                MyFilterChip(
-                    modifier = Modifier.padding(end = 8.dp),
-                    selected = selectedChat != null,
-                    label = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (selectedChat == null) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Forum,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(stringResource(R.string.file_select_chat))
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.file_selected_chat_chip, selectedChat.name),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                WorkFilterTogglePill(
+                    label = if (selectedChat == null) {
+                        stringResource(R.string.file_select_chat)
+                    } else {
+                        stringResource(R.string.file_selected_chat_chip, selectedChat.name)
                     },
+                    selected = selectedChat != null,
+                    leadingIcon = if (selectedChat == null) Icons.Outlined.Forum else null,
                     onClick = {
                         if (selectedChat != null) {
                             onEvent(FilePageEvent.SelectRecentChat(null))
@@ -938,10 +1059,9 @@ private fun LazyListScope.workRecentSection(
                 )
             }
             items(WorkFileCategory.entries) { category ->
-                MyFilterChip(
-                    modifier = Modifier.padding(end = 8.dp),
+                WorkFilterTogglePill(
+                    label = stringResource(category.labelRes),
                     selected = state.recentCategory == category,
-                    label = { Text(stringResource(category.labelRes)) },
                     onClick = { onEvent(FilePageEvent.SelectRecentCategory(category)) },
                 )
             }
@@ -957,12 +1077,31 @@ private fun LazyListScope.workRecentSection(
                 shape = RoundedCornerShape(24.dp),
                 color = cardColor,
             ) {
-                Text(
-                    text = stringResource(R.string.file_recent_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(MaterialShapes.SoftBurst.toShape())
+                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.InsertDriveFile,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.file_recent_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     } else {
@@ -970,8 +1109,9 @@ private fun LazyListScope.workRecentSection(
             items = recentItems,
             key = { _, item -> item.id },
         ) { index, item ->
-            val topRadius = if (index == 0) 24.dp else 3.dp
-            val bottomRadius = if (index == recentItems.lastIndex) 24.dp else 3.dp
+            val motionScheme = MaterialTheme.motionScheme
+            val topRadius = if (index == 0) 24.dp else 4.dp
+            val bottomRadius = if (index == recentItems.lastIndex) 24.dp else 4.dp
             WorkMediaItemRow(
                 modifier = Modifier
                     .padding(horizontal = horizontalPadding)
@@ -983,8 +1123,13 @@ private fun LazyListScope.workRecentSection(
                             bottomStart = bottomRadius,
                         )
                     )
-                    .animateItem(),
+                    .animateItem(
+                        fadeInSpec = motionScheme.fastEffectsSpec(),
+                        fadeOutSpec = motionScheme.fastEffectsSpec(),
+                        placementSpec = motionScheme.defaultSpatialSpec(),
+                    ),
                 item = item,
+                containerColor = cardColor,
                 downloadTask = state.tasksByResourceKey[item.localDownloadResourceKey],
                 driveUploadTask = state.tasksByResourceKey[item.driveUploadResourceKey],
                 isDriveSignedIn = state.googleDrive.isSignedIn,
@@ -1001,41 +1146,188 @@ private fun LazyListScope.workRecentSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WorkSectionHeader(
     title: String,
     horizontalPadding: Dp,
+    badgeText: String? = null,
+    badgeContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    badgeContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    trailingAction: (@Composable () -> Unit)? = null,
 ) {
-    Box(
-        modifier = Modifier.padding(
-            start = horizontalPadding,
-            end = horizontalPadding,
-            top = 16.dp,
-            bottom = 8.dp,
-        )
+    val motionScheme = MaterialTheme.motionScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 18.dp,
+                bottom = 10.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
+        )
+        AnimatedVisibility(
+            visible = !badgeText.isNullOrBlank(),
+            enter = scaleIn(
+                initialScale = 0.7f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+            ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+            exit = scaleOut(
+                targetScale = 0.7f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+            ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = badgeContainerColor,
+                contentColor = badgeContentColor,
+            ) {
+                AnimatedContent(
+                    targetState = badgeText.orEmpty(),
+                    transitionSpec = {
+                        fadeIn(animationSpec = motionScheme.fastEffectsSpec()) togetherWith
+                            fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+                    },
+                    label = "work_section_badge",
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+        if (trailingAction != null) {
+            Spacer(modifier = Modifier.weight(1f))
+            trailingAction()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun WorkFilterTogglePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+) {
+    val motionScheme = MaterialTheme.motionScheme
+    TonalToggleButton(
+        checked = selected,
+        onCheckedChange = { onClick() },
+        shapes = ToggleButtonDefaults.shapes(
+            shape = RoundedCornerShape(14.dp),
+            pressedShape = RoundedCornerShape(10.dp),
+            checkedShape = CircleShape,
+        ),
+        colors = ToggleButtonDefaults.tonalToggleButtonColors(
+            containerColor = containerColor,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+        modifier = modifier.height(38.dp),
+    ) {
+        if (leadingIcon != null && !selected) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        AnimatedVisibility(
+            visible = selected,
+            enter = expandHorizontally(animationSpec = motionScheme.fastSpatialSpec()) +
+                fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+            exit = shrinkHorizontally(animationSpec = motionScheme.fastSpatialSpec()) +
+                fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.Done,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WorkSearchContent(
     state: FilePageState,
     horizontalPadding: Dp,
     onEvent: (FilePageEvent) -> Unit,
 ) {
+    val motionScheme = MaterialTheme.motionScheme
     val results = state.searchResults
+    val hasActiveFilters = state.searchCategory != WorkFileCategory.ALL ||
+        state.searchConnectionId != null ||
+        state.searchChat != null
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .imePadding(),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item(key = "search_category_header") {
-            WorkSectionHeader(title = stringResource(R.string.file_filter_type), horizontalPadding = horizontalPadding)
+            WorkSectionHeader(
+                title = stringResource(R.string.file_filter_type),
+                horizontalPadding = horizontalPadding,
+                trailingAction = if (hasActiveFilters) {
+                    {
+                        TextButton(
+                            onClick = {
+                                onEvent(FilePageEvent.SelectSearchCategory(WorkFileCategory.ALL))
+                                if (state.searchConnectionId != null) {
+                                    onEvent(FilePageEvent.SelectSearchConnection(state.searchConnectionId))
+                                }
+                                if (state.searchChat != null) {
+                                    onEvent(FilePageEvent.SelectSearchChat(null))
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.file_cd_clear),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
         }
         item(key = "search_category_chips") {
             LazyRow(
@@ -1043,9 +1335,9 @@ private fun WorkSearchContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(WorkFileCategory.entries) { cat ->
-                    MyFilterChip(
+                    WorkFilterTogglePill(
+                        label = stringResource(cat.labelRes),
                         selected = state.searchCategory == cat,
-                        label = { Text(stringResource(cat.labelRes)) },
                         onClick = { onEvent(FilePageEvent.SelectSearchCategory(cat)) },
                     )
                 }
@@ -1053,39 +1345,26 @@ private fun WorkSearchContent(
         }
 
         item(key = "search_source_header") {
-            WorkSectionHeader(title = stringResource(R.string.file_filter_source), horizontalPadding = horizontalPadding)
+            WorkSectionHeader(
+                title = stringResource(R.string.file_filter_source),
+                horizontalPadding = horizontalPadding,
+            )
         }
         item(key = "search_source_chips") {
             LazyRow(
-                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 8.dp),
+                contentPadding = PaddingValues(start = horizontalPadding, end = horizontalPadding, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Source chat selector chip -> opens ChatPickerDialog when unselected; tapping again clears selection
                 item(key = "chip_pick_chat") {
                     val selectedChat = state.searchChat
-                    MyFilterChip(
-                        selected = selectedChat != null,
-                        label = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                if (selectedChat == null) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Forum,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(stringResource(R.string.file_select_chat))
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.file_selected_chat_chip, selectedChat.name),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                    WorkFilterTogglePill(
+                        label = if (selectedChat == null) {
+                            stringResource(R.string.file_select_chat)
+                        } else {
+                            stringResource(R.string.file_selected_chat_chip, selectedChat.name)
                         },
+                        selected = selectedChat != null,
+                        leadingIcon = if (selectedChat == null) Icons.Outlined.Forum else null,
                         onClick = {
                             if (selectedChat != null) {
                                 onEvent(FilePageEvent.SelectSearchChat(null))
@@ -1095,45 +1374,38 @@ private fun WorkSearchContent(
                         },
                     )
                 }
-                // Source connection filter chips
                 items(state.availableConnections, key = { "conn_${it.connectionId}" }) { conn ->
-                    MyFilterChip(
+                    WorkFilterTogglePill(
+                        label = conn.name,
                         selected = state.searchConnectionId == conn.connectionId,
-                        label = { Text(conn.name) },
                         onClick = { onEvent(FilePageEvent.SelectSearchConnection(conn.connectionId)) },
                     )
                 }
             }
         }
 
-        item(key = "search_divider") {
-            Spacer(
-                modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 4.dp),
-            )
-        }
-
         if (results.isEmpty()) {
             item(key = "search_empty") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 36.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.file_search_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                WorkSearchEmptyState(
+                    message = stringResource(R.string.file_search_empty),
+                )
             }
         } else {
+            item(key = "search_results_header") {
+                WorkSectionHeader(
+                    title = stringResource(R.string.file_recent_section_title),
+                    badgeText = if (results.size > 99) "99+" else "${results.size}",
+                    badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    horizontalPadding = horizontalPadding,
+                )
+            }
             itemsIndexed(
                 items = results,
                 key = { _, item -> "search_${item.id}" },
             ) { index, item ->
-                val topRadius = if (index == 0) 24.dp else 3.dp
-                val bottomRadius = if (index == results.lastIndex) 24.dp else 3.dp
+                val topRadius = if (index == 0) 24.dp else 4.dp
+                val bottomRadius = if (index == results.lastIndex) 24.dp else 4.dp
                 WorkMediaItemRow(
                     modifier = Modifier
                         .padding(horizontal = horizontalPadding)
@@ -1145,8 +1417,13 @@ private fun WorkSearchContent(
                                 bottomStart = bottomRadius,
                             )
                         )
-                        .animateItem(),
+                        .animateItem(
+                            fadeInSpec = motionScheme.fastEffectsSpec(),
+                            fadeOutSpec = motionScheme.fastEffectsSpec(),
+                            placementSpec = motionScheme.defaultSpatialSpec(),
+                        ),
                     item = item,
+                    highlightQuery = state.searchQuery.trim(),
                     downloadTask = state.tasksByResourceKey[item.localDownloadResourceKey],
                     driveUploadTask = state.tasksByResourceKey[item.driveUploadResourceKey],
                     isDriveSignedIn = state.googleDrive.isSignedIn,
@@ -1164,6 +1441,57 @@ private fun WorkSearchContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WorkSearchEmptyState(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "work_search_empty_shape")
+    val rotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 24000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "work_search_empty_rotation",
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 44.dp, horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.size(72.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { rotationZ = rotation }
+                    .clip(MaterialShapes.SoftBurst.toShape())
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)),
+            )
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WorkCloudStatusCard(
     modifier: Modifier = Modifier,
@@ -1182,16 +1510,35 @@ private fun WorkCloudStatusCard(
     onRefreshClick: () -> Unit,
     onCardClick: () -> Unit,
 ) {
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "cloud_card_press_scale",
+    )
     val usedFraction = if (totalSpace > 0L) {
         (usedSpace.toFloat() / totalSpace.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
+    val animatedUsedFraction by animateFloatAsState(
+        targetValue = usedFraction,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "cloud_storage_fraction",
+    )
     Surface(
         shape = shape,
         color = containerColor,
+        interactionSource = interactionSource,
         onClick = onCardClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
     ) {
         Column(
             modifier = Modifier
@@ -1210,13 +1557,13 @@ private fun WorkCloudStatusCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape),
+                            .clip(LocalAvatarShape.current),
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
+                            .clip(MaterialShapes.SoftBurst.toShape())
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1231,7 +1578,7 @@ private fun WorkCloudStatusCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = serviceName,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1250,28 +1597,36 @@ private fun WorkCloudStatusCard(
                     }
                 }
                 if (isRefreshing) {
-                    CircularProgressIndicator(
+                    LoadingIndicator(
                         modifier = Modifier
-                            .padding(8.dp)
-                            .size(18.dp),
-                        strokeWidth = 2.dp,
+                            .padding(6.dp)
+                            .size(24.dp),
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 } else {
-                    IconButton(onClick = onRefreshClick) {
+                    FilledTonalIconButton(
+                        onClick = onRefreshClick,
+                        shapes = IconButtonDefaults.shapes(
+                            shape = RoundedCornerShape(14.dp),
+                            pressedShape = CircleShape,
+                        ),
+                        modifier = Modifier.size(36.dp),
+                    ) {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
                             contentDescription = stringResource(R.string.file_cd_refresh_storage),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
 
             LinearProgressIndicator(
-                progress = { usedFraction },
+                progress = { animatedUsedFraction.coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
+                    .height(8.dp)
+                    .clip(CircleShape),
                 strokeCap = StrokeCap.Round,
             )
 
@@ -1319,7 +1674,7 @@ private fun WorkCloudStatusCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TransferTaskItem(
     modifier: Modifier = Modifier,
@@ -1336,6 +1691,14 @@ private fun TransferTaskItem(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "transfer_item_press_scale",
+    )
     var menuExpanded by rememberSaveable("transfer_menu_${task.taskId}") { mutableStateOf(false) }
 
     val isUpload = task.direction == TransferDirection.UPLOAD
@@ -1352,15 +1715,19 @@ private fun TransferTaskItem(
     }
     val animatedProgress by animateFloatAsState(
         targetValue = rawProgress,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motionScheme.defaultSpatialSpec(),
         label = "transfer_ring_progress",
     )
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onClick = {
                     if (isCompleted && hasLocalFile) {
@@ -1554,16 +1921,37 @@ private fun TransferTaskItem(
                 when (task.status) {
                     TransferStatus.RUNNING, TransferStatus.PENDING -> {
                         if (!isUpload) {
-                            FilledTonalIconButton(onClick = onPause, modifier = Modifier.size(34.dp)) {
+                            FilledTonalIconButton(
+                                onClick = onPause,
+                                shapes = IconButtonDefaults.shapes(
+                                    shape = RoundedCornerShape(12.dp),
+                                    pressedShape = CircleShape,
+                                ),
+                                modifier = Modifier.size(34.dp),
+                            ) {
                                 Icon(Icons.Outlined.Pause, contentDescription = stringResource(R.string.file_action_pause), modifier = Modifier.size(18.dp))
                             }
                         }
-                        FilledTonalIconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
+                        FilledTonalIconButton(
+                            onClick = onCancel,
+                            shapes = IconButtonDefaults.shapes(
+                                shape = RoundedCornerShape(12.dp),
+                                pressedShape = CircleShape,
+                            ),
+                            modifier = Modifier.size(34.dp),
+                        ) {
                             Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.file_action_cancel), modifier = Modifier.size(18.dp))
                         }
                     }
                     TransferStatus.PAUSED, TransferStatus.FAILED, TransferStatus.CANCELLED -> {
-                        FilledTonalIconButton(onClick = onResume, modifier = Modifier.size(34.dp)) {
+                        FilledTonalIconButton(
+                            onClick = onResume,
+                            shapes = IconButtonDefaults.shapes(
+                                shape = RoundedCornerShape(12.dp),
+                                pressedShape = CircleShape,
+                            ),
+                            modifier = Modifier.size(34.dp),
+                        ) {
                             Icon(
                                 imageVector = if (task.status == TransferStatus.PAUSED) Icons.Outlined.PlayArrow else Icons.Outlined.Refresh,
                                 contentDescription = stringResource(R.string.file_cd_resume_or_retry),
@@ -1589,7 +1977,7 @@ private fun TransferTaskItem(
                     CascadeDropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(22.dp),
                     ) {
                         if (isCompleted && hasLocalFile) {
                             DropdownMenuItem(
@@ -1808,11 +2196,12 @@ internal fun MaterialYouWavyProgressIndicator(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WorkMediaItemRow(
     modifier: Modifier = Modifier,
     item: WorkMediaItem,
+    highlightQuery: String = "",
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     downloadTask: TransferTaskEntity?,
     driveUploadTask: TransferTaskEntity?,
@@ -1829,6 +2218,14 @@ internal fun WorkMediaItemRow(
     val context = LocalContext.current
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
+    val motionScheme = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "work_item_press_scale",
+    )
     var menuExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
 
     val dlStatus = downloadTask?.status
@@ -1848,7 +2245,7 @@ internal fun WorkMediaItemRow(
     }
     val animatedRingProgress by animateFloatAsState(
         targetValue = rawRingProgress ?: 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motionScheme.defaultSpatialSpec(),
         label = "work_item_ring_progress",
     )
     val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1856,8 +2253,12 @@ internal fun WorkMediaItemRow(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 onClick = {
                     when {
@@ -1969,8 +2370,30 @@ internal fun WorkMediaItemRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                val primaryHighlight = MaterialTheme.colorScheme.primary
+                val highlightBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                 Text(
-                    text = item.fileName,
+                    text = if (highlightQuery.isBlank()) {
+                        buildAnnotatedString { append(item.fileName) }
+                    } else {
+                        buildAnnotatedString {
+                            item.fileName.splitKeeping(highlightQuery).forEach { seg ->
+                                if (seg.equals(highlightQuery, ignoreCase = true)) {
+                                    withStyle(
+                                        SpanStyle(
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = primaryHighlight,
+                                            background = highlightBg,
+                                        )
+                                    ) {
+                                        append(seg)
+                                    }
+                                } else {
+                                    append(seg)
+                                }
+                            }
+                        }
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -2051,7 +2474,7 @@ internal fun WorkMediaItemRow(
                     CascadeDropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(22.dp),
                     ) {
                         when (dlStatus) {
                             TransferStatus.RUNNING, TransferStatus.PENDING -> {

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
@@ -40,16 +41,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailDefaults
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -77,6 +82,7 @@ internal fun MenuTab.icon(selected: Boolean) = when (this) {
     MenuTab.Contact -> if (selected) Icons.Filled.Contacts else Icons.Outlined.Contacts
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ClassicMenuNavigationBar(
     currentTab: MenuTab,
@@ -85,16 +91,16 @@ internal fun ClassicMenuNavigationBar(
     onSelectTab: (MenuTab) -> Unit,
     onEvent: (MenuPageEvent) -> Unit,
 ) {
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        windowInsets = NavigationBarDefaults.windowInsets.union(
+    ShortNavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        windowInsets = ShortNavigationBarDefaults.windowInsets.union(
             WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         ),
     ) {
         MenuTab.entries.forEach { tab ->
             val selected = currentTab == tab
             val title = stringResource(tab.labelResId())
-            NavigationBarItem(
+            ShortNavigationBarItem(
                 selected = selected,
                 enabled = enabled,
                 onClick = {
@@ -107,14 +113,20 @@ internal fun ClassicMenuNavigationBar(
                             Badge(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ) { Text(unreadCount.toString()) }
+                            ) { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
                         }
                     }) {
                         Icon(tab.icon(selected), contentDescription = title)
                     }
                 },
-                label = { Text(title, style = MaterialTheme.typography.labelLarge) },
-                alwaysShowLabel = false,
+                label = {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                    )
+                },
             )
         }
     }
@@ -342,6 +354,7 @@ fun MenuNavigationDrawerContent(
     Spacer(modifier = Modifier.height(16.dp))
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MenuNavigationRail(
     modifier: Modifier = Modifier,
@@ -352,81 +365,106 @@ fun MenuNavigationRail(
     onOpenFavorites: () -> Unit = {},
     onEvent: (event: MenuPageEvent) -> Unit,
 ) {
-    NavigationRail(
+    val railState = rememberWideNavigationRailState()
+    val coroutineScope = rememberCoroutineScope()
+    val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+
+    WideNavigationRail(
         modifier = modifier,
-        windowInsets = NavigationRailDefaults.windowInsets.union(
+        state = railState,
+        windowInsets = WideNavigationRailDefaults.windowInsets.union(
             WindowInsets.displayCutout.only(WindowInsetsSides.Start),
         ),
         header = {
-            IconButton(
-                modifier = Modifier.statusBarsPadding(),
-                onClick = { onEvent(MenuPageEvent.OnMenuClick) },
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.Start,
             ) {
-                Icon(imageVector = Icons.Outlined.Menu, contentDescription = "menu")
-            }
-            FloatingActionButton(
-                onClick = { onEvent(MenuPageEvent.OnFABClicked) },
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 0.dp,
-                    pressedElevation = 0.dp,
-                ),
-            ) {
-                Icon(imageVector = Icons.Outlined.Add, contentDescription = "add")
+                IconButton(
+                    modifier = Modifier.statusBarsPadding(),
+                    onClick = {
+                        coroutineScope.launch {
+                            if (railExpanded) {
+                                railState.collapse()
+                            } else {
+                                railState.expand()
+                            }
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = if (railExpanded) {
+                            Icons.AutoMirrored.Outlined.MenuOpen
+                        } else {
+                            Icons.Outlined.Menu
+                        },
+                        contentDescription = "menu",
+                    )
+                }
+                ExtendedFloatingActionButton(
+                    expanded = railExpanded,
+                    onClick = { onEvent(MenuPageEvent.OnFABClicked) },
+                    icon = { Icon(imageVector = Icons.Outlined.Add, contentDescription = "add") },
+                    text = {
+                        Text(
+                            text = stringResource(id = R.string.new_contact),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                    },
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 0.dp,
+                        pressedElevation = 0.dp,
+                    ),
+                )
             }
         },
     ) {
-        Spacer(modifier = Modifier.height(32.dp))
-        NavigationRailItem(
-            selected = currentTab == MenuTab.Message,
-            onClick = { onSelectTab(MenuTab.Message) },
-            icon = {
-                BadgedBox(badge = {
-                    if (unreadCount > 0) {
-                        Badge(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ) {
-                            Text(text = "${unreadCount.takeIf { it < 99 } ?: "99+"}")
+        Spacer(modifier = Modifier.height(16.dp))
+        MenuTab.entries.forEach { tab ->
+            val selected = currentTab == tab
+            val title = stringResource(tab.labelResId())
+            WideNavigationRailItem(
+                railExpanded = railExpanded,
+                selected = selected,
+                onClick = { onSelectTab(tab) },
+                icon = {
+                    BadgedBox(badge = {
+                        if (tab == MenuTab.Message && unreadCount > 0) {
+                            Badge(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ) {
+                                Text(text = if (unreadCount > 99) "99+" else "$unreadCount")
+                            }
                         }
+                    }) {
+                        Icon(
+                            imageVector = tab.icon(selected),
+                            contentDescription = title,
+                        )
                     }
-                }) {
-                    Icon(
-                        imageVector = if (currentTab == MenuTab.Message) Icons.AutoMirrored.Default.Chat else Icons.AutoMirrored.Outlined.Chat,
-                        contentDescription = stringResource(id = R.string.conversation),
+                },
+                label = {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
                     )
-                }
-            },
-            label = null,
-        )
-        NavigationRailItem(
-            selected = currentTab == MenuTab.File,
-            onClick = { onSelectTab(MenuTab.File) },
-            icon = {
-                Icon(
-                    imageVector = if (currentTab == MenuTab.File) Icons.Default.Work else Icons.Outlined.WorkOutline,
-                    contentDescription = stringResource(id = R.string.work),
-                )
-            },
-            label = null,
-        )
-        NavigationRailItem(
-            selected = currentTab == MenuTab.Contact,
-            onClick = { onSelectTab(MenuTab.Contact) },
-            icon = {
-                Icon(
-                    imageVector = if (currentTab == MenuTab.Contact) Icons.Default.Contacts else Icons.Outlined.Contacts,
-                    contentDescription = stringResource(id = R.string.contact_person),
-                )
-            },
-            label = null,
-        )
+                },
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         HorizontalDivider(
-            modifier = Modifier.width(32.dp),
+            modifier = Modifier.padding(horizontal = 24.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
         )
         Spacer(modifier = Modifier.height(8.dp))
-        NavigationRailItem(
+        WideNavigationRailItem(
+            railExpanded = railExpanded,
             selected = false,
             onClick = onOpenFavorites,
             icon = {
@@ -446,7 +484,12 @@ fun MenuNavigationRail(
                     )
                 }
             },
-            label = null,
+            label = {
+                Text(
+                    text = stringResource(id = R.string.favorites_title),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
         )
     }
 }

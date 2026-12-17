@@ -40,6 +40,8 @@ import com.ojhdtapp.parabox.domain.use_case.GetContact
 import com.ojhdtapp.parabox.domain.use_case.GetMessage
 import com.ojhdtapp.parabox.domain.use_case.UpdateChat
 import com.ojhdtapp.parabox.ui.base.BaseViewModel
+import com.ojhdtapp.parabox.ui.contact.ContactListBuilder
+import com.ojhdtapp.parabox.ui.contact.ContactListData
 import com.ojhdtapp.parabox.ui.message.chat.AudioRecorderState
 import com.ojhdtapp.parabox.ui.message.chat.EditAreaMode
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
@@ -70,6 +72,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -78,9 +82,12 @@ import kotlinx.coroutines.flow.firstOrNull
 import com.ojhdtapp.parabox.core.util.DataStoreKeys
 import com.ojhdtapp.parabox.core.util.dataStore
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -3464,6 +3471,39 @@ class MessagePageViewModel @Inject constructor(
                     }.distinct())
                 } ?: emptyFlow()
             }.cachedIn(viewModelScope)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val chatMemberListData: StateFlow<ContactListData> =
+        uiState
+            .map { state ->
+                state.chatDetail.chat?.let { chat ->
+                    buildList {
+                        add(chat.chatId)
+                        addAll(chat.subChatIds)
+                    }.distinct()
+                }
+            }
+            .distinctUntilChanged()
+            .flatMapLatest { chatIds ->
+                if (chatIds.isNullOrEmpty()) {
+                    flowOf(ContactListData())
+                } else {
+                    getContact.observeInChatWithExtensionInfo(chatIds)
+                        .map { members ->
+                            ContactListBuilder.build(
+                                allContacts = members,
+                                friendOnly = false,
+                                selectedConnectionId = null,
+                            )
+                        }
+                        .flowOn(Dispatchers.Default)
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = ContactListData(),
+            )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val chatPagingDataFlow: Flow<PagingData<ChatWithLatestMessage>> =
