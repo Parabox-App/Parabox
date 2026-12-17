@@ -93,7 +93,23 @@ object DatabaseBackup {
                 AppDatabase.MIGRATION_4_5,
                 AppDatabase.MIGRATION_5_6,
                 AppDatabase.MIGRATION_6_7,
+                AppDatabase.MIGRATION_7_8,
             )
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    super.onCreate(db)
+                    val now = System.currentTimeMillis()
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO `favorite_tag_entity` (`name`, `emoji`, `colorToken`, `sortOrder`, `isPreset`, `createdAt`) VALUES ('工作', '💼', 0, 0, 1, $now)"
+                    )
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO `favorite_tag_entity` (`name`, `emoji`, `colorToken`, `sortOrder`, `isPreset`, `createdAt`) VALUES ('学习', '📚', 1, 1, 1, ${now + 1})"
+                    )
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO `favorite_tag_entity` (`name`, `emoji`, `colorToken`, `sortOrder`, `isPreset`, `createdAt`) VALUES ('待读', '📌', 2, 2, 1, ${now + 2})"
+                    )
+                }
+            })
             .addTypeConverter(Converters(GsonParser()))
 
     private fun applyPendingRestore(context: Context) {

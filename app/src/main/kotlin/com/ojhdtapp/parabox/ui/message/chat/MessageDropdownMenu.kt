@@ -4,6 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CloudUpload
@@ -38,6 +40,7 @@ fun MessageDropdownMenu(
     modifier: Modifier = Modifier,
     message: Message,
     isVerified: Boolean = message.verified,
+    isFavorited: Boolean = false,
     isMenuVisible: Boolean,
     readOnly: Boolean = false,
     enableTranslation: Boolean = false,
@@ -97,6 +100,24 @@ fun MessageDropdownMenu(
             leadingIcon = {
                 Icon(
                     Icons.AutoMirrored.Outlined.Forward,
+                    contentDescription = null
+                )
+            })
+        androidx.compose.material3.DropdownMenuItem(
+            text = {
+                Text(
+                    text = stringResource(
+                        if (isFavorited) R.string.favorite_action_unsave else R.string.favorite_action_save
+                    )
+                )
+            },
+            onClick = {
+                onEvent(MessagePageEvent.ToggleFavoriteMessage(message))
+                onDismiss()
+            },
+            leadingIcon = {
+                Icon(
+                    if (isFavorited) Icons.Outlined.BookmarkRemove else Icons.Outlined.BookmarkAdd,
                     contentDescription = null
                 )
             })

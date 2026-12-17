@@ -77,6 +77,7 @@ fun NavigationSuite(
     currentTab: MenuTab,
     isAtTopLevel: Boolean,
     onSelectTab: (MenuTab) -> Unit,
+    onOpenFavorites: () -> Unit = {},
     onOpenSettings: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -100,6 +101,7 @@ fun NavigationSuite(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val mainSharedState by mainSharedViewModel.uiState.collectAsStateWithLifecycle()
     val messageBadgeNum by mainSharedViewModel.messageBadgeNum.collectAsStateWithLifecycle()
+    val favoriteCount by mainSharedViewModel.favoriteCount.collectAsStateWithLifecycle()
 
     val isDrawerDisabled = navigationType == MenuNavigationType.BOTTOM_NAVIGATION &&
         mainSharedState.datastore.disableCompactDrawer
@@ -210,8 +212,13 @@ fun NavigationSuite(
                         MenuNavigationDrawerContent(
                             currentTab = currentTab,
                             unreadCount = messageBadgeNum,
+                            favoriteCount = favoriteCount,
                             navigationType = navigationType,
                             onSelectTab = onSelectTab,
+                            onOpenFavorites = {
+                                coroutineScope.launch { drawerState.close() }
+                                onOpenFavorites()
+                            },
                             onOpenSettings = {
                                 coroutineScope.launch { drawerState.close() }
                                 onOpenSettings()
@@ -230,7 +237,9 @@ fun NavigationSuite(
                     drawerState = drawerState,
                     mainSharedState = mainSharedState,
                     unreadCount = messageBadgeNum,
+                    favoriteCount = favoriteCount,
                     onSelectTab = onSelectTab,
+                    onOpenFavorites = onOpenFavorites,
                     onEvent = menuEventHandler,
                     content = content,
                 )
@@ -257,8 +266,13 @@ fun NavigationSuite(
                         MenuNavigationDrawerContent(
                             currentTab = currentTab,
                             unreadCount = messageBadgeNum,
+                            favoriteCount = favoriteCount,
                             navigationType = navigationType,
                             onSelectTab = onSelectTab,
+                            onOpenFavorites = {
+                                coroutineScope.launch { drawerState.close() }
+                                onOpenFavorites()
+                            },
                             onOpenSettings = {
                                 coroutineScope.launch { drawerState.close() }
                                 onOpenSettings()
@@ -277,7 +291,9 @@ fun NavigationSuite(
                     drawerState = drawerState,
                     mainSharedState = mainSharedState,
                     unreadCount = messageBadgeNum,
+                    favoriteCount = favoriteCount,
                     onSelectTab = onSelectTab,
+                    onOpenFavorites = onOpenFavorites,
                     onEvent = menuEventHandler,
                     content = content,
                 )
@@ -297,7 +313,9 @@ fun MenuAppContent(
     drawerState: DrawerState,
     mainSharedState: MainSharedState,
     unreadCount: Int,
+    favoriteCount: Int = 0,
     onSelectTab: (MenuTab) -> Unit,
+    onOpenFavorites: () -> Unit = {},
     onEvent: (event: MenuPageEvent) -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -311,7 +329,9 @@ fun MenuAppContent(
             MenuNavigationRail(
                 currentTab = currentTab,
                 unreadCount = unreadCount,
+                favoriteCount = favoriteCount,
                 onSelectTab = onSelectTab,
+                onOpenFavorites = onOpenFavorites,
                 onEvent = onEvent,
             )
         }

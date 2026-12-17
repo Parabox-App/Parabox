@@ -64,6 +64,7 @@ object DataStoreKeys {
     val SETTINGS_THEME = intPreferencesKey("settings_theme")
     val SETTINGS_DARK_MODE = intPreferencesKey("settings_dark_mode")
     val SETTINGS_FONT_FAMILY = stringPreferencesKey("settings_font_family")
+    val SETTINGS_CHINESE_FONT_FAMILY = stringPreferencesKey("settings_chinese_font_family")
     val SETTINGS_AVATAR_SHAPE = stringPreferencesKey("settings_avatar_shape")
     val SETTINGS_USE_FLOATING_NAVIGATION = booleanPreferencesKey("settings_use_floating_navigation")
     val SETTINGS_DISABLE_COMPACT_DRAWER = booleanPreferencesKey("settings_disable_compact_drawer")

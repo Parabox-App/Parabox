@@ -39,6 +39,10 @@ sealed interface MessagePageEvent : UiEvent {
         val oldAvatar: ParaboxResourceInfo,
         val customAvatarSourceUri: Uri? = null,
     ) : MessagePageEvent
+    data class DeleteCompiledChat(
+        val chatId: Long,
+        val onSuccess: () -> Unit = {},
+    ) : MessagePageEvent
     data class ShowChatDetail(val chatId: Long, val detail: Chat): MessagePageEvent
     data class UpdateEditingChatTags(val obj: ChatTagsUpdate?): MessagePageEvent
     data class LoadMessage(val chat: Chat, val scrollToMessageId: Long? = null): MessagePageEvent
@@ -210,4 +214,7 @@ sealed interface MessagePageEvent : UiEvent {
         val uid: String,
         val timestamp: Long,
     ) : MessagePageEvent
+    data class ToggleFavoriteMessage(val message: Message) : MessagePageEvent
+    data class BatchFavoriteMessages(val messages: List<Message>) : MessagePageEvent
+    data class UpdateFavoritedMessageIds(val messageIds: Set<Long>) : MessagePageEvent
 }

@@ -1,6 +1,13 @@
 package com.ojhdtapp.parabox.ui.theme
 
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.graphics.fonts.FontFamily as PlatformFontFamily
+import android.graphics.fonts.FontStyle as PlatformFontStyle
+import android.os.Build
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -11,6 +18,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.ojhdtapp.parabox.R
+import java.util.concurrent.ConcurrentHashMap
 
 // Set of Material typography styles to start with
 val Roboto = FontFamily.Default
@@ -56,6 +64,12 @@ val GoogleSansFontFamily = FontFamily(
     ),
 )
 
+val MtrSungFontFamily: FontFamily? by lazy {
+    FlavorFonts.mtrSungFontResId?.let { resId ->
+        FontFamily(Font(resId = resId, weight = FontWeight.Normal, style = FontStyle.Normal))
+    }
+}
+
 enum class AppFont(
     val key: String,
     @StringRes val nameResId: Int,
@@ -80,6 +94,137 @@ enum class AppFont(
             entries.firstOrNull { it.key == key } ?: GOOGLE_SANS
     }
 }
+
+enum class ChineseFont(
+    val key: String,
+    @StringRes val nameResId: Int,
+) {
+    SYSTEM_DEFAULT(
+        key = "system_default",
+        nameResId = R.string.setting_chinese_font_system_default,
+    ),
+    MTR_SUNG(
+        key = "mtr_sung",
+        nameResId = R.string.setting_chinese_font_mtr_sung,
+    );
+
+    val previewFontFamily: FontFamily
+        get() = when (this) {
+            SYSTEM_DEFAULT -> FontFamily.Default
+            MTR_SUNG -> MtrSungFontFamily ?: FontFamily.Default
+        }
+
+    companion object {
+        fun fromKey(key: String?): ChineseFont =
+            entries.firstOrNull { it.key == key } ?: SYSTEM_DEFAULT
+    }
+}
+
+fun Configuration.isTraditionalChineseHk(): Boolean {
+    val appTag = AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag()
+    val tag = appTag ?: locales[0]?.toLanguageTag().orEmpty()
+    return tag.equals("zh-HK", ignoreCase = true) ||
+        tag.startsWith("zh-Hant-HK", ignoreCase = true) ||
+        tag.startsWith("zh-Hant", ignoreCase = true)
+}
+
+private val combinedFontFamilyCache = ConcurrentHashMap<Pair<AppFont, ChineseFont>, FontFamily>()
+
+fun resolveEffectiveFontFamily(
+    context: Context,
+    appFont: AppFont,
+    chineseFont: ChineseFont,
+    isHkChineseLocale: Boolean,
+): FontFamily {
+    val mtrSungResId = FlavorFonts.mtrSungFontResId
+    if (!FlavorFonts.isMtrSungSupported ||
+        mtrSungResId == null ||
+        !isHkChineseLocale ||
+        chineseFont != ChineseFont.MTR_SUNG
+    ) {
+        return appFont.fontFamily
+    }
+    return combinedFontFamilyCache.getOrPut(appFont to chineseFont) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                val res = context.applicationContext.resources
+                val mtrFamily = PlatformFontFamily.Builder(
+                    android.graphics.fonts.Font.Builder(res, mtrSungResId)
+                        .setWeight(PlatformFontStyle.FONT_WEIGHT_NORMAL)
+                        .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+                        .build()
+                ).build()
+                val typeface = when (appFont) {
+                    AppFont.GOOGLE_SANS -> {
+                        val googleSansFamily = PlatformFontFamily.Builder(
+                            android.graphics.fonts.Font.Builder(res, R.font.google_sans)
+                                .setWeight(PlatformFontStyle.FONT_WEIGHT_NORMAL)
+                                .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+                                .setFontVariationSettings("'wght' 400")
+                                .build()
+                        )
+                            .addFont(
+                                android.graphics.fonts.Font.Builder(res, R.font.google_sans)
+                                    .setWeight(PlatformFontStyle.FONT_WEIGHT_MEDIUM)
+                                    .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+                                    .setFontVariationSettings("'wght' 500")
+                                    .build()
+                            )
+                            .addFont(
+                                android.graphics.fonts.Font.Builder(res, R.font.google_sans)
+                                    .setWeight(PlatformFontStyle.FONT_WEIGHT_SEMI_BOLD)
+                                    .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+                                    .setFontVariationSettings("'wght' 600")
+                                    .build()
+                            )
+                            .addFont(
+                                android.graphics.fonts.Font.Builder(res, R.font.google_sans)
+                                    .setWeight(PlatformFontStyle.FONT_WEIGHT_BOLD)
+                                    .setSlant(PlatformFontStyle.FONT_SLANT_UPRIGHT)
+                                    .setFontVariationSettings("'wght' 700")
+                                    .build()
+                            )
+                            .addFont(
+                                android.graphics.fonts.Font.Builder(res, R.font.google_sans_italic)
+                                    .setWeight(PlatformFontStyle.FONT_WEIGHT_NORMAL)
+                                    .setSlant(PlatformFontStyle.FONT_SLANT_ITALIC)
+                                    .build()
+                            )
+                            .build()
+                        Typeface.CustomFallbackBuilder(googleSansFamily)
+                            .addCustomFallback(mtrFamily)
+                            .setSystemFallback("sans-serif")
+                            .build()
+                    }
+                    AppFont.SYSTEM_DEFAULT -> {
+                        Typeface.CustomFallbackBuilder(mtrFamily)
+                            .setSystemFallback("sans-serif")
+                            .build()
+                    }
+                }
+                FontFamily(typeface)
+            }.getOrElse {
+                MtrSungFontFamily ?: appFont.fontFamily
+            }
+        } else {
+            MtrSungFontFamily ?: appFont.fontFamily
+        }
+    }
+}
+
+fun appTypography(
+    context: Context,
+    appFont: AppFont = AppFont.GOOGLE_SANS,
+    chineseFont: ChineseFont = ChineseFont.SYSTEM_DEFAULT,
+    isHkChineseLocale: Boolean = false,
+): Typography = appTypography(
+    resolveEffectiveFontFamily(
+        context = context,
+        appFont = appFont,
+        chineseFont = chineseFont,
+        isHkChineseLocale = isHkChineseLocale,
+    )
+)
 
 fun appTypography(appFont: AppFont = AppFont.GOOGLE_SANS): Typography =
     appTypography(appFont.fontFamily)

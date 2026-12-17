@@ -22,4 +22,7 @@ secrets.properties
 /.kotlin/
 /extensionQq/
 /extensionWechat/
+/extensionWhatsapp/native/target/
+/extensionWhatsapp/build/
+/parabox-extension-ui/build/
 

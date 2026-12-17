@@ -45,9 +45,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Extension
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -84,6 +87,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
@@ -174,11 +178,13 @@ fun InfoArea(
     contactPagingDataFlow: Flow<PagingData<ContactWithExtensionInfo>>,
     infoAreaState: MessagePageState.InfoAreaState,
     transferTasksByResourceKey: Map<String, TransferTaskEntity> = emptyMap(),
+    chatFavoriteCount: Int = 0,
     previewerState: ImagePreviewerState,
     imageSnapshotList: List<MessagePageState.ImagePreviewerState.ImagePreviewerItem>,
     onImageClick: (indexOfSnapshot: Int, elementId: Long) -> Unit,
     onLazyGridEndReached: () -> Unit,
     onShowContactDetail: (contactWithExtensionInfo: ContactWithExtensionInfo) -> Unit,
+    onOpenChatFavorites: (chatId: Long) -> Unit = { },
     onClose: () -> Unit = { },
     onEvent: (MessagePageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit = { },
@@ -292,6 +298,8 @@ fun InfoArea(
                 0 -> {
                     InfoSettingArea(
                         infoAreaState = infoAreaState,
+                        chatFavoriteCount = chatFavoriteCount,
+                        onOpenChatFavorites = onOpenChatFavorites,
                         onEvent = onEvent,
                         onMainSharedEvent = onMainSharedEvent,
                     )
@@ -356,6 +364,8 @@ fun InfoArea(
 fun InfoSettingArea(
     modifier: Modifier = Modifier,
     infoAreaState: MessagePageState.InfoAreaState,
+    chatFavoriteCount: Int = 0,
+    onOpenChatFavorites: (chatId: Long) -> Unit = { },
     onEvent: (MessagePageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit = { },
 ) {
@@ -382,6 +392,23 @@ fun InfoSettingArea(
                 chat = chat,
                 containerColor = cardColor,
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            SettingItem(
+                title = stringResource(R.string.favorite_chat_saved_entry),
+                subTitle = stringResource(R.string.favorite_chat_saved_count, chatFavoriteCount),
+                leadingIcon = {
+                    InfoSettingIconBadge(
+                        icon = Icons.Outlined.Bookmarks,
+                        active = chatFavoriteCount > 0,
+                    )
+                },
+                selected = false,
+                layoutType = LayoutType.NORMAL,
+                position = SettingGroupPosition.SINGLE,
+                containerColor = cardColor,
+            ) {
+                onOpenChatFavorites(chat.chatId)
+            }
         }
 
         // Notification section
@@ -709,6 +736,54 @@ fun InfoSettingArea(
         }
 
         if (chat?.subChatIds?.isNotEmpty() == true) {
+            var showDeleteCompiledConfirm by remember(chat.chatId) { mutableStateOf(false) }
+            if (showDeleteCompiledConfirm) {
+                com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog(
+                    onDismissRequest = { showDeleteCompiledConfirm = false },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    title = {
+                        Text(text = stringResource(R.string.msg_delete_compiled_chat_confirm_title))
+                    },
+                    text = {
+                        Text(text = stringResource(R.string.msg_delete_compiled_chat_confirm_desc))
+                    },
+                    confirmButton = {
+                        TextButton(
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                            onClick = {
+                                showDeleteCompiledConfirm = false
+                                onEvent(
+                                    MessagePageEvent.DeleteCompiledChat(
+                                        chatId = chat.chatId,
+                                        onSuccess = {
+                                            onMainSharedEvent(
+                                                MainSharedEvent.MenuNavigate(
+                                                    com.ojhdtapp.parabox.ui.MenuNavigateTarget.Message
+                                                )
+                                            )
+                                        },
+                                    )
+                                )
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.delete_confirm))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeleteCompiledConfirm = false }) {
+                            Text(text = stringResource(R.string.cancel))
+                        }
+                    },
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             FilledTonalButton(
                 modifier = Modifier
@@ -733,6 +808,32 @@ fun InfoSettingArea(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.msg_recompile_chat),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            FilledTonalButton(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(48.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+                onClick = {
+                    showDeleteCompiledConfirm = true
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.msg_delete_compiled_chat),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

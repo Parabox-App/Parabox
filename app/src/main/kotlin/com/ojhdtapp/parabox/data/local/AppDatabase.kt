@@ -12,6 +12,9 @@ import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ContactChatCrossRef
 import com.ojhdtapp.parabox.data.local.entity.ContactEntity
 import com.ojhdtapp.parabox.data.local.entity.ConnectionInfoEntity
+import com.ojhdtapp.parabox.data.local.entity.FavoriteMessageEntity
+import com.ojhdtapp.parabox.data.local.entity.FavoriteMessageTagCrossRef
+import com.ojhdtapp.parabox.data.local.entity.FavoriteTagEntity
 import com.ojhdtapp.parabox.data.local.entity.MessageEntity
 import com.ojhdtapp.parabox.data.local.entity.MessageTranslationEntity
 import com.ojhdtapp.parabox.data.local.entity.RecentQueryEntity
@@ -30,8 +33,11 @@ import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
         AutomationLogEntity::class,
         MessageTranslationEntity::class,
         ChatDraftEntity::class,
+        FavoriteMessageEntity::class,
+        FavoriteTagEntity::class,
+        FavoriteMessageTagCrossRef::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -46,6 +52,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val automationDao: AutomationDao
     abstract val messageTranslationDao: MessageTranslationDao
     abstract val chatDraftDao: ChatDraftDao
+    abstract val favoriteDao: FavoriteDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -218,6 +225,100 @@ abstract class AppDatabase : RoomDatabase() {
                         FOREIGN KEY(`chatId`) REFERENCES `chat_entity`(`chatId`) ON UPDATE NO ACTION ON DELETE CASCADE
                     )
                     """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_message_entity` (
+                        `messageId` INTEGER,
+                        `chatId` INTEGER,
+                        `senderId` INTEGER,
+                        `pkg` TEXT NOT NULL,
+                        `extensionId` INTEGER NOT NULL,
+                        `platformName` TEXT NOT NULL,
+                        `chatName` TEXT NOT NULL,
+                        `chatAvatar` TEXT NOT NULL,
+                        `senderName` TEXT NOT NULL,
+                        `senderAvatar` TEXT NOT NULL,
+                        `sentByMe` INTEGER NOT NULL,
+                        `contents` TEXT NOT NULL,
+                        `contentTypes` INTEGER NOT NULL,
+                        `contentString` TEXT NOT NULL,
+                        `categoryMask` INTEGER NOT NULL,
+                        `extractedUrls` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `originalTimestamp` INTEGER NOT NULL,
+                        `favoritedAt` INTEGER NOT NULL,
+                        `favoriteId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_favorite_message_entity_messageId` ON `favorite_message_entity` (`messageId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_favorite_message_entity_isPinned_favoritedAt` ON `favorite_message_entity` (`isPinned`, `favoritedAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_favorite_message_entity_chatId_favoritedAt` ON `favorite_message_entity` (`chatId`, `favoritedAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_favorite_message_entity_extensionId_favoritedAt` ON `favorite_message_entity` (`extensionId`, `favoritedAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_favorite_message_entity_categoryMask` ON `favorite_message_entity` (`categoryMask`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_tag_entity` (
+                        `name` TEXT NOT NULL,
+                        `emoji` TEXT NOT NULL,
+                        `colorToken` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `isPreset` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `tagId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_favorite_tag_entity_name` ON `favorite_tag_entity` (`name`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_favorite_tag_entity_sortOrder_createdAt` ON `favorite_tag_entity` (`sortOrder`, `createdAt`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_message_tag_cross_ref` (
+                        `favoriteId` INTEGER NOT NULL,
+                        `tagId` INTEGER NOT NULL,
+                        `assignedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`favoriteId`, `tagId`),
+                        FOREIGN KEY(`favoriteId`) REFERENCES `favorite_message_entity`(`favoriteId`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`tagId`) REFERENCES `favorite_tag_entity`(`tagId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_favorite_message_tag_cross_ref_tagId` ON `favorite_message_tag_cross_ref` (`tagId`)"
+                )
+
+                val now = System.currentTimeMillis()
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `favorite_tag_entity` (`name`, `emoji`, `colorToken`, `sortOrder`, `isPreset`, `createdAt`) VALUES ('工作', '💼', 0, 0, 1, $now)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `favorite_tag_entity` (`name`, `emoji`, `colorToken`, `sortOrder`, `isPreset`, `createdAt`) VALUES ('学习', '📚', 1, 1, 1, ${now + 1})"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `favorite_tag_entity` (`name`, `emoji`, `colorToken`, `sortOrder`, `isPreset`, `createdAt`) VALUES ('待读', '📌', 2, 2, 1, ${now + 2})"
                 )
             }
         }
