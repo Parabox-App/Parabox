@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -90,6 +91,9 @@ import androidx.compose.ui.util.lerp
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Size
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.core.util.AnimatedMediaKind
 import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
@@ -650,76 +654,74 @@ private fun ExpressivePreviewerTopBar(
         }
 
         // Right: Expressive floating toolbar pill with emphasized primary Save button
-        if (mediaKind != AnimatedMediaKind.TGS_LOTTIE) {
-            Surface(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                shape = CircleShape,
-                color = barContainer,
-                contentColor = barContent,
-                border = subtleBorder,
-                tonalElevation = 2.dp,
+        Surface(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            shape = CircleShape,
+            color = barContainer,
+            contentColor = barContent,
+            border = subtleBorder,
+            tonalElevation = 2.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (mediaKind == AnimatedMediaKind.IMAGE) {
-                        FilledTonalIconButton(
-                            onClick = onAddMeme,
-                            shapes = IconButtonDefaults.shapes(
-                                shape = CircleShape,
-                                pressedShape = RoundedCornerShape(12.dp),
-                            ),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = barContent,
-                            ),
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.FavoriteBorder,
-                                contentDescription = stringResource(R.string.add_meme),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        FilledTonalIconButton(
-                            onClick = onCopy,
-                            shapes = IconButtonDefaults.shapes(
-                                shape = CircleShape,
-                                pressedShape = RoundedCornerShape(12.dp),
-                            ),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = barContent,
-                            ),
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = stringResource(R.string.msg_copy_image),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    FilledIconButton(
-                        onClick = onSave,
+                if (mediaKind == AnimatedMediaKind.IMAGE) {
+                    FilledTonalIconButton(
+                        onClick = onAddMeme,
                         shapes = IconButtonDefaults.shapes(
                             shape = CircleShape,
                             pressedShape = RoundedCornerShape(12.dp),
                         ),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = primaryActionContainer,
-                            contentColor = primaryActionContent,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = barContent,
                         ),
                         modifier = Modifier.size(38.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.FileDownload,
-                            contentDescription = stringResource(R.string.save_to_local),
+                            imageVector = Icons.Outlined.FavoriteBorder,
+                            contentDescription = stringResource(R.string.add_meme),
                             modifier = Modifier.size(20.dp),
                         )
                     }
+                    FilledTonalIconButton(
+                        onClick = onCopy,
+                        shapes = IconButtonDefaults.shapes(
+                            shape = CircleShape,
+                            pressedShape = RoundedCornerShape(12.dp),
+                        ),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = barContent,
+                        ),
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = stringResource(R.string.msg_copy_image),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                FilledIconButton(
+                    onClick = onSave,
+                    shapes = IconButtonDefaults.shapes(
+                        shape = CircleShape,
+                        pressedShape = RoundedCornerShape(12.dp),
+                    ),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = primaryActionContainer,
+                        contentColor = primaryActionContent,
+                    ),
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FileDownload,
+                        contentDescription = stringResource(R.string.save_to_local),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
@@ -912,15 +914,9 @@ private fun ExpressivePreviewerThumbnailStrip(
                 val itemAlpha = lerp(0.62f, 1f, focus)
                 val shape = RoundedCornerShape(cornerRadius)
 
-                val thumbErrorPainter = rememberExpressiveImageErrorPainter(onDarkSurface = true)
-                val thumbPainter = rememberAsyncImagePainter(
-                    model = ImageRequest.Builder(context)
-                        .data(item.image.resourceInfo.getModel())
-                        .size(Size(200, 200))
-                        .build(),
-                    error = thumbErrorPainter,
-                    fallback = thumbErrorPainter,
-                )
+                val thumbMediaKind = remember(item.image.fileName) {
+                    ExtensionMediaLoader.detectAnimatedMediaKind(item.image.fileName)
+                }
 
                 Box(
                     modifier = Modifier
@@ -938,14 +934,97 @@ private fun ExpressivePreviewerThumbnailStrip(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Image(
-                        painter = thumbPainter,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    when (thumbMediaKind) {
+                        AnimatedMediaKind.TGS_LOTTIE -> {
+                            TgsThumbnailImage(
+                                model = item.image.resourceInfo.getModel(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(3.dp),
+                            )
+                        }
+                        AnimatedMediaKind.LOOPING_VIDEO -> {
+                            LoopingVideoThumbnailImage(
+                                model = item.image.resourceInfo.getModel(),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        AnimatedMediaKind.IMAGE -> {
+                            val thumbErrorPainter = rememberExpressiveImageErrorPainter(onDarkSurface = true)
+                            val thumbPainter = rememberAsyncImagePainter(
+                                model = ImageRequest.Builder(context)
+                                    .data(item.image.resourceInfo.getModel())
+                                    .size(Size(200, 200))
+                                    .build(),
+                                error = thumbErrorPainter,
+                                fallback = thumbErrorPainter,
+                            )
+                            Image(
+                                painter = thumbPainter,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TgsThumbnailImage(
+    model: Any?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var lottieJson by remember(model) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(model) {
+        lottieJson = ExtensionMediaLoader.loadTgsJson(context, model)
+    }
+
+    val composition by rememberLottieComposition(
+        spec = LottieCompositionSpec.JsonString(lottieJson ?: ""),
+        cacheKey = if (lottieJson != null) model?.toString() else null,
+    )
+
+    if (composition != null) {
+        LottieAnimation(
+            composition = composition,
+            progress = { 0f },
+            contentScale = ContentScale.Fit,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun LoopingVideoThumbnailImage(
+    model: Any?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var frameBitmap by remember(model) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+
+    LaunchedEffect(model) {
+        frameBitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            ExtensionMediaLoader.openCachedMedia(context, model)?.use { handle ->
+                com.ojhdtapp.parabox.core.util.TgsToGifConverter
+                    .extractVideoThumbnail(handle.file, maxDimension = 200)
+                    ?.asImageBitmap()
+            }
+        }
+    }
+
+    val bmp = frameBitmap
+    if (bmp != null) {
+        Image(
+            bitmap = bmp,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
     }
 }

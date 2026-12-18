@@ -388,65 +388,96 @@ class FileUtil @Inject constructor(
 
         if (isLoopingVideo) {
             val ext = suggestedFileName?.substringAfterLast('.', "")?.lowercase().orEmpty()
-            val (videoMime, videoExt) = if (isWebmHeader || ext == "webm") {
-                "video/webm" to "webm"
-            } else {
-                "video/mp4" to "mp4"
-            }
-            val displayName = buildGalleryImageName(videoExt)
-            val resolver = context.contentResolver
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val contentValues = ContentValues().apply {
-                    put(MediaStore.Video.Media.MIME_TYPE, videoMime)
-                    put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Parabox")
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
+            val tempExt = if (isWebmHeader || ext == "webm") "webm" else "mp4"
+            val tempFile = File(context.cacheDir, "gif_export_${System.currentTimeMillis()}.$tempExt")
+            try {
+                tempFile.outputStream().use { out ->
+                    buffered.copyTo(out, DEFAULT_BUFFER_SIZE)
+                    out.flush()
                 }
-                val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, contentValues)
-                    ?: return false
-                try {
-                    resolver.openOutputStream(uri)?.use { output ->
-                        buffered.copyTo(output, DEFAULT_BUFFER_SIZE)
-                        output.flush()
-                    } ?: run {
-                        resolver.delete(uri, null, null)
-                        return false
-                    }
-                    val finishValues = ContentValues().apply {
-                        put(MediaStore.Video.Media.IS_PENDING, 0)
-                    }
-                    resolver.update(uri, finishValues, null, null)
-                    true
-                } catch (e: Exception) {
-                    runCatching { resolver.delete(uri, null, null) }
-                    Log.w("FileUtil", "Failed to write MediaStore video animation", e)
-                    false
+                val gifBytes = TgsToGifConverter.convertVideoFileToGif(tempFile)
+                if (gifBytes != null) {
+                    return writeImageStreamToGallery(java.io.ByteArrayInputStream(gifBytes), "sticker.gif")
                 }
-            } else {
-                val dir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                    "Parabox",
-                )
-                if (!dir.exists() && !dir.mkdirs()) return false
-                val destFile = File(dir, displayName)
-                try {
-                    FileUtils.openOutputStream(destFile).use { output ->
-                        buffered.copyTo(output, DEFAULT_BUFFER_SIZE)
-                        output.flush()
+                // Fallback: save original video if GIF encoding fails
+                val (videoMime, videoExt) = if (tempExt == "webm") {
+                    "video/webm" to "webm"
+                } else {
+                    "video/mp4" to "mp4"
+                }
+                val displayName = buildGalleryImageName(videoExt)
+                val resolver = context.contentResolver
+                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val contentValues = ContentValues().apply {
+                        put(MediaStore.Video.Media.MIME_TYPE, videoMime)
+                        put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+                        put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Parabox")
+                        put(MediaStore.Video.Media.IS_PENDING, 1)
                     }
-                    MediaScannerConnection.scanFile(
-                        context,
-                        arrayOf(destFile.absolutePath),
-                        arrayOf(videoMime),
-                        null,
+                    val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, contentValues)
+                        ?: return false
+                    try {
+                        resolver.openOutputStream(uri)?.use { output ->
+                            tempFile.inputStream().use { it.copyTo(output, DEFAULT_BUFFER_SIZE) }
+                            output.flush()
+                        } ?: run {
+                            resolver.delete(uri, null, null)
+                            return false
+                        }
+                        val finishValues = ContentValues().apply {
+                            put(MediaStore.Video.Media.IS_PENDING, 0)
+                        }
+                        resolver.update(uri, finishValues, null, null)
+                        true
+                    } catch (e: Exception) {
+                        runCatching { resolver.delete(uri, null, null) }
+                        Log.w("FileUtil", "Failed to write MediaStore video animation", e)
+                        false
+                    }
+                } else {
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                        "Parabox",
                     )
-                    true
-                } catch (e: Exception) {
-                    runCatching { destFile.delete() }
-                    Log.w("FileUtil", "Failed to write legacy external video animation", e)
-                    false
+                    if (!dir.exists() && !dir.mkdirs()) return false
+                    val destFile = File(dir, displayName)
+                    try {
+                        FileUtils.openOutputStream(destFile).use { output ->
+                            tempFile.inputStream().use { it.copyTo(output, DEFAULT_BUFFER_SIZE) }
+                            output.flush()
+                        }
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(destFile.absolutePath),
+                            arrayOf(videoMime),
+                            null,
+                        )
+                        true
+                    } catch (e: Exception) {
+                        runCatching { destFile.delete() }
+                        Log.w("FileUtil", "Failed to write legacy external video animation", e)
+                        false
+                    }
                 }
+            } finally {
+                runCatching { tempFile.delete() }
             }
+        }
+
+        val isGzipHeader = readCount >= 2 &&
+            headerSlice[0] == 0x1F.toByte() &&
+            headerSlice[1] == 0x8B.toByte()
+        val isTgsLottie = ExtensionMediaLoader.detectAnimatedMediaKind(suggestedFileName) == AnimatedMediaKind.TGS_LOTTIE ||
+            isGzipHeader
+
+        if (isTgsLottie) {
+            val rawBytes = buffered.readBytes()
+            val gifBytes = TgsToGifConverter.convertTgsBytesToGif(rawBytes)
+            if (gifBytes == null) {
+                Log.w("FileUtil", "TGS->GIF conversion failed for name=$suggestedFileName bytes=${rawBytes.size}")
+                return false
+            }
+            return writeImageStreamToGallery(java.io.ByteArrayInputStream(gifBytes), "sticker.gif")
         }
 
         val (mimeType, extension) = detectImageFormat(headerSlice, suggestedFileName)

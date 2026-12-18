@@ -35,7 +35,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -730,29 +732,50 @@ fun PreviewerLoopingVideoContent(
         contentScale = ContentScale.Fit,
     )
 
-    Box(
+    val aspectRatio = remember(resolvedWidthPx, resolvedHeightPx) {
+        if (resolvedWidthPx > 0 && resolvedHeightPx > 0) {
+            (resolvedWidthPx.toFloat() / resolvedHeightPx.toFloat()).coerceIn(0.2f, 5f)
+        } else {
+            1f
+        }
+    }
+
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
+        val fitWidth = if (maxHeight > 0.dp && (maxWidth / maxHeight) > aspectRatio) {
+            maxHeight * aspectRatio
+        } else {
+            maxWidth
+        }
+        val fitHeight = (fitWidth / aspectRatio).coerceAtMost(maxHeight)
         val file = cachedHandle?.file
         when {
             file != null -> {
-                Image(
-                    painter = posterPainter,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (active) {
-                    LoopingVideoTextureView(
-                        file = file,
-                        active = true,
-                        onVideoSizeChanged = { vw, vh ->
-                            resolvedWidthPx = vw
-                            resolvedHeightPx = vh
-                        },
-                        onError = { loadFailed = true },
+                Box(
+                    modifier = Modifier.size(width = fitWidth, height = fitHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = posterPainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
                     )
+                    if (active) {
+                        LoopingVideoTextureView(
+                            file = file,
+                            active = true,
+                            onVideoSizeChanged = { vw, vh ->
+                                if (vw > 0 && vh > 0) {
+                                    resolvedWidthPx = vw
+                                    resolvedHeightPx = vh
+                                }
+                            },
+                            onError = { loadFailed = true },
+                        )
+                    }
                 }
             }
             loadFailed -> {
@@ -798,10 +821,27 @@ fun PreviewerTgsStickerContent(
         cacheKey = if (lottieJson != null) model?.toString() else null,
     )
 
-    Box(
+    val compBounds = composition?.bounds
+    val aspectRatio = remember(compBounds, widthPx, heightPx) {
+        when {
+            compBounds != null && compBounds.width() > 0 && compBounds.height() > 0 ->
+                compBounds.width().toFloat() / compBounds.height().toFloat()
+            widthPx > 0 && heightPx > 0 ->
+                widthPx.toFloat() / heightPx.toFloat()
+            else -> 1f
+        }.coerceIn(0.2f, 5f)
+    }
+
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
+        val fitWidth = if (maxHeight > 0.dp && (maxWidth / maxHeight) > aspectRatio) {
+            maxHeight * aspectRatio
+        } else {
+            maxWidth
+        }
+        val fitHeight = (fitWidth / aspectRatio).coerceAtMost(maxHeight)
         when {
             lottieJson != null -> {
                 LottieAnimation(
@@ -809,7 +849,7 @@ fun PreviewerTgsStickerContent(
                     isPlaying = active,
                     iterations = LottieConstants.IterateForever,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.size(width = fitWidth, height = fitHeight),
                 )
             }
             loadFailed -> {
