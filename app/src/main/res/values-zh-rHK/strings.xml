@@ -98,6 +98,7 @@
     <string name="display_in_bubble">在對話氣泡中顯示</string>
     <string name="save_to_local_error">儲存圖片時發生錯誤</string>
     <string name="select_conversation">選擇對話</string>
+    <string name="select_conversation_hint">點擊左側清單查看訊息內容並開始對話</string>
     <string name="save_change">儲存變更</string>
     <string name="edit_msg">編輯資訊</string>
     <string name="hash_tag_error_too_short">標籤應至少包含兩個字元</string>

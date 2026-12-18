@@ -98,6 +98,7 @@
     <string name="display_in_bubble">在对话泡中显示</string>
     <string name="save_to_local_error">保存图片时发生错误</string>
     <string name="select_conversation">选择会话</string>
+    <string name="select_conversation_hint">点击左侧列表查看消息内容并开始对话</string>
     <string name="save_change">保存更改</string>
     <string name="edit_msg">编辑信息</string>
     <string name="hash_tag_error_too_short">标签应至少包含两个字符</string>

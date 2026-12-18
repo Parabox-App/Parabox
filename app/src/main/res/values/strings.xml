@@ -98,6 +98,7 @@
     <string name="display_in_bubble">Open in bubble</string>
     <string name="save_to_local_error">An error occurred while saving the image</string>
     <string name="select_conversation">Select chat</string>
+    <string name="select_conversation_hint">Tap a chat on the left to view messages and reply</string>
     <string name="save_change">Save changes</string>
     <string name="edit_msg">Edit info</string>
     <string name="hash_tag_error_too_short">Tag must be at least 2 characters</string>

@@ -3,6 +3,8 @@ package com.ojhdtapp.parabox.ui.message
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -110,14 +112,8 @@ fun ContactDetailDialog(
     AnimatedVisibility(
         visible = isVisible,
         modifier = modifier.fillMaxSize(),
-        enter = fadeIn(tween(180)) + scaleIn(
-            initialScale = 0.94f,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        ),
-        exit = fadeOut(tween(150)) + scaleOut(
-            targetScale = 0.94f,
-            animationSpec = tween(150),
-        ),
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) {
         val displayState = lastState
         val contactWithExtensionInfo = displayState.contactWithExtensionInfo ?: return@AnimatedVisibility
@@ -126,20 +122,37 @@ fun ContactDetailDialog(
         val scrimAlpha = lerp(0.48f, 0.14f, currentProgress)
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { onEvent(MainSharedEvent.DismissContactDetailDialog) },
-                )
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .animateEnterExit(
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(150)),
+                    )
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onEvent(MainSharedEvent.DismissContactDetailDialog) },
+                    ),
+            )
             Surface(
                 modifier = Modifier
+                    .animateEnterExit(
+                        enter = fadeIn(tween(180)) + scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        ),
+                        exit = fadeOut(tween(150)) + scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = tween(150),
+                        ),
+                    )
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 16.dp)
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()

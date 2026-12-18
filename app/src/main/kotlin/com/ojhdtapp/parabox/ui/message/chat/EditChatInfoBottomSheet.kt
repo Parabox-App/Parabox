@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -78,6 +80,7 @@ import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.ui.common.CommonAvatar
 import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.common.PredictiveBackDefaults
+import com.ojhdtapp.parabox.ui.common.WindowOverlay
 import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
 import java.io.File
@@ -130,6 +133,7 @@ fun EditChatInfoDialog(
     ) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    WindowOverlay(zIndex = 25f) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val backProgress = remember { Animatable(0f) }
@@ -174,14 +178,8 @@ fun EditChatInfoDialog(
         modifier = modifier
             .fillMaxSize()
             .zIndex(20f),
-        enter = fadeIn(tween(180)) + scaleIn(
-            initialScale = 0.94f,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        ),
-        exit = fadeOut(tween(150)) + scaleOut(
-            targetScale = 0.94f,
-            animationSpec = tween(150),
-        ),
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) {
         val currentChat = activeChat ?: return@AnimatedVisibility
         val avatarShape = LocalAvatarShape.current
@@ -198,17 +196,25 @@ fun EditChatInfoDialog(
             }
         }
 
-        var nameInput by remember(currentChat.chatId, currentChat.name, openDialog) {
+        var nameInput by remember(currentChat.chatId) {
             mutableStateOf(currentChat.name)
         }
-        var pickedAvatarUri by remember(currentChat.chatId, openDialog) {
+        var pickedAvatarUri by remember(currentChat.chatId) {
             mutableStateOf<Uri?>(null)
         }
-        var restoreOriginalAvatar by remember(currentChat.chatId, openDialog) {
+        var restoreOriginalAvatar by remember(currentChat.chatId) {
             mutableStateOf(false)
         }
-        var showEmptyNameError by remember(currentChat.chatId, openDialog) {
+        var showEmptyNameError by remember(currentChat.chatId) {
             mutableStateOf(false)
+        }
+        LaunchedEffect(openDialog, currentChat.chatId) {
+            if (openDialog) {
+                nameInput = currentChat.name
+                pickedAvatarUri = null
+                restoreOriginalAvatar = false
+                showEmptyNameError = false
+            }
         }
 
         val avatarPickerLauncher = rememberLauncherForActivityResult(
@@ -253,24 +259,41 @@ fun EditChatInfoDialog(
         val scrimAlpha = lerp(0.48f, 0.14f, currentProgress)
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {
-                        keyboardController?.hide()
-                        onDismiss()
-                    },
-                )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .animateEnterExit(
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(150)),
+                    )
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            keyboardController?.hide()
+                            onDismiss()
+                        },
+                    ),
+            )
             Surface(
                 modifier = Modifier
+                    .animateEnterExit(
+                        enter = fadeIn(tween(180)) + scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        ),
+                        exit = fadeOut(tween(150)) + scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = tween(150),
+                        ),
+                    )
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 24.dp, vertical = 16.dp)
                     .widthIn(min = 280.dp, max = 380.dp)
                     .fillMaxWidth()
@@ -458,5 +481,6 @@ fun EditChatInfoDialog(
                 }
             }
         }
+    }
     }
 }

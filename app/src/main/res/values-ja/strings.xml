@@ -98,6 +98,7 @@
     <string name="display_in_bubble">バブルで表示</string>
     <string name="save_to_local_error">画像の保存中にエラーが発生しました</string>
     <string name="select_conversation">チャットを選択</string>
+    <string name="select_conversation_hint">左のリストからチャットを選択してメッセージを表示</string>
     <string name="save_change">変更を保存</string>
     <string name="edit_msg">情報を編集</string>
     <string name="hash_tag_error_too_short">タグは 2 文字以上で入力してください</string>

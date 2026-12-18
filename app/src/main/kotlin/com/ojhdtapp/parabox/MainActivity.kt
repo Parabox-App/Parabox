@@ -108,7 +108,10 @@ import com.ojhdtapp.parabox.ui.common.FixedInsets
 import com.ojhdtapp.parabox.ui.common.AccountStatusPanelOverlay
 import com.ojhdtapp.parabox.ui.common.LocalAccountPanelSharedTransitionScope
 import com.ojhdtapp.parabox.ui.common.LayoutType
+import com.ojhdtapp.parabox.ui.common.LocalWindowOverlayRegistry
 import com.ojhdtapp.parabox.ui.common.NewChatBottomSheet
+import com.ojhdtapp.parabox.ui.common.WindowOverlayHost
+import com.ojhdtapp.parabox.ui.common.WindowOverlayRegistry
 import com.ojhdtapp.parabox.ui.common.LocalFixedInsets
 import com.ojhdtapp.parabox.ui.common.LocalSystemUiController
 import com.ojhdtapp.parabox.ui.common.StatusBarProgressiveBlurOverlay
@@ -120,6 +123,7 @@ import com.ojhdtapp.parabox.ui.contact.ContactDetailPage
 import com.ojhdtapp.parabox.ui.contact.ContactDetailPlaceholder
 import com.ojhdtapp.parabox.ui.contact.ContactPage
 import com.ojhdtapp.parabox.ui.contact.ContactPageViewModel
+import com.ojhdtapp.parabox.ui.file.FileOverlaysHost
 import com.ojhdtapp.parabox.ui.file.FilePageViewModel
 import com.ojhdtapp.parabox.ui.message.ContactDetailDialog
 import com.ojhdtapp.parabox.ui.message.MessageDialogsHost
@@ -605,16 +609,16 @@ class MainActivity : AppCompatActivity() {
                         onConfirm = { start, end -> mainSharedViewModel.sendEvent(MainSharedEvent.PickDateRangeDone(start to end)) },
                         onDismiss = { mainSharedViewModel.sendEvent(MainSharedEvent.PickDateRangeDone(null)) },
                     )
-                    ChangeLogBottomSheet(
-                        changeLogBottomSheetState = mainSharedState.changeLogBottomSheetState,
-                        onEvent = mainSharedViewModel::sendEvent,
-                    )
 
                     val statusBarHazeState = rememberHazeState()
                     var suppressStatusBarBlur by remember { mutableStateOf(false) }
                     val showStatusBarBlur = mainSharedState.datastore.enableStatusBarBlur && !suppressStatusBarBlur
+                    val windowOverlayRegistry = remember { WindowOverlayRegistry() }
 
                     // Unified Root Navigation 3 NavDisplay (Main <-> Settings with M3 Predictive Back)
+                    CompositionLocalProvider(
+                        LocalWindowOverlayRegistry provides windowOverlayRegistry,
+                    ) {
                     Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = homeAlpha.value }) {
                     NavDisplay(
                         modifier = Modifier
@@ -883,6 +887,11 @@ class MainActivity : AppCompatActivity() {
                                                     openChatDetail()
                                                 },
                                             )
+
+                                            // Work / File page in-window overlays above NavigationSuite
+                                            FileOverlaysHost(
+                                                viewModel = filePageViewModel,
+                                            )
                                         }
                                     }
                                 }
@@ -939,6 +948,12 @@ class MainActivity : AppCompatActivity() {
                         onConfirm = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(it)) },
                         onDismiss = { mainSharedViewModel.sendEvent(MainSharedEvent.PickChatDone(null)) },
                     )
+                    ChangeLogBottomSheet(
+                        changeLogBottomSheetState = mainSharedState.changeLogBottomSheetState,
+                        onEvent = mainSharedViewModel::sendEvent,
+                    )
+                    WindowOverlayHost(registry = windowOverlayRegistry)
+                    }
                     }
                     }
                 }

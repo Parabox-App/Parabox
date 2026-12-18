@@ -108,6 +108,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -120,8 +122,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -261,20 +264,6 @@ fun FilePage(
         )
     }
 
-    state.editingAutomationRule?.let { draft ->
-        AutomationRuleEditorSheet(
-            draft = draft,
-            state = state,
-            onUpdateDraft = { viewModel.onEvent(FilePageEvent.UpdateAutomationRuleDraft(it)) },
-            onOpenChatPicker = {
-                viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(true, ChatPickerTarget.AUTOMATION_RULE))
-            },
-            onRemoveChat = { chatId -> viewModel.onEvent(FilePageEvent.RemoveAutomationRuleChat(chatId)) },
-            onSave = { viewModel.onEvent(FilePageEvent.SaveAutomationRule) },
-            onDismiss = { viewModel.onEvent(FilePageEvent.DismissAutomationRuleEditor) },
-        )
-    }
-
     state.detailAutomationRule?.let { rule ->
         AutomationRuleDetailDialog(
             rule = rule,
@@ -286,14 +275,13 @@ fun FilePage(
         )
     }
 
-    if (state.showAutomationLogsSheet) {
-        AutomationLogsSheet(
-            state = state,
-            onSelectFilter = { viewModel.onEvent(FilePageEvent.SelectAutomationLogFilter(it)) },
-            onClearLogs = { viewModel.onEvent(FilePageEvent.ClearAutomationLogs) },
-            onDismiss = { viewModel.onEvent(FilePageEvent.OpenAutomationLogs(false)) },
-        )
-    }
+    AutomationLogsSheet(
+        visible = state.showAutomationLogsSheet,
+        state = state,
+        onSelectFilter = { viewModel.onEvent(FilePageEvent.SelectAutomationLogFilter(it)) },
+        onClearLogs = { viewModel.onEvent(FilePageEvent.ClearAutomationLogs) },
+        onDismiss = { viewModel.onEvent(FilePageEvent.OpenAutomationLogs(false)) },
+    )
 
     val motionScheme = MaterialTheme.motionScheme
     val shouldHoverSearchBar by remember {
@@ -638,6 +626,31 @@ fun FilePage(
             }
         }
     }
+    }
+}
+
+/**
+ * Hosts file/work-scoped in-window overlays ([AutomationRuleEditorSheet] and [ChatPickerDialog])
+ * above [NavigationSuite] so they are never covered by [FloatingMenuNavigationBar] or the rail.
+ */
+@Composable
+fun FileOverlaysHost(
+    viewModel: FilePageViewModel,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    AutomationRuleEditorSheet(
+        draft = state.editingAutomationRule,
+        state = state,
+        suppressBackHandler = state.openChatPickerDialog,
+        onUpdateDraft = { viewModel.onEvent(FilePageEvent.UpdateAutomationRuleDraft(it)) },
+        onOpenChatPicker = {
+            viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(true, ChatPickerTarget.AUTOMATION_RULE))
+        },
+        onRemoveChat = { chatId -> viewModel.onEvent(FilePageEvent.RemoveAutomationRuleChat(chatId)) },
+        onSave = { viewModel.onEvent(FilePageEvent.SaveAutomationRule) },
+        onDismiss = { viewModel.onEvent(FilePageEvent.DismissAutomationRuleEditor) },
+    )
 
     ChatPickerDialog(
         openDialog = state.openChatPickerDialog,
@@ -654,7 +667,6 @@ fun FilePage(
         },
         onDismiss = { viewModel.onEvent(FilePageEvent.OpenChatPickerDialog(false)) },
     )
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -848,11 +860,11 @@ private fun LazyListScope.workTransferSection(
                     tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 }
-                TonalToggleButton(
+                FilledTonalToggleButton(
                     checked = selected,
                     onCheckedChange = { onEvent(FilePageEvent.SelectTransferFilter(tab)) },
                     shapes = shapes,
-                    colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                    colors = FilledTonalToggleButtonDefaults.colors(
                         containerColor = cardColor,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -1226,15 +1238,15 @@ internal fun WorkFilterTogglePill(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    TonalToggleButton(
+    FilledTonalToggleButton(
         checked = selected,
         onCheckedChange = { onClick() },
-        shapes = ToggleButtonDefaults.shapes(
+        shapes = ToggleButtonShapes(
             shape = RoundedCornerShape(14.dp),
             pressedShape = RoundedCornerShape(10.dp),
             checkedShape = CircleShape,
         ),
-        colors = ToggleButtonDefaults.tonalToggleButtonColors(
+        colors = FilledTonalToggleButtonDefaults.colors(
             containerColor = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -2093,9 +2105,11 @@ private fun TransferTaskDetailDialog(
 }
 
 /**
- * Material Design You wavy linear progress indicator with smooth progress animation.
- * Renders a flowing sine wave while [isRunning] is true and smoothly flattens when paused.
+ * Material Design 3 Expressive wavy linear progress indicator backed by official
+ * [LinearWavyProgressIndicator]. Renders a flowing wave while [isRunning] is true
+ * and smoothly flattens when paused.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MaterialYouWavyProgressIndicator(
     progress: Float,
@@ -2106,94 +2120,18 @@ internal fun MaterialYouWavyProgressIndicator(
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
         label = "wavy_progress_value",
     )
-    val waveAmplitudeScale by animateFloatAsState(
-        targetValue = if (isRunning) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "wavy_progress_amplitude",
+    LinearWavyProgressIndicator(
+        progress = { animatedProgress },
+        modifier = modifier,
+        color = activeColor,
+        trackColor = trackColor,
+        amplitude = { value ->
+            if (isRunning) WavyProgressIndicatorDefaults.indicatorAmplitude(value) else 0f
+        },
     )
-    val infiniteTransition = rememberInfiniteTransition(label = "wavy_progress_phase_transition")
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * kotlin.math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "wavy_progress_phase",
-    )
-
-    Canvas(
-        modifier = modifier.height(10.dp),
-    ) {
-        val centerY = size.height / 2f
-        val strokePx = 3.5.dp.toPx()
-        val pad = strokePx / 2f
-        val usableWidth = (size.width - pad * 2f).coerceAtLeast(1f)
-        val activeEnd = pad + usableWidth * animatedProgress
-        val gapPx = 5.dp.toPx()
-
-        // Inactive track
-        val inactiveStart = if (animatedProgress > 0.005f) {
-            (activeEnd + gapPx).coerceAtMost(size.width - pad)
-        } else {
-            pad
-        }
-        if (inactiveStart < size.width - pad) {
-            drawLine(
-                color = trackColor,
-                start = Offset(inactiveStart, centerY),
-                end = Offset(size.width - pad, centerY),
-                strokeWidth = strokePx,
-                cap = StrokeCap.Round,
-            )
-        }
-
-        // Active wavy track
-        if (activeEnd > pad + 1f) {
-            val maxAmpPx = 2.4.dp.toPx() * waveAmplitudeScale
-            if (maxAmpPx < 0.25f) {
-                drawLine(
-                    color = activeColor,
-                    start = Offset(pad, centerY),
-                    end = Offset(activeEnd, centerY),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round,
-                )
-            } else {
-                val wavelengthPx = 22.dp.toPx()
-                val stepPx = 3.dp.toPx()
-                val path = Path()
-                var x = pad
-                var first = true
-                while (x <= activeEnd) {
-                    val distFromEnd = minOf(x - pad, activeEnd - x)
-                    val taper = (distFromEnd / 10.dp.toPx()).coerceIn(0f, 1f)
-                    val angle = ((x - pad) / wavelengthPx) * (2.0 * kotlin.math.PI).toFloat() - wavePhase
-                    val y = centerY + kotlin.math.sin(angle) * maxAmpPx * taper
-                    if (first) {
-                        path.moveTo(x, y)
-                        first = false
-                    } else {
-                        path.lineTo(x, y)
-                    }
-                    if (x == activeEnd) break
-                    x = (x + stepPx).coerceAtMost(activeEnd)
-                }
-                drawPath(
-                    path = path,
-                    color = activeColor,
-                    style = Stroke(
-                        width = strokePx,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)

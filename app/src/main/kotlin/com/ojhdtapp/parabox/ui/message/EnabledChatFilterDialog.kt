@@ -3,6 +3,8 @@ package com.ojhdtapp.parabox.ui.message
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -57,8 +59,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -140,38 +143,49 @@ fun EnabledChatFilterDialog(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(25f),
-        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()) + scaleIn(
-            initialScale = 0.94f,
-            animationSpec = motionScheme.fastSpatialSpec(),
-        ),
-        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()) + scaleOut(
-            targetScale = 0.94f,
-            animationSpec = motionScheme.fastSpatialSpec(),
-        ),
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) {
         val currentProgress = backProgress.value
         val direction = if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
         val scrimAlpha = lerp(0.42f, 0.12f, currentProgress)
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .animateEnterExit(
+                        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
+                    )
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
             Surface(
                 modifier = modifier
-                    .fillMaxWidth()
+                    .animateEnterExit(
+                        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()) + scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                        ),
+                        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()) + scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = motionScheme.fastEffectsSpec(),
+                        ),
+                    )
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
                     .widthIn(min = 280.dp, max = 560.dp)
+                    .fillMaxWidth()
                     .graphicsLayer {
                         val scale = lerp(1f, PredictiveBackDefaults.DialogMinScale, currentProgress)
                         scaleX = scale
@@ -335,15 +349,15 @@ private fun ExpressiveFilterTogglePill(
     onToggle: () -> Unit,
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    TonalToggleButton(
+    FilledTonalToggleButton(
         checked = selected,
         onCheckedChange = { onToggle() },
-        shapes = ToggleButtonDefaults.shapes(
+        shapes = ToggleButtonShapes(
             shape = RoundedCornerShape(14.dp),
             pressedShape = RoundedCornerShape(10.dp),
             checkedShape = CircleShape,
         ),
-        colors = ToggleButtonDefaults.tonalToggleButtonColors(
+        colors = FilledTonalToggleButtonDefaults.colors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -426,38 +440,49 @@ fun NewChatFilterDialog(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(26f),
-        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()) + scaleIn(
-            initialScale = 0.94f,
-            animationSpec = motionScheme.fastSpatialSpec(),
-        ),
-        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()) + scaleOut(
-            targetScale = 0.94f,
-            animationSpec = motionScheme.fastSpatialSpec(),
-        ),
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) {
         val currentProgress = backProgress.value
         val direction = if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
         val scrimAlpha = lerp(0.42f, 0.12f, currentProgress)
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .animateEnterExit(
+                        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
+                    )
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
             Surface(
                 modifier = modifier
-                    .fillMaxWidth()
+                    .animateEnterExit(
+                        enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()) + scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = motionScheme.fastSpatialSpec(),
+                        ),
+                        exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()) + scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = motionScheme.fastEffectsSpec(),
+                        ),
+                    )
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
                     .widthIn(min = 280.dp, max = 520.dp)
+                    .fillMaxWidth()
                     .graphicsLayer {
                         val scale = lerp(1f, PredictiveBackDefaults.DialogMinScale, currentProgress)
                         scaleX = scale

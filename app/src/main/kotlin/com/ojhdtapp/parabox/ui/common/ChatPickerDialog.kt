@@ -3,6 +3,8 @@ package com.ojhdtapp.parabox.ui.common
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -48,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,6 +91,17 @@ fun ChatPickerDialog(
     val backProgress = remember { Animatable(0f) }
     var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
 
+    // Snapshot dialog content while open so resetting ViewModel state on dismiss
+    // never flashes a loading spinner or empty list during the exit animation.
+    var displayData by remember { mutableStateOf(data) }
+    var displayLoadState by remember { mutableStateOf(loadState) }
+    var displayQuery by remember { mutableStateOf(query) }
+    if (openDialog) {
+        displayData = data
+        displayLoadState = loadState
+        displayQuery = query
+    }
+
     // Reset backProgress only when opening; keep committed progress during exit animation to avoid flicker.
     LaunchedEffect(openDialog) {
         if (openDialog) {
@@ -119,38 +133,49 @@ fun ChatPickerDialog(
         modifier = modifier
             .fillMaxSize()
             .zIndex(30f),
-        enter = fadeIn(tween(180)) + scaleIn(
-            initialScale = 0.94f,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        ),
-        exit = fadeOut(tween(150)) + scaleOut(
-            targetScale = 0.94f,
-            animationSpec = tween(150),
-        ),
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) {
         val currentProgress = backProgress.value
         val direction = if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
         val scrimAlpha = lerp(0.48f, 0.14f, currentProgress)
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {
-                        keyboardController?.hide()
-                        onDismiss()
-                    },
-                )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .animateEnterExit(
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(150)),
+                    )
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            keyboardController?.hide()
+                            onDismiss()
+                        },
+                    ),
+            )
             Surface(
                 modifier = Modifier
+                    .animateEnterExit(
+                        enter = fadeIn(tween(180)) + scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        ),
+                        exit = fadeOut(tween(150)) + scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = tween(150),
+                        ),
+                    )
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 24.dp, vertical = 16.dp)
                     .widthIn(max = 460.dp)
                     .fillMaxWidth()
@@ -202,7 +227,7 @@ fun ChatPickerDialog(
                                     .weight(1f)
                                     .focusRequester(focusRequester)
                                     .clearFocusOnKeyboardDismiss(),
-                                value = query,
+                                value = displayQuery,
                                 onValueChange = onQueryChange,
                                 enabled = true,
                                 textStyle = MaterialTheme.typography.bodyLarge.merge(TextStyle(color = MaterialTheme.colorScheme.onSurface)),
@@ -211,7 +236,7 @@ fun ChatPickerDialog(
                                     onDone = { keyboardController?.hide() }),
                                 singleLine = true,
                                 decorationBox = { innerTextField ->
-                                    if (query.isEmpty()) {
+                                    if (displayQuery.isEmpty()) {
                                         Text(
                                             text = stringResource(R.string.contact_search_bar_placeholder),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -230,7 +255,7 @@ fun ChatPickerDialog(
                             .clip(MaterialTheme.shapes.extraLarge),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        when (loadState) {
+                        when (displayLoadState) {
                             LoadState.LOADING -> {
                                 item {
                                     Box(
@@ -259,7 +284,7 @@ fun ChatPickerDialog(
 
                             LoadState.SUCCESS -> {
                                 item {
-                                    if (data.isEmpty()) {
+                                    if (displayData.isEmpty()) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -270,7 +295,7 @@ fun ChatPickerDialog(
                                         }
                                     }
                                 }
-                                itemsIndexed(items = data, key = { _, chat -> chat.chatId }) { _, chat ->
+                                itemsIndexed(items = displayData, key = { _, chat -> chat.chatId }) { _, chat ->
                                     PickerItem(avatarModel = chat.avatar.getModel(), title = chat.name, onClick = {
                                         keyboardController?.hide()
                                         onConfirm(chat)

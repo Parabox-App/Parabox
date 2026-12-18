@@ -69,8 +69,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -710,19 +711,19 @@ fun MessagePage(
                                         }
                                         else -> filter.label ?: stringResource(id = filter.labelResId)
                                     }
-                                    TonalToggleButton(
+                                    FilledTonalToggleButton(
                                         checked = selected,
                                         onCheckedChange = {
                                             viewModel.sendEvent(
                                                 MessagePageEvent.AddOrRemoveSelectedChatFilter(filter)
                                             )
                                         },
-                                        shapes = ToggleButtonDefaults.shapes(
+                                        shapes = ToggleButtonShapes(
                                             shape = RoundedCornerShape(14.dp),
                                             pressedShape = RoundedCornerShape(10.dp),
                                             checkedShape = CircleShape,
                                         ),
-                                        colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                                        colors = FilledTonalToggleButtonDefaults.colors(
                                             containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                             checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,

@@ -192,6 +192,7 @@ fun ChatPage(
                     EmptyChatPage(
                         modifier = modifier,
                         layoutType = layoutType,
+                        withStatusBarPadding = false,
                     )
                 } else {
                     NormalChatPage(
@@ -662,22 +663,20 @@ fun NormalChatPage(
         mutableStateOf<Pair<com.ojhdtapp.parabox.domain.service.entity_extraction.ExtractedEntity, String>?>(null)
     }
 
-    activeEntitySheet?.let { (entity, msgText) ->
-        EntityActionBottomSheet(
-            entity = entity,
-            messageContextText = msgText,
-            onDismiss = { activeEntitySheet = null },
-            onCopyText = { text -> onEvent(MessagePageEvent.CopyTextToClipboard(text)) },
-            onOpenContact = { contactId ->
-                onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(contactId))
-            },
-            onSearchInApp = { query ->
-                onEvent(MessagePageEvent.ToggleChatSearch(true))
-                onEvent(MessagePageEvent.UpdateChatSearchQuery(query))
-                onEvent(MessagePageEvent.SubmitChatSearch)
-            },
-        )
-    }
+    EntityActionBottomSheet(
+        entity = activeEntitySheet?.first,
+        messageContextText = activeEntitySheet?.second.orEmpty(),
+        onDismiss = { activeEntitySheet = null },
+        onCopyText = { text -> onEvent(MessagePageEvent.CopyTextToClipboard(text)) },
+        onOpenContact = { contactId ->
+            onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(contactId))
+        },
+        onSearchInApp = { query ->
+            onEvent(MessagePageEvent.ToggleChatSearch(true))
+            onEvent(MessagePageEvent.UpdateChatSearchQuery(query))
+            onEvent(MessagePageEvent.SubmitChatSearch)
+        },
+    )
 
     fun jumpToMessageByUid(targetUid: String) {
         coroutineScope.launch {
