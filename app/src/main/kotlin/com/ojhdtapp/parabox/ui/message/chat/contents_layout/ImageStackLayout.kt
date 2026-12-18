@@ -3,8 +3,10 @@ package com.ojhdtapp.parabox.ui.message.chat.contents_layout
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -34,6 +36,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -104,6 +108,7 @@ private fun cardPoseForDepth(depth: Int, isSentByMe: Boolean): StackCardPose {
  * - Expanded: smooth M3 rounded grid (2 columns for 4 photos, 3 columns for 5+) with every
  *   tile directly wired to `MyImagePreviewer` and a one-tap collapse pill.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ImageStackLayout(
     modifier: Modifier = Modifier,
@@ -139,11 +144,14 @@ fun ImageStackLayout(
         }
     }
 
+    val motionScheme = MaterialTheme.motionScheme
     AnimatedContent(
         targetState = isExpanded,
         transitionSpec = {
-            (fadeIn(tween(200)) + scaleIn(initialScale = 0.94f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) togetherWith
-                (fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(150)))
+            (fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) +
+                scaleIn(initialScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec())) togetherWith
+                (fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
+                    scaleOut(targetScale = 0.94f, animationSpec = motionScheme.fastEffectsSpec()))
         },
         label = "image_stack_expand_transition",
         modifier = modifier,
@@ -178,6 +186,7 @@ fun ImageStackLayout(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CollapsedPhotoDeck(
     images: List<StackedImageEntry>,
@@ -339,12 +348,49 @@ private fun CollapsedPhotoDeck(
                                     )
                                 },
                         ) {
+                            val deckMotionScheme = MaterialTheme.motionScheme
+                            val isCardLoading = painter.state is coil.compose.AsyncImagePainter.State.Loading ||
+                                painter.state is coil.compose.AsyncImagePainter.State.Empty
+                            val isCardReady = painter.state is coil.compose.AsyncImagePainter.State.Success ||
+                                painter.state is coil.compose.AsyncImagePainter.State.Error
+                            val cardAlpha by animateFloatAsState(
+                                targetValue = if (isCardReady) 1f else 0f,
+                                animationSpec = deckMotionScheme.defaultEffectsSpec(),
+                                label = "stack_card_alpha",
+                            )
+                            val cardScale by animateFloatAsState(
+                                targetValue = if (isCardReady) 1f else 0.95f,
+                                animationSpec = deckMotionScheme.defaultSpatialSpec(),
+                                label = "stack_card_scale",
+                            )
                             TransformImageView(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = cardAlpha
+                                        scaleX = cardScale
+                                        scaleY = cardScale
+                                    },
                                 key = entry.elementId,
                                 painter = painter,
                                 previewerState = previewerState,
                             )
+                            AnimatedVisibility(
+                                visible = isCardLoading,
+                                modifier = Modifier.align(Alignment.Center),
+                                enter = fadeIn(animationSpec = deckMotionScheme.fastEffectsSpec()),
+                                exit = fadeOut(animationSpec = deckMotionScheme.fastEffectsSpec()) +
+                                    scaleOut(
+                                        targetScale = 0.78f,
+                                        animationSpec = deckMotionScheme.fastSpatialSpec(),
+                                    ),
+                            ) {
+                                ContainedLoadingIndicator(
+                                    modifier = Modifier.size(30.dp),
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
 
                             // M3 counter & expand-to-grid pill badge
                             Surface(

@@ -17,6 +17,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -58,7 +60,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -89,7 +93,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -335,6 +341,7 @@ fun ChatInfoExtraPane(
 @OptIn(
     ExperimentalFoundationApi::class,
     ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalLayoutApi::class,
 )
 @Composable
@@ -354,6 +361,8 @@ fun NormalChatPage(
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val systemUiController = LocalSystemUiController.current
@@ -1016,10 +1025,15 @@ fun NormalChatPage(
                 ) {
                     val locationMode = editState.mode == EditAreaMode.LOCATION_PICKER
                     val sheetHeight = chatPanelHeight(maxHeight, if (locationMode) 320.dp else 160.dp, compact)
+                    val motionScheme = MaterialTheme.motionScheme
                     DismissibleBottomSheet(
                         modifier = Modifier.fillMaxSize(),
                         expanded = editState.expanded,
                         imeOccupiesBottom = imeOccupiesBottom,
+                        onRequestDismissIme = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        },
                         onExpandedChange = { open ->
                             onEvent(MessagePageEvent.OpenEditArea(open))
                         },
@@ -1094,6 +1108,11 @@ fun NormalChatPage(
                                                                     entry.message.messageId.toString() == highlightedMessageUid
                                                             }
                                                             MessageImageStackItem(
+                                                                modifier = Modifier.animateItem(
+                                                                    fadeInSpec = motionScheme.fastEffectsSpec(),
+                                                                    fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                                                    placementSpec = motionScheme.defaultSpatialSpec(),
+                                                                ),
                                                                 state = state.chatDetail,
                                                                 head = stackSlot,
                                                                 previewerState = previewerState,
@@ -1128,6 +1147,11 @@ fun NormalChatPage(
                                                             val before = messageLazyPagingItems.peek(it + 1)
                                                             val after = if (it > 0) messageLazyPagingItems.peek(it - 1) else null
                                                             MessageItem(
+                                                                modifier = Modifier.animateItem(
+                                                                    fadeInSpec = motionScheme.fastEffectsSpec(),
+                                                                    fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                                                    placementSpec = motionScheme.defaultSpatialSpec(),
+                                                                ),
                                                                 state = state.chatDetail,
                                                                 messageWithSender = item,
                                                                 previewerState = previewerState,
@@ -1182,6 +1206,11 @@ fun NormalChatPage(
 
                                                 is ChatPageUiModel.Divider -> {
                                                     TimeDivider(
+                                                        modifier = Modifier.animateItem(
+                                                            fadeInSpec = motionScheme.fastEffectsSpec(),
+                                                            fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                                            placementSpec = motionScheme.defaultSpatialSpec(),
+                                                        ),
                                                         timestamp = item.timestamp,
                                                         hasCustomBackground = hasCustomBackground,
                                                     )
@@ -1199,9 +1228,8 @@ fun NormalChatPage(
                                                             .padding(vertical = 12.dp),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
-                                                        CircularProgressIndicator(
-                                                            modifier = Modifier.size(20.dp),
-                                                            strokeWidth = 2.dp,
+                                                        ContainedLoadingIndicator(
+                                                            modifier = Modifier.size(32.dp),
                                                         )
                                                     }
                                                 }
@@ -1251,11 +1279,21 @@ fun NormalChatPage(
                                         bottom = editAreaHeightDp,
                                     ),
                                 )
+                                val editAreaDragHandle = Modifier.panelDragHandle(
+                                    enabled = editState.mode == EditAreaMode.NORMAL &&
+                                        editState.audioRecorderState !is AudioRecorderState.Recording,
+                                )
                                 androidx.compose.animation.AnimatedVisibility(
                                     modifier = Modifier.align(Alignment.BottomEnd),
                                     visible = fabExtended,
-                                    enter = slideInHorizontally { it * 2 },
-                                    exit = slideOutHorizontally { it * 2 },
+                                    enter = scaleIn(
+                                        initialScale = 0.7f,
+                                        animationSpec = motionScheme.fastSpatialSpec(),
+                                    ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                                    exit = scaleOut(
+                                        targetScale = 0.7f,
+                                        animationSpec = motionScheme.fastSpatialSpec(),
+                                    ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                                 ) {
                                     FloatingActionButton(
                                         modifier = Modifier.padding(
@@ -1275,6 +1313,9 @@ fun NormalChatPage(
                                     containerModifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .onSizeChanged { editAreaHeightPx = it.height },
+                                    dragHandleModifier = editAreaDragHandle,
+                                    panelOpenFraction = openFraction,
+                                    isPanelDragging = isDragging,
                                     useTransparentBlur = true,
                                     useLightContentOnBlur = bottomBarUseLightContent,
                                     hazeState = chatHazeState,
@@ -1300,8 +1341,14 @@ fun NormalChatPage(
                                     androidx.compose.animation.AnimatedVisibility(
                                         modifier = Modifier.align(Alignment.BottomEnd),
                                         visible = fabExtended,
-                                        enter = slideInHorizontally { it * 2 },
-                                        exit = slideOutHorizontally { it * 2 },
+                                        enter = scaleIn(
+                                            initialScale = 0.7f,
+                                            animationSpec = motionScheme.fastSpatialSpec(),
+                                        ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                                        exit = scaleOut(
+                                            targetScale = 0.7f,
+                                            animationSpec = motionScheme.fastSpatialSpec(),
+                                        ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                                     ) {
                                         FloatingActionButton(
                                             modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
@@ -1318,6 +1365,12 @@ fun NormalChatPage(
 
                                 EditArea(
                                     modifier = Modifier.background(composerBackground),
+                                    dragHandleModifier = Modifier.panelDragHandle(
+                                        enabled = editState.mode == EditAreaMode.NORMAL &&
+                                            editState.audioRecorderState !is AudioRecorderState.Recording,
+                                    ),
+                                    panelOpenFraction = openFraction,
+                                    isPanelDragging = isDragging,
                                     compact = compact,
                                     editorRequester = editorRequester,
                                     previewerState = previewerState,

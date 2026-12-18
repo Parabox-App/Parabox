@@ -5,6 +5,7 @@ import com.ojhdtapp.parabox.R
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -124,7 +129,7 @@ import me.saket.swipe.SwipeableActionsBox
 import me.saket.swipe.rememberSwipeableActionsState
 import kotlin.math.abs
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MessageItem(
     modifier: Modifier = Modifier,
@@ -241,15 +246,28 @@ fun MessageItem(
         )
     }
 
-    val topStartRadius by animateDpAsState(targetValue = if (isFirst) 24.dp else 3.dp)
-    val bottomStartRadius by animateDpAsState(targetValue = if (isLast) 24.dp else 3.dp)
+    val motionScheme = MaterialTheme.motionScheme
+    val rawTopStartRadius by animateDpAsState(
+        targetValue = if (isFirst) 24.dp else 4.dp,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "msg_top_radius",
+    )
+    val rawBottomStartRadius by animateDpAsState(
+        targetValue = if (isLast) 24.dp else 4.dp,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "msg_bottom_radius",
+    )
+    val topStartRadius = rawTopStartRadius.coerceAtLeast(0.dp)
+    val bottomStartRadius = rawBottomStartRadius.coerceAtLeast(0.dp)
     val backgroundColor by animateColorAsState(
         targetValue = when {
             isHighlighted -> MaterialTheme.colorScheme.tertiaryContainer
             isSelected -> MaterialTheme.colorScheme.primaryContainer
             isSentByMe -> MaterialTheme.colorScheme.primaryContainer
             else -> MaterialTheme.colorScheme.secondaryContainer
-        }
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "msg_bg_color",
     )
     val textColor by animateColorAsState(
         targetValue = when {
@@ -257,7 +275,9 @@ fun MessageItem(
             isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
             isSentByMe -> MaterialTheme.colorScheme.onPrimaryContainer
             else -> MaterialTheme.colorScheme.onSecondaryContainer
-        }
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "msg_text_color",
     )
     val swipeableActionsState = rememberSwipeableActionsState()
     val reachThreshold by remember {
@@ -271,7 +291,9 @@ fun MessageItem(
         }
     }
     val scale by animateFloatAsState(
-        if (reachThreshold) 1f else 0.75f
+        targetValue = if (reachThreshold) 1f else 0.75f,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "msg_swipe_badge_scale",
     )
     SwipeableActionsBox(
         modifier = modifier.fillMaxWidth(),
@@ -407,11 +429,15 @@ fun MessageItem(
                     if (isSentByMe) {
                         when {
                             showSendingSpinner -> {
-                                CircularProgressIndicator(
+                                val sendingStroke = with(density) {
+                                    Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                }
+                                CircularWavyProgressIndicator(
                                     modifier = Modifier
                                         .padding(end = 8.dp, bottom = 10.dp)
                                         .size(18.dp),
-                                    strokeWidth = 2.dp,
+                                    stroke = sendingStroke,
+                                    trackStroke = sendingStroke,
                                 )
                             }
                             failedReason != null -> {
@@ -432,18 +458,20 @@ fun MessageItem(
                         }
                     }
                     Surface(
-                        modifier = Modifier.layout { measurable, constraints ->
-                            val placeable = measurable.measure(
-                                constraints.copy(
-                                    maxWidth = constraints.maxWidth - with(density) {
-                                        90.dp.roundToPx()
-                                    }.coerceAtLeast(0),
+                        modifier = Modifier
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(
+                                    constraints.copy(
+                                        maxWidth = constraints.maxWidth - with(density) {
+                                            90.dp.roundToPx()
+                                        }.coerceAtLeast(0),
+                                    )
                                 )
-                            )
-                            layout(placeable.width, placeable.height) {
-                                placeable.placeRelative(0, 0)
+                                layout(placeable.width, placeable.height) {
+                                    placeable.placeRelative(0, 0)
+                                }
                             }
-                        },
+                            .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec()),
                         shape = if (isSentByMe) {
                             RoundedCornerShape(
                                 topStart = 24.dp,
@@ -1089,6 +1117,8 @@ private fun ParaboxMessageElement.toLayout(
             )
             AnimatedMediaKind.IMAGE -> ImageLayout(
                 model = resourceInfo.getModel(),
+                widthPx = width,
+                heightPx = height,
                 elementId = elementId,
                 previewerState = previewerState,
                 onClick = onImageClick,
