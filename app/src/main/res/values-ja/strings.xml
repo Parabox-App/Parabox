@@ -124,6 +124,9 @@
     <string name="input_placeholder">メッセージを入力</string>
     <string name="no_meme">カスタムスタンプがありません</string>
     <string name="add_meme_by_hand">手動で追加</string>
+    <string name="custom_memes_title">カスタムスタンプ</string>
+    <string name="expand_memes">スタンプを展開</string>
+    <string name="manage_memes">スタンプを管理</string>
     <string name="gallery">ギャラリー</string>
     <string name="take_photos">撮影</string>
     <string name="file">ファイル</string>

@@ -124,6 +124,9 @@
     <string name="input_placeholder">输入内容</string>
     <string name="no_meme">暂无自定义表情</string>
     <string name="add_meme_by_hand">手动添加</string>
+    <string name="custom_memes_title">自定义表情</string>
+    <string name="expand_memes">展开表情</string>
+    <string name="manage_memes">管理表情</string>
     <string name="gallery">相册</string>
     <string name="take_photos">拍摄</string>
     <string name="file">文件</string>

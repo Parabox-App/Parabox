@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -56,9 +57,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,10 +91,14 @@ import kotlinx.coroutines.launch
 class WindowOverlayRegistry {
     internal class Entry(
         val key: Any,
-        val zIndex: Float,
+        zIndex: Float,
         content: @Composable () -> Unit,
     ) {
-        var content by mutableStateOf(content)
+        var zIndex by mutableStateOf(zIndex)
+        // Use neverEqualPolicy() because Compose memoizes @Composable lambdas as the same
+        // ComposableLambdaImpl instance across recompositions; structural equality would skip
+        // invalidating WindowOverlayHost when captured state (e.g. visible) changes.
+        var content by mutableStateOf(content, neverEqualPolicy())
     }
 
     internal val entries = mutableStateListOf<Entry>()
@@ -101,6 +106,7 @@ class WindowOverlayRegistry {
     internal fun upsert(key: Any, zIndex: Float, content: @Composable () -> Unit) {
         val existing = entries.firstOrNull { it.key == key }
         if (existing != null) {
+            existing.zIndex = zIndex
             existing.content = content
         } else {
             entries.add(Entry(key, zIndex, content))
@@ -145,9 +151,10 @@ fun WindowOverlay(
         return
     }
     val overlayKey = remember { Any() }
-    val currentContent by rememberUpdatedState(content)
-    DisposableEffect(registry, overlayKey, zIndex) {
-        registry.upsert(overlayKey, zIndex) { currentContent() }
+    SideEffect {
+        registry.upsert(overlayKey, zIndex, content)
+    }
+    DisposableEffect(registry, overlayKey) {
         onDispose { registry.remove(overlayKey) }
     }
 }

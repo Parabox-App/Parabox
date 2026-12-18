@@ -12,6 +12,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -1171,8 +1172,22 @@ fun NormalChatPage(
                         ),
                 ) {
                     val locationMode = editState.mode == EditAreaMode.LOCATION_PICKER
-                    val sheetHeight = chatPanelHeight(maxHeight, if (locationMode) 320.dp else 160.dp, compact)
+                    val memeExpanded = !locationMode &&
+                        editState.toolbarState == ToolbarState.Emoji &&
+                        editState.memePanelExpanded
+                    val targetPreferredHeight = when {
+                        locationMode -> 320.dp
+                        memeExpanded -> 340.dp
+                        else -> 160.dp
+                    }
+                    val targetSheetHeight = chatPanelHeight(maxHeight, targetPreferredHeight, compact)
                     val motionScheme = MaterialTheme.motionScheme
+                    val rawSheetHeight by animateDpAsState(
+                        targetValue = targetSheetHeight,
+                        animationSpec = motionScheme.defaultSpatialSpec(),
+                        label = "chat_panel_height",
+                    )
+                    val sheetHeight = rawSheetHeight.coerceAtLeast(0.dp)
                     DismissibleBottomSheet(
                         modifier = Modifier.fillMaxSize(),
                         expanded = editState.expanded,
@@ -1206,7 +1221,7 @@ fun NormalChatPage(
                                 }
                             }
                         },
-                        gesturesEnabled = !locationMode && editState.audioRecorderState !is AudioRecorderState.Recording,
+                        gesturesEnabled = !locationMode && !memeExpanded && editState.audioRecorderState !is AudioRecorderState.Recording,
                         predictiveBackEnabled = transientBackAction == null && !previewerState.canClose,
                         sheetHeight = sheetHeight,
                     ) {
@@ -1435,6 +1450,7 @@ fun NormalChatPage(
                                 )
                                 val editAreaDragHandle = Modifier.panelDragHandle(
                                     enabled = editState.mode == EditAreaMode.NORMAL &&
+                                        !memeExpanded &&
                                         editState.audioRecorderState !is AudioRecorderState.Recording,
                                 )
                                 androidx.compose.animation.AnimatedVisibility(
@@ -1521,6 +1537,7 @@ fun NormalChatPage(
                                     modifier = Modifier.background(composerBackground),
                                     dragHandleModifier = Modifier.panelDragHandle(
                                         enabled = editState.mode == EditAreaMode.NORMAL &&
+                                            !memeExpanded &&
                                             editState.audioRecorderState !is AudioRecorderState.Recording,
                                     ),
                                     panelOpenFraction = openFraction,
