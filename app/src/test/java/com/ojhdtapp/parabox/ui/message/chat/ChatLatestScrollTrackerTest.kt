@@ -13,6 +13,7 @@ class ChatLatestScrollTrackerTest {
         offset: Int = 0,
         dragging: Boolean = false,
         autoScrolling: Boolean = false,
+        restoringPosition: Boolean = false,
     ) = ChatScrollObservation(
         latestItemId = latestId,
         latestSentByMe = sentByMe,
@@ -20,6 +21,7 @@ class ChatLatestScrollTrackerTest {
         firstVisibleItemScrollOffset = offset,
         isUserDragging = dragging,
         isAutoScrolling = autoScrolling,
+        isRestoringPosition = restoringPosition,
     )
 
     @Test
@@ -114,5 +116,32 @@ class ChatLatestScrollTrackerTest {
 
         // First observation of the newly opened chat should not spuriously scroll
         assertFalse(tracker.onObservation(obs(latestId = 200L, index = 0, offset = 0)))
+    }
+
+    @Test
+    fun restoringPositionSuppressesAutoScrollAndLatchesRestoredHistoryPosition() {
+        val tracker = ChatLatestScrollTracker(atLatestOffsetThresholdPx = 50)
+
+        // While restoring, even if initial list starts at index 0 and new messages sync in, do not auto-scroll.
+        assertFalse(tracker.onObservation(obs(latestId = 100L, index = 0, offset = 0, restoringPosition = true)))
+        assertFalse(tracker.onObservation(obs(latestId = 101L, index = 0, offset = 0, restoringPosition = true)))
+
+        // Restoration finishes at historical index 25.
+        assertFalse(tracker.onObservation(obs(latestId = 101L, index = 25, offset = 40, restoringPosition = false)))
+
+        // Another incoming message arrives after restore -> should NOT yank back to index 0.
+        assertFalse(tracker.onObservation(obs(latestId = 102L, index = 26, offset = 40, restoringPosition = false)))
+    }
+
+    @Test
+    fun restoringToLatestStillAutoScrollsOnSubsequentIncomingMessage() {
+        val tracker = ChatLatestScrollTracker(atLatestOffsetThresholdPx = 50)
+        assertFalse(tracker.onObservation(obs(latestId = 100L, index = 0, offset = 0, restoringPosition = true)))
+
+        // Restoration finishes at latest (index 0).
+        assertFalse(tracker.onObservation(obs(latestId = 100L, index = 0, offset = 0, restoringPosition = false)))
+
+        // Incoming message arrives -> auto-scrolls to latest.
+        assertTrue(tracker.onObservation(obs(latestId = 101L, index = 1, offset = 0, restoringPosition = false)))
     }
 }

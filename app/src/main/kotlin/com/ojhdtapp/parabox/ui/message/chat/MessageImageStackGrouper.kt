@@ -1,5 +1,6 @@
 package com.ojhdtapp.parabox.ui.message.chat
 
+import androidx.paging.ItemSnapshotList
 import com.ojhdtapp.parabox.core.util.AnimatedMediaKind
 import com.ojhdtapp.parabox.core.util.ExtensionMediaLoader
 import com.ojhdtapp.parabox.domain.model.Message
@@ -85,8 +86,18 @@ object MessageImageStackGrouper {
         if (snapshot.size < 2) return emptyMap()
         val result = mutableMapOf<Int, ImageStackSlot>()
 
-        var runStart = 0
-        while (runStart < snapshot.size) {
+        val startIndex: Int
+        val endExclusive: Int
+        if (snapshot is ItemSnapshotList<*>) {
+            startIndex = snapshot.placeholdersBefore.coerceAtLeast(0)
+            endExclusive = (startIndex + snapshot.items.size).coerceAtMost(snapshot.size)
+        } else {
+            startIndex = 0
+            endExclusive = snapshot.size
+        }
+
+        var runStart = startIndex
+        while (runStart < endExclusive) {
             val first = snapshot[runStart] as? ChatPageUiModel.MessageWithSender
             if (first == null || !isPureStaticImageMessage(first)) {
                 runStart++
@@ -94,7 +105,7 @@ object MessageImageStackGrouper {
             }
 
             var runEnd = runStart
-            while (runEnd + 1 < snapshot.size) {
+            while (runEnd + 1 < endExclusive) {
                 val prev = snapshot[runEnd] as ChatPageUiModel.MessageWithSender
                 val next = snapshot[runEnd + 1] as? ChatPageUiModel.MessageWithSender ?: break
                 if (!isPureStaticImageMessage(next)) break

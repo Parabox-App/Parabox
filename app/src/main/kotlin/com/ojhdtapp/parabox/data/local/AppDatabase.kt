@@ -9,6 +9,7 @@ import com.ojhdtapp.parabox.data.local.entity.AutomationLogEntity
 import com.ojhdtapp.parabox.data.local.entity.AutomationRuleEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatDraftEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
+import com.ojhdtapp.parabox.data.local.entity.ChatReadPositionEntity
 import com.ojhdtapp.parabox.data.local.entity.ContactChatCrossRef
 import com.ojhdtapp.parabox.data.local.entity.ContactEntity
 import com.ojhdtapp.parabox.data.local.entity.ConnectionInfoEntity
@@ -33,11 +34,12 @@ import com.ojhdtapp.parabox.data.local.entity.TransferTaskEntity
         AutomationLogEntity::class,
         MessageTranslationEntity::class,
         ChatDraftEntity::class,
+        ChatReadPositionEntity::class,
         FavoriteMessageEntity::class,
         FavoriteTagEntity::class,
         FavoriteMessageTagCrossRef::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -52,6 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val automationDao: AutomationDao
     abstract val messageTranslationDao: MessageTranslationDao
     abstract val chatDraftDao: ChatDraftDao
+    abstract val chatReadPositionDao: ChatReadPositionDao
     abstract val favoriteDao: FavoriteDao
 
     companion object {
@@ -319,6 +322,25 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "INSERT OR IGNORE INTO `favorite_tag_entity` (`name`, `emoji`, `colorToken`, `sortOrder`, `isPreset`, `createdAt`) VALUES ('待读', '📌', 2, 2, 1, ${now + 2})"
+                )
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `chat_read_position_entity` (
+                        `chatId` INTEGER NOT NULL,
+                        `anchorMessageId` INTEGER NOT NULL,
+                        `anchorMessageTimestamp` INTEGER NOT NULL,
+                        `anchorScrollOffsetPx` INTEGER NOT NULL,
+                        `atLatest` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`chatId`),
+                        FOREIGN KEY(`chatId`) REFERENCES `chat_entity`(`chatId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
                 )
             }
         }
