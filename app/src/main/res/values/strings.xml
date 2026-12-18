@@ -124,6 +124,9 @@
     <string name="input_placeholder">Type a message…</string>
     <string name="no_meme">No custom memes yet</string>
     <string name="add_meme_by_hand">Add manually</string>
+    <string name="custom_memes_title">Custom memes</string>
+    <string name="expand_memes">Expand memes</string>
+    <string name="manage_memes">Manage memes</string>
     <string name="gallery">Gallery</string>
     <string name="take_photos">Camera</string>
     <string name="file">File</string>

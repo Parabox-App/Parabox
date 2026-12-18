@@ -80,6 +80,7 @@ data class MessagePageState(
         val recordedAudioDurationMs: Long = 0L,
         val locationPickerState: LocationPickerState = LocationPickerState(),
         val toolbarState: ToolbarState = ToolbarState.Tools,
+        val memePanelExpanded: Boolean = false,
         val iconShrink: Boolean = false,
         val mode: EditAreaMode = EditAreaMode.NORMAL,
         val availableSubChats: List<Chat> = emptyList(),

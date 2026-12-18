@@ -60,6 +60,7 @@ sealed interface MessagePageEvent : UiEvent {
     @Deprecated("Use AppendEditAreaInput instead")
     data class UpdateEditAreaInput(val input: String): MessagePageEvent
     data class ToggleToolbar(val toolbar: ToolbarState): MessagePageEvent
+    data class SetMemePanelExpanded(val expanded: Boolean): MessagePageEvent
     data class UpdateEditAreaMode(val mode: EditAreaMode): MessagePageEvent
     data class UpdateAudioRecorderState(val state: AudioRecorderState): MessagePageEvent
     data object ConsumeAudioPlayButtonAnimation : MessagePageEvent

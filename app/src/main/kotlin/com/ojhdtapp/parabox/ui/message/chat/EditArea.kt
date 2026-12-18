@@ -402,7 +402,20 @@ fun EditArea(
         Column(
             modifier = (if (applyBlur) Modifier else modifier).fillMaxWidth(),
         ) {
-            if (state.mode != EditAreaMode.LOCATION_PICKER) {
+            val hideDragHandle = state.mode == EditAreaMode.LOCATION_PICKER ||
+                (state.expanded && state.toolbarState == ToolbarState.Emoji && state.memePanelExpanded)
+            val topRowPadding by animateDpAsState(
+                targetValue = if (hideDragHandle) bottomRowPadding else 2.dp,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "edit_area_top_row_padding",
+            )
+            AnimatedVisibility(
+                visible = !hideDragHandle,
+                enter = expandVertically(animationSpec = motionScheme.fastSpatialSpec()) +
+                    fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) +
+                    fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -424,7 +437,7 @@ fun EditArea(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        top = if (state.mode == EditAreaMode.LOCATION_PICKER) bottomRowPadding else 2.dp,
+                        top = topRowPadding.coerceAtLeast(0.dp),
                         bottom = bottomRowPadding,
                     ),
                 verticalAlignment = Alignment.Bottom,

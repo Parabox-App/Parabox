@@ -995,6 +995,7 @@ class MessagePageViewModel @Inject constructor(
                         editAreaState = edit.copy(
                             expanded = event.open,
                             mode = if (exitLocation) EditAreaMode.NORMAL else edit.mode,
+                            memePanelExpanded = if (!event.open) false else edit.memePanelExpanded,
                         ),
                     ),
                 )
@@ -1100,7 +1101,18 @@ class MessagePageViewModel @Inject constructor(
                         editAreaState = edit.copy(
                             expanded = !edit.expanded || edit.toolbarState != event.toolbar,
                             toolbarState = event.toolbar,
+                            memePanelExpanded = false,
                             mode = EditAreaMode.NORMAL,
+                        ),
+                    ),
+                )
+            }
+
+            is MessagePageEvent.SetMemePanelExpanded -> {
+                state.copy(
+                    chatDetail = state.chatDetail.copy(
+                        editAreaState = state.chatDetail.editAreaState.copy(
+                            memePanelExpanded = event.expanded,
                         ),
                     ),
                 )
@@ -1132,6 +1144,7 @@ class MessagePageViewModel @Inject constructor(
                             chatDetail = state.chatDetail.copy(
                                 editAreaState = state.chatDetail.editAreaState.copy(
                                     mode = event.mode,
+                                    memePanelExpanded = false,
                                     audioRecorderState = AudioRecorderState.Ready,
                                     recordedAudioFile = null,
                                     recordedAudioDurationMs = 0L,
@@ -1149,6 +1162,7 @@ class MessagePageViewModel @Inject constructor(
                             chatDetail = state.chatDetail.copy(
                                 editAreaState = state.chatDetail.editAreaState.copy(
                                     mode = event.mode,
+                                    memePanelExpanded = false,
                                     audioRecorderState = AudioRecorderState.Ready,
                                     recordedAudioFile = null,
                                     recordedAudioDurationMs = 0L,
