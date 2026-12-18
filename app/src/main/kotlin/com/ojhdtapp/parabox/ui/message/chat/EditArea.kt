@@ -122,9 +122,6 @@ import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -853,50 +850,35 @@ fun EditArea(
                                                 TextStyle(color = adaptiveContentColor)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                            decorator = object : TextFieldDecorator {
-                                                @Composable
-                                                override fun Decoration(innerTextField: @Composable () -> Unit) {
-                                                    TextFieldDefaults.DecorationBox(
-                                                        value = state.input.text.toString(),
-                                                        innerTextField = innerTextField,
-                                                        enabled = true,
-                                                        interactionSource = interactionSource,
-                                                        singleLine = false,
-                                                        contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(
-                                                            top = if (compact) 8.dp else 16.dp,
-                                                            bottom = if (compact) 8.dp else 16.dp,
-                                                        ),
-                                                        visualTransformation = object : VisualTransformation {
-                                                            override fun filter(text: AnnotatedString): TransformedText {
-                                                                return TransformedText(text, object : OffsetMapping {
-                                                                    override fun originalToTransformed(offset: Int): Int =
-                                                                        offset.coerceAtMost(text.length - 1)
-
-                                                                    override fun transformedToOriginal(offset: Int): Int =
-                                                                        offset.coerceAtMost(text.length - 1)
-                                                                })
-                                                            }
-                                                        },
-                                                        placeholder = {
-                                                            Text(
-                                                                text = stringResource(R.string.input_placeholder),
-                                                                color = adaptiveSecondaryContentColor,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Clip,
-                                                            )
-                                                        },
-                                                        colors = TextFieldDefaults.colors(
-                                                            cursorColor = MaterialTheme.colorScheme.primary,
-                                                            focusedContainerColor = Color.Transparent,
-                                                            unfocusedContainerColor = Color.Transparent,
-                                                            disabledContainerColor = Color.Transparent,
-                                                            focusedIndicatorColor = Color.Transparent,
-                                                            unfocusedIndicatorColor = Color.Transparent,
-                                                            disabledIndicatorColor = Color.Transparent
-                                                        )
+                                            decorator = TextFieldDefaults.decorator(
+                                                state = state.input,
+                                                enabled = true,
+                                                lineLimits = if (compact) TextFieldLineLimits.MultiLine(maxHeightInLines = 2)
+                                                    else TextFieldLineLimits.Default,
+                                                outputTransformation = null,
+                                                interactionSource = interactionSource,
+                                                placeholder = {
+                                                    Text(
+                                                        text = stringResource(R.string.input_placeholder),
+                                                        color = adaptiveSecondaryContentColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Clip,
                                                     )
-                                                }
-                                            }
+                                                },
+                                                contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(
+                                                    top = if (compact) 8.dp else 16.dp,
+                                                    bottom = if (compact) 8.dp else 16.dp,
+                                                ),
+                                                colors = TextFieldDefaults.colors(
+                                                    cursorColor = MaterialTheme.colorScheme.primary,
+                                                    focusedContainerColor = Color.Transparent,
+                                                    unfocusedContainerColor = Color.Transparent,
+                                                    disabledContainerColor = Color.Transparent,
+                                                    focusedIndicatorColor = Color.Transparent,
+                                                    unfocusedIndicatorColor = Color.Transparent,
+                                                    disabledIndicatorColor = Color.Transparent,
+                                                ),
+                                            ),
                                         )
                                     }
                                 }

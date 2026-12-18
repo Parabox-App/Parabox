@@ -62,6 +62,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -111,8 +115,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1008,15 +1014,69 @@ private fun AutomationRuleEditorFormBody(
     val chatById = remember(state.allChats) { state.allChats.associateBy { it.chatId } }
     val selectableCategories = remember { WorkFileCategory.entries.filter { it != WorkFileCategory.ALL } }
 
+    val latestDraft by rememberUpdatedState(draft)
+    val latestOnUpdateDraft by rememberUpdatedState(onUpdateDraft)
+
+    val nameState = rememberTextFieldState(initialText = draft.name)
+    LaunchedEffect(draft.name) {
+        if (nameState.text.toString() != draft.name) {
+            nameState.setTextAndPlaceCursorAtEnd(draft.name)
+        }
+    }
+    LaunchedEffect(nameState) {
+        snapshotFlow { nameState.text.toString() }.collect { text ->
+            if (text != latestDraft.name) {
+                latestOnUpdateDraft(latestDraft.copy(name = text))
+            }
+        }
+    }
+
+    val decimalRegex = remember { Regex("^\\d*\\.?\\d*$") }
+    val decimalInputTransformation = remember(decimalRegex) {
+        InputTransformation {
+            val candidate = asCharSequence()
+            if (candidate.isNotEmpty() && !decimalRegex.matches(candidate)) {
+                revertAllChanges()
+            }
+        }
+    }
+
+    val minSizeState = rememberTextFieldState(initialText = draft.minSizeText)
+    LaunchedEffect(draft.minSizeText) {
+        if (minSizeState.text.toString() != draft.minSizeText) {
+            minSizeState.setTextAndPlaceCursorAtEnd(draft.minSizeText)
+        }
+    }
+    LaunchedEffect(minSizeState) {
+        snapshotFlow { minSizeState.text.toString() }.collect { text ->
+            if (text != latestDraft.minSizeText) {
+                latestOnUpdateDraft(latestDraft.copy(minSizeText = text, sizeUnit = AutomationSizeUnit.MB))
+            }
+        }
+    }
+
+    val maxSizeState = rememberTextFieldState(initialText = draft.maxSizeText)
+    LaunchedEffect(draft.maxSizeText) {
+        if (maxSizeState.text.toString() != draft.maxSizeText) {
+            maxSizeState.setTextAndPlaceCursorAtEnd(draft.maxSizeText)
+        }
+    }
+    LaunchedEffect(maxSizeState) {
+        snapshotFlow { maxSizeState.text.toString() }.collect { text ->
+            if (text != latestDraft.maxSizeText) {
+                latestOnUpdateDraft(latestDraft.copy(maxSizeText = text, sizeUnit = AutomationSizeUnit.MB))
+            }
+        }
+    }
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         OutlinedTextField(
-            value = draft.name,
-            onValueChange = { onUpdateDraft(draft.copy(name = it)) },
+            state = nameState,
             label = { Text(stringResource(R.string.file_automation_rule_name)) },
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1218,28 +1278,20 @@ private fun AutomationRuleEditorFormBody(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
-                    value = draft.minSizeText,
-                    onValueChange = { input ->
-                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
-                            onUpdateDraft(draft.copy(minSizeText = input, sizeUnit = AutomationSizeUnit.MB))
-                        }
-                    },
+                    state = minSizeState,
+                    inputTransformation = decimalInputTransformation,
                     label = { Text(stringResource(R.string.file_automation_min_size_mb)) },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f),
                 )
                 Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
-                    value = draft.maxSizeText,
-                    onValueChange = { input ->
-                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
-                            onUpdateDraft(draft.copy(maxSizeText = input, sizeUnit = AutomationSizeUnit.MB))
-                        }
-                    },
+                    state = maxSizeState,
+                    inputTransformation = decimalInputTransformation,
                     label = { Text(stringResource(R.string.file_automation_max_size_mb)) },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f),

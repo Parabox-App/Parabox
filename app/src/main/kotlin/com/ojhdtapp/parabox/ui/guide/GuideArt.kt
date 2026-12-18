@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -248,28 +249,81 @@ internal fun AppearanceOptions(prefs: DataStore, update: (MainSharedEvent) -> Un
         }
     }
     Text(stringResource(R.string.darkmode), style = MaterialTheme.typography.titleMedium)
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        listOf(DataStoreKeys.DarkMode.FOLLOW_SYSTEM to R.string.setup_system,
-            DataStoreKeys.DarkMode.NO to R.string.setup_light, DataStoreKeys.DarkMode.YES to R.string.setup_dark
-        ).forEachIndexed { index, (mode,label) ->
-            SegmentedButton(prefs.darkMode == mode, {
-                update(MainSharedEvent.UpdateSettingMenu(DataStoreKeys.SETTINGS_DARK_MODE, mode.ordinal))
-                applyAppNightMode(context, mode)
-            }, SegmentedButtonDefaults.itemShape(index,3)) { Text(stringResource(label)) }
+    val darkModeOptions = listOf(
+        DataStoreKeys.DarkMode.FOLLOW_SYSTEM to R.string.setup_system,
+        DataStoreKeys.DarkMode.NO to R.string.setup_light,
+        DataStoreKeys.DarkMode.YES to R.string.setup_dark,
+    )
+    ButtonGroup(
+        overflowIndicator = {},
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        darkModeOptions.forEachIndexed { index, (mode, label) ->
+            val selected = prefs.darkMode == mode
+            customItem(
+                buttonGroupContent = {
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        darkModeOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    FilledTonalToggleButton(
+                        checked = selected,
+                        onCheckedChange = {
+                            update(MainSharedEvent.UpdateSettingMenu(DataStoreKeys.SETTINGS_DARK_MODE, mode.ordinal))
+                            applyAppNightMode(context, mode)
+                        },
+                        interactionSource = interactionSource,
+                        shapes = shapes,
+                        modifier = Modifier
+                            .weight(1f)
+                            .animateWidth(interactionSource),
+                    ) {
+                        Text(stringResource(label), maxLines = 1)
+                    }
+                },
+                menuContent = {},
+            )
         }
     }
     Text(stringResource(R.string.navigation_bar_style), style = MaterialTheme.typography.titleMedium)
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        listOf(false, true).forEachIndexed { index, floating ->
-            SegmentedButton(
-                selected = prefs.useFloatingNavigation == floating,
-                onClick = {
-                    update(MainSharedEvent.UpdateSettingSwitch(DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION, floating))
+    val navStyleOptions = listOf(false, true)
+    ButtonGroup(
+        overflowIndicator = {},
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        navStyleOptions.forEachIndexed { index, floating ->
+            val selected = prefs.useFloatingNavigation == floating
+            customItem(
+                buttonGroupContent = {
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    }
+                    FilledTonalToggleButton(
+                        checked = selected,
+                        onCheckedChange = {
+                            update(MainSharedEvent.UpdateSettingSwitch(DataStoreKeys.SETTINGS_USE_FLOATING_NAVIGATION, floating))
+                        },
+                        interactionSource = interactionSource,
+                        shapes = shapes,
+                        modifier = Modifier
+                            .weight(1f)
+                            .animateWidth(interactionSource),
+                    ) {
+                        Text(stringResource(if (floating) R.string.setup_floating else R.string.setup_classic), maxLines = 1)
+                    }
                 },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
-            ) {
-                Text(stringResource(if (floating) R.string.setup_floating else R.string.setup_classic))
-            }
+                menuContent = {},
+            )
         }
     }
 }
