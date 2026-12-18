@@ -12,6 +12,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -993,6 +995,7 @@ private fun AvatarShapePickerOverlay(
     onSelect: (AvatarShape) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    com.ojhdtapp.parabox.ui.common.WindowOverlay(zIndex = 25f) {
     val backProgress = remember { Animatable(0f) }
     val dragOffsetY = remember { Animatable(0f) }
     var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
@@ -1028,33 +1031,40 @@ private fun AvatarShapePickerOverlay(
     AnimatedVisibility(
         visible = visible,
         modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(tween(200)),
-        exit = fadeOut(tween(180)),
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) {
         val currentProgress = backProgress.value
         val direction = if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
         val scrimAlpha = lerp(0.48f, 0.14f, currentProgress)
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = if (layoutType == LayoutType.SPLIT) Alignment.Center else Alignment.BottomCenter,
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .animateEnterExit(
+                        enter = fadeIn(tween(200)),
+                        exit = fadeOut(tween(180)),
+                    )
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
             if (layoutType == LayoutType.SPLIT) {
                 Surface(
                     modifier = Modifier
                         .animateEnterExit(
-                            enter = scaleIn(
+                            enter = fadeIn(tween(180)) + scaleIn(
                                 initialScale = 0.94f,
                                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                             ),
-                            exit = scaleOut(
+                            exit = fadeOut(tween(150)) + scaleOut(
                                 targetScale = 0.94f,
                                 animationSpec = tween(150),
                             ),
@@ -1062,8 +1072,8 @@ private fun AvatarShapePickerOverlay(
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .padding(horizontal = 24.dp, vertical = 24.dp)
-                        .fillMaxWidth()
                         .widthIn(max = 560.dp)
+                        .fillMaxWidth()
                         .graphicsLayer {
                             val scale = lerp(1f, PredictiveBackDefaults.DialogMinScale, currentProgress)
                             scaleX = scale
@@ -1111,8 +1121,8 @@ private fun AvatarShapePickerOverlay(
                                 animationSpec = tween(180),
                             ) { it },
                         )
-                        .fillMaxWidth()
                         .widthIn(max = 560.dp)
+                        .fillMaxWidth()
                         .graphicsLayer {
                             transformOrigin = TransformOrigin(0.5f, 1f)
                             val scale = lerp(1f, 0.92f, currentProgress)
@@ -1179,6 +1189,7 @@ private fun AvatarShapePickerOverlay(
                 }
             }
         }
+    }
     }
 }
 

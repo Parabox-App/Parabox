@@ -70,6 +70,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1280,16 +1281,26 @@ private fun ExpressiveSteppedSliderRow(
             color = Color.White.copy(alpha = 0.78f),
             modifier = Modifier.width(34.dp),
         )
-        Slider(
+        val sliderState = rememberSliderState(
             value = clampedIndex.toFloat(),
+            steps = (labels.size - 2).coerceAtLeast(0),
+            trackRange = 0f..labels.lastIndex.toFloat(),
+        )
+        LaunchedEffect(clampedIndex) {
+            val target = clampedIndex.toFloat()
+            if (sliderState.value != target) {
+                sliderState.value = target
+            }
+        }
+        Slider(
+            state = sliderState,
             onValueChange = { raw ->
+                sliderState.value = raw
                 val snapped = raw.roundToInt().coerceIn(0, labels.lastIndex)
                 if (snapped != clampedIndex) {
                     onSelectedIndexChange(snapped)
                 }
             },
-            valueRange = 0f..labels.lastIndex.toFloat(),
-            steps = (labels.size - 2).coerceAtLeast(0),
             modifier = Modifier.weight(1f),
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,

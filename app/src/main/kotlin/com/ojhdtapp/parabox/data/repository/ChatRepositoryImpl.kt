@@ -12,6 +12,7 @@ import com.ojhdtapp.parabox.data.local.entity.ChatBeanEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatCompiledUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatDraftEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatEntity
+import com.ojhdtapp.parabox.data.local.entity.ChatReadPositionEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatHideUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatNotificationEnabledUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatPinUpdate
@@ -20,6 +21,7 @@ import com.ojhdtapp.parabox.data.local.entity.ChatUnreadMessagesNumUpdate
 import com.ojhdtapp.parabox.data.local.entity.ChatWithLatestMessageEntity
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.ChatDraft
+import com.ojhdtapp.parabox.domain.model.ChatReadPosition
 import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.domain.model.DraftAtMention
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
@@ -326,6 +328,7 @@ class ChatRepositoryImpl @Inject constructor(
             return@withContext false
         }
         db.chatDraftDao.deleteDraftByChatId(chatId)
+        db.chatReadPositionDao.deleteByChatId(chatId)
         val deleted = db.chatDao.deleteChatById(chatId)
         if (deleted > 0) {
             MainRepositoryImpl.invalidateCompiledChatsCache()
@@ -352,6 +355,20 @@ class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun clearDraft(chatId: Long) = withContext(Dispatchers.IO) {
         db.chatDraftDao.deleteDraftByChatId(chatId)
+    }
+
+    override suspend fun getReadPosition(chatId: Long): ChatReadPosition? = withContext(Dispatchers.IO) {
+        db.chatReadPositionDao.getByChatId(chatId)?.toChatReadPosition()
+    }
+
+    override suspend fun saveReadPosition(position: ChatReadPosition) = withContext(Dispatchers.IO) {
+        if (db.chatDao.getChatByIdWithoutObserve(position.chatId) != null) {
+            db.chatReadPositionDao.upsert(ChatReadPositionEntity.fromChatReadPosition(position))
+        }
+    }
+
+    override suspend fun clearReadPosition(chatId: Long) = withContext(Dispatchers.IO) {
+        db.chatReadPositionDao.deleteByChatId(chatId)
     }
 
     override suspend fun resolveQuoteReply(messageId: Long): ChatPageUiModel.MessageWithSender? =

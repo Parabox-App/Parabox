@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -180,81 +182,81 @@ fun FavoriteAdaptiveOverlay(
         modifier = modifier
             .fillMaxSize()
             .zIndex(24f),
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(150)),
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {
-                        keyboardController?.hide()
-                        onDismiss()
-                    },
-                )
-                .then(
-                    if (useBottomSheet) {
-                        Modifier
-                            .statusBarsPadding()
-                            .imePadding()
-                    } else {
-                        Modifier
-                            .windowInsetsPadding(horizontalSafeInsets)
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .imePadding()
-                    }
-                ),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = if (useBottomSheet) Alignment.BottomCenter else Alignment.Center,
         ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = if (useBottomSheet) {
-                    slideInVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        initialOffsetY = { it / 2 },
-                    ) + fadeIn(tween(180))
-                } else {
-                    scaleIn(
-                        initialScale = 0.94f,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    ) + fadeIn(tween(180))
-                },
-                exit = if (useBottomSheet) {
-                    slideOutVertically(
-                        animationSpec = tween(150),
-                        targetOffsetY = { it / 2 },
-                    ) + fadeOut(tween(150))
-                } else {
-                    scaleOut(
-                        targetScale = 0.94f,
-                        animationSpec = tween(150),
-                    ) + fadeOut(tween(150))
-                },
-            ) {
-                val sheetShape = if (useBottomSheet) {
-                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                } else {
-                    RoundedCornerShape(28.dp)
-                }
-                val maxHeightFraction = if (isLandscape) 0.88f else 0.82f
-                val maxHeightDp = (configuration.screenHeightDp * maxHeightFraction).dp
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .animateEnterExit(
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(150)),
+                    )
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            keyboardController?.hide()
+                            onDismiss()
+                        },
+                    ),
+            )
+            val sheetShape = if (useBottomSheet) {
+                RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            } else {
+                RoundedCornerShape(28.dp)
+            }
+            val maxHeightFraction = if (isLandscape) 0.88f else 0.82f
+            val maxHeightDp = (configuration.screenHeightDp * maxHeightFraction).dp
 
-                Surface(
-                    modifier = Modifier
-                        .then(
-                            if (useBottomSheet) {
-                                Modifier.fillMaxWidth()
-                            } else {
-                                Modifier
-                                    .padding(horizontal = 24.dp, vertical = 16.dp)
-                                    .widthIn(min = 300.dp, max = 480.dp)
-                                    .fillMaxWidth()
-                            }
-                        )
+            Surface(
+                modifier = Modifier
+                    .animateEnterExit(
+                        enter = if (useBottomSheet) {
+                            slideInVertically(
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                initialOffsetY = { it },
+                            )
+                        } else {
+                            scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            ) + fadeIn(tween(180))
+                        },
+                        exit = if (useBottomSheet) {
+                            slideOutVertically(
+                                animationSpec = tween(180),
+                                targetOffsetY = { it },
+                            )
+                        } else {
+                            scaleOut(
+                                targetScale = 0.94f,
+                                animationSpec = tween(150),
+                            ) + fadeOut(tween(150))
+                        },
+                    )
+                    .then(
+                        if (useBottomSheet) {
+                            Modifier
+                                .statusBarsPadding()
+                                .imePadding()
+                                .fillMaxWidth()
+                        } else {
+                            Modifier
+                                .windowInsetsPadding(horizontalSafeInsets)
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 24.dp, vertical = 16.dp)
+                                .widthIn(min = 300.dp, max = 480.dp)
+                                .fillMaxWidth()
+                        }
+                    )
                         .heightIn(max = maxHeightDp)
                         .graphicsLayer {
                             if (useBottomSheet) {
@@ -307,7 +309,6 @@ fun FavoriteAdaptiveOverlay(
                         content()
                     }
                 }
-            }
         }
     }
 }

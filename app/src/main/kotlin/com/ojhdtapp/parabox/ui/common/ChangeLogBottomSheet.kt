@@ -12,13 +12,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,81 +30,90 @@ import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangeLogBottomSheet(
     modifier: Modifier = Modifier,
     changeLogBottomSheetState: MainSharedState.ChangeLogBottomSheetState,
     onEvent: (MainSharedEvent) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState()
-    if (changeLogBottomSheetState.showBottomSheet) {
-        ModalBottomSheet(
-            sheetState = sheetState,
-            onDismissRequest = {
-                onEvent(MainSharedEvent.ShowChangeLog(false))
-            },
-            modifier = modifier
-        ) {
-            when (changeLogBottomSheetState.loadState) {
-                LoadState.LOADING -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(176.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
+    ExpressiveAdaptiveBottomSheet(
+        visible = changeLogBottomSheetState.showBottomSheet,
+        onDismiss = {
+            onEvent(MainSharedEvent.ShowChangeLog(false))
+        },
+        style = ExpressiveSheetStyle.Expandable,
+        modifier = modifier,
+    ) { isLargeOrLandscape ->
+        val topPadding = if (isLargeOrLandscape) 20.dp else 4.dp
+        when (changeLogBottomSheetState.loadState) {
+            LoadState.LOADING -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = topPadding)
+                        .height(176.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
                 }
+            }
 
-                LoadState.ERROR -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(stringResource(R.string.msg_load_error_retry))
-                        TextButton(onClick = { onEvent(MainSharedEvent.ShowChangeLog(true)) }) {
-                            Text(stringResource(R.string.refresh))
-                        }
+            LoadState.ERROR -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(stringResource(R.string.msg_load_error_retry))
+                    TextButton(onClick = { onEvent(MainSharedEvent.ShowChangeLog(true)) }) {
+                        Text(stringResource(R.string.refresh))
                     }
                 }
-                LoadState.SUCCESS -> {
-                    LazyColumn {
-                        items(items = changeLogBottomSheetState.data) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+            }
+
+            LoadState.SUCCESS -> {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = topPadding),
+                ) {
+                    items(items = changeLogBottomSheetState.data) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
                             ) {
-                                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                    Box(
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .padding(horizontal = 16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = it.version,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(16.dp))
-                                BasicRichText(modifier = Modifier.fillMaxWidth()) {
-                                    Markdown(
-                                        content = (AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag() ?: Locale.getDefault().language).let { tag ->
-                                            if (tag.contains("zh", ignoreCase = true)) {
-                                                it.contentMdCn
-                                            } else {
-                                                it.contentMdEn
-                                            }
-                                        }
+                                Box(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = it.version,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(32.dp))
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            BasicRichText(modifier = Modifier.fillMaxWidth()) {
+                                Markdown(
+                                    content = (AppCompatDelegate.getApplicationLocales()[0]?.toLanguageTag() ?: Locale.getDefault().language).let { tag ->
+                                        if (tag.contains("zh", ignoreCase = true)) {
+                                            it.contentMdCn
+                                        } else {
+                                            it.contentMdEn
+                                        }
+                                    }
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(32.dp))
                         }
                     }
                 }

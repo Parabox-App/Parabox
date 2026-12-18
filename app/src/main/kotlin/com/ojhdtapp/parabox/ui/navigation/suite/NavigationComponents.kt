@@ -363,11 +363,10 @@ fun MenuNavigationRail(
     favoriteCount: Int = 0,
     onSelectTab: (MenuTab) -> Unit,
     onOpenFavorites: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     onEvent: (event: MenuPageEvent) -> Unit,
 ) {
-    val railState = rememberWideNavigationRailState()
-    val coroutineScope = rememberCoroutineScope()
-    val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+    val railState = rememberWideNavigationRailState(initialValue = WideNavigationRailValue.Collapsed)
 
     WideNavigationRail(
         modifier = modifier,
@@ -376,58 +375,37 @@ fun MenuNavigationRail(
             WindowInsets.displayCutout.only(WindowInsetsSides.Start),
         ),
         header = {
-            androidx.compose.foundation.layout.Column(
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.Start,
+            Box(
+                modifier = Modifier
+                    .width(96.dp)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp, bottom = 4.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                IconButton(
-                    modifier = Modifier.statusBarsPadding(),
-                    onClick = {
-                        coroutineScope.launch {
-                            if (railExpanded) {
-                                railState.collapse()
-                            } else {
-                                railState.expand()
-                            }
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (railExpanded) {
-                            Icons.AutoMirrored.Outlined.MenuOpen
-                        } else {
-                            Icons.Outlined.Menu
-                        },
-                        contentDescription = "menu",
-                    )
-                }
-                ExtendedFloatingActionButton(
-                    expanded = railExpanded,
+                FloatingActionButton(
                     onClick = { onEvent(MenuPageEvent.OnFABClicked) },
-                    icon = { Icon(imageVector = Icons.Outlined.Add, contentDescription = "add") },
-                    text = {
-                        Text(
-                            text = stringResource(id = R.string.new_contact),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        )
-                    },
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     elevation = FloatingActionButtonDefaults.elevation(
                         defaultElevation = 0.dp,
                         pressedElevation = 0.dp,
                     ),
-                )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = stringResource(id = R.string.new_contact),
+                    )
+                }
             }
         },
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         MenuTab.entries.forEach { tab ->
             val selected = currentTab == tab
             val title = stringResource(tab.labelResId())
             WideNavigationRailItem(
-                railExpanded = railExpanded,
+                railExpanded = false,
                 selected = selected,
                 onClick = { onSelectTab(tab) },
                 icon = {
@@ -464,7 +442,7 @@ fun MenuNavigationRail(
         )
         Spacer(modifier = Modifier.height(8.dp))
         WideNavigationRailItem(
-            railExpanded = railExpanded,
+            railExpanded = false,
             selected = false,
             onClick = onOpenFavorites,
             icon = {
@@ -487,6 +465,23 @@ fun MenuNavigationRail(
             label = {
                 Text(
                     text = stringResource(id = R.string.favorites_title),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            },
+        )
+        WideNavigationRailItem(
+            railExpanded = false,
+            selected = false,
+            onClick = onOpenSettings,
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = stringResource(id = R.string.settings),
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(id = R.string.settings),
                     style = MaterialTheme.typography.labelMedium,
                 )
             },

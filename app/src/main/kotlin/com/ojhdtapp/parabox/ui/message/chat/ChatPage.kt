@@ -17,6 +17,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -51,6 +54,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -58,7 +62,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -80,6 +86,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -89,7 +96,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -123,9 +132,6 @@ import com.ojhdtapp.parabox.ui.message.chat.top_bar.NormalChatTopBar
 import com.ojhdtapp.parabox.ui.theme.LocalDarkTheme
 import com.ojhdtapp.parabox.ui.theme.MonetThemeGenerator
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.VerticalDragType
-import com.origeek.imageViewer.previewer.rememberPreviewerState
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeStyle
@@ -144,21 +150,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun rememberChatImagePreviewerState(
     state: MessagePageState,
 ): ImagePreviewerState {
-    return rememberPreviewerState(
-        verticalDragType = VerticalDragType.UpAndDown,
-        pageCount = {
-            state.chatDetail.imagePreviewerState.imageSnapshotList.size
-        },
-        getKey = {
-            val imageItem = state.chatDetail.imagePreviewerState.imageSnapshotList.getOrNull(it)
-            val elementId = imageItem?.elementId ?: 0L
-            if (state.chatDetail.infoAreaState.expanded) {
-                "info_area_$elementId"
-            } else {
-                elementId
-            }
-        },
-    )
+    val latestState = rememberUpdatedState(state)
+    return remember {
+        ImagePreviewerState(
+            pageCount = {
+                latestState.value.chatDetail.imagePreviewerState.imageSnapshotList.size
+            },
+            getKey = { index ->
+                val current = latestState.value.chatDetail
+                val imageItem = current.imagePreviewerState.imageSnapshotList.getOrNull(index)
+                val elementId = imageItem?.elementId ?: 0L
+                if (current.infoAreaState.expanded) {
+                    "info_area_$elementId"
+                } else {
+                    elementId
+                }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -192,6 +201,7 @@ fun ChatPage(
                     EmptyChatPage(
                         modifier = modifier,
                         layoutType = layoutType,
+                        withStatusBarPadding = false,
                     )
                 } else {
                     NormalChatPage(
@@ -334,6 +344,7 @@ fun ChatInfoExtraPane(
 @OptIn(
     ExperimentalFoundationApi::class,
     ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalLayoutApi::class,
 )
 @Composable
@@ -353,20 +364,172 @@ fun NormalChatPage(
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val systemUiController = LocalSystemUiController.current
-    val lazyListState = rememberLazyListState()
-    val fabExtended by remember {
+    val density = LocalDensity.current
+    val currentChat = state.chatDetail.chat
+    val chatId = currentChat?.chatId
+    val validChatIds = remember(currentChat) {
+        currentChat?.let {
+            buildSet {
+                add(it.chatId)
+                addAll(it.subChatIds)
+            }
+        } ?: emptySet()
+    }
+    val lazyListState = remember(chatId) { LazyListState() }
+    val fabExtended by remember(lazyListState) {
         derivedStateOf {
             lazyListState.firstVisibleItemIndex > 2
         }
     }
-
-    val density = LocalDensity.current
-    val currentChat = state.chatDetail.chat
-    val chatId = currentChat?.chatId
     val atLatestOffsetThresholdPx = remember(density) { with(density) { 24.dp.roundToPx() } }
+    val itemSnapshot = messageLazyPagingItems.itemSnapshotList
+    val enableImageStack = mainSharedState.datastore.enableImageStack
+    val imageStackSlots = remember(itemSnapshot, enableImageStack) {
+        if (enableImageStack) {
+            MessageImageStackGrouper.computeCrossMessageStacks(itemSnapshot)
+        } else {
+            emptyMap()
+        }
+    }
+    val currentImageStackSlots by rememberUpdatedState(imageStackSlots)
+    val editStateForRecording = state.chatDetail.editAreaState
+    val showLiveRecordingBubble = editStateForRecording.mode == EditAreaMode.AUDIO_RECORDER &&
+        editStateForRecording.audioRecorderState !is AudioRecorderState.Ready
+    val currentShowLiveRecordingBubble by rememberUpdatedState(showLiveRecordingBubble)
+    var isRestoringReadPosition by remember(chatId) { mutableStateOf(chatId != null) }
+
+    LaunchedEffect(chatId, lazyListState) {
+        val chat = currentChat
+        if (chat == null) {
+            isRestoringReadPosition = false
+            return@LaunchedEffect
+        }
+        isRestoringReadPosition = true
+        try {
+            if (viewModel.consumeExplicitScrollPending(chat.chatId)) {
+                return@LaunchedEffect
+            }
+            val restorable = viewModel.loadReadPositionForRestore(chat) ?: return@LaunchedEffect
+            val anchorPos = restorable.position
+            if (restorable.estimatedIndex == 0 && anchorPos.anchorScrollOffsetPx == 0) {
+                return@LaunchedEffect
+            }
+
+            val userDraggedState = mutableStateOf(false)
+            val dragWatcher = launch {
+                lazyListState.interactionSource.interactions.collect { interaction ->
+                    if (interaction is DragInteraction.Start) {
+                        userDraggedState.value = true
+                    }
+                }
+            }
+            try {
+                val ready = withTimeoutOrNull(3000L) {
+                    snapshotFlow {
+                        val snap = messageLazyPagingItems.itemSnapshotList
+                        val isMine = ChatReadPositionHelper.isSnapshotForChat(snap, validChatIds)
+                        val isEmptyLoaded = snap.isEmpty() &&
+                            messageLazyPagingItems.loadState.refresh is androidx.paging.LoadState.NotLoading
+                        isMine || isEmptyLoaded || userDraggedState.value
+                    }.firstOrNull { it }
+                }
+                if (ready != true || userDraggedState.value || messageLazyPagingItems.itemCount == 0) {
+                    return@LaunchedEffect
+                }
+
+                fun findTarget(): Int {
+                    val snap = messageLazyPagingItems.itemSnapshotList
+                    if (!ChatReadPositionHelper.isSnapshotForChat(snap, validChatIds)) return -1
+                    return ChatReadPositionHelper.findAnchorIndexInSnapshot(
+                        snapshot = snap,
+                        imageStackSlots = currentImageStackSlots,
+                        anchorMessageId = anchorPos.anchorMessageId,
+                    )
+                }
+
+                var targetIndex = findTarget()
+                if (targetIndex < 0 && messageLazyPagingItems.itemCount > 0 && !userDraggedState.value) {
+                    var probeIndex = restorable.estimatedIndex.coerceIn(0, messageLazyPagingItems.itemCount - 1)
+                    lazyListState.scrollToItem(probeIndex)
+                    val foundFirst = withTimeoutOrNull(2000L) {
+                        snapshotFlow {
+                            if (userDraggedState.value) Int.MIN_VALUE else findTarget()
+                        }.firstOrNull { it >= 0 || it == Int.MIN_VALUE }
+                    }
+                    if (foundFirst != null && foundFirst >= 0) {
+                        targetIndex = foundFirst
+                    } else if (!userDraggedState.value) {
+                        repeat(4) {
+                            if (targetIndex >= 0 || userDraggedState.value || messageLazyPagingItems.itemCount == 0) {
+                                return@repeat
+                            }
+                            val nextProbe = ChatReadPositionHelper.computeNextProbeIndex(
+                                snapshot = messageLazyPagingItems.itemSnapshotList,
+                                currentProbeIndex = probeIndex,
+                                anchorTimestamp = anchorPos.anchorMessageTimestamp,
+                                totalItemCount = messageLazyPagingItems.itemCount,
+                            ) ?: return@repeat
+                            probeIndex = nextProbe
+                            lazyListState.scrollToItem(probeIndex)
+                            val found = withTimeoutOrNull(1200L) {
+                                snapshotFlow {
+                                    if (userDraggedState.value) Int.MIN_VALUE else findTarget()
+                                }.firstOrNull { it >= 0 || it == Int.MIN_VALUE }
+                            }
+                            if (found != null && found >= 0) {
+                                targetIndex = found
+                            }
+                        }
+                    }
+                }
+
+                if (!userDraggedState.value) {
+                    val leadingOffset = if (currentShowLiveRecordingBubble) 1 else 0
+                    if (targetIndex >= 0) {
+                        lazyListState.scrollToItem(
+                            index = targetIndex + leadingOffset,
+                            scrollOffset = anchorPos.anchorScrollOffsetPx.coerceAtLeast(0),
+                        )
+                    } else {
+                        lazyListState.scrollToItem(0)
+                    }
+                }
+            } finally {
+                dragWatcher.cancel()
+            }
+        } finally {
+            isRestoringReadPosition = false
+        }
+    }
+
+    LaunchedEffect(chatId, lazyListState, atLatestOffsetThresholdPx) {
+        val targetChatId = chatId ?: return@LaunchedEffect
+        snapshotFlow {
+            if (isRestoringReadPosition) return@snapshotFlow null
+            val visibleIndices = lazyListState.layoutInfo.visibleItemsInfo.map { it.index }
+            ChatReadPositionHelper.captureAnchor(
+                chatId = targetChatId,
+                validChatIds = validChatIds,
+                visibleListIndices = visibleIndices,
+                firstVisibleItemIndex = lazyListState.firstVisibleItemIndex,
+                firstVisibleItemScrollOffset = lazyListState.firstVisibleItemScrollOffset,
+                snapshot = messageLazyPagingItems.itemSnapshotList,
+                imageStackSlots = currentImageStackSlots,
+                leadingTransientItemCount = if (currentShowLiveRecordingBubble) 1 else 0,
+                atLatestOffsetThresholdPx = atLatestOffsetThresholdPx,
+                nowMs = 0L,
+            )
+        }.collect { anchor ->
+            if (anchor != null) {
+                viewModel.onReadPositionObserved(anchor)
+            }
+        }
+    }
 
     LaunchedEffect(chatId, lazyListState, atLatestOffsetThresholdPx) {
         val tracker = ChatLatestScrollTracker(atLatestOffsetThresholdPx)
@@ -399,6 +562,7 @@ fun NormalChatPage(
                 firstVisibleItemScrollOffset = lazyListState.firstVisibleItemScrollOffset,
                 isUserDragging = isUserDragging,
                 isAutoScrolling = autoScrollJob?.isActive == true,
+                isRestoringPosition = isRestoringReadPosition,
             )
         }.collect { observation ->
             if (tracker.onObservation(observation)) {
@@ -548,12 +712,14 @@ fun NormalChatPage(
                 firstResumeSeen = true
             } else if (event == Lifecycle.Event.ON_STOP) {
                 viewModel.flushCurrentDraft()
+                viewModel.flushReadPosition(chatId)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.flushCurrentDraft()
+            viewModel.flushReadPosition(chatId)
             if (currentChat != null) {
                 viewModel.onChatFocusExit(currentChat)
             }
@@ -612,15 +778,6 @@ fun NormalChatPage(
         }
     }
 
-    val itemSnapshot = messageLazyPagingItems.itemSnapshotList
-    val enableImageStack = mainSharedState.datastore.enableImageStack
-    val imageStackSlots = remember(itemSnapshot, enableImageStack) {
-        if (enableImageStack) {
-            MessageImageStackGrouper.computeCrossMessageStacks(itemSnapshot)
-        } else {
-            emptyMap()
-        }
-    }
     val hapticFeedback = LocalHapticFeedback.current
 
     fun handleAtClick(pkg: String, at: com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAt) {
@@ -662,22 +819,20 @@ fun NormalChatPage(
         mutableStateOf<Pair<com.ojhdtapp.parabox.domain.service.entity_extraction.ExtractedEntity, String>?>(null)
     }
 
-    activeEntitySheet?.let { (entity, msgText) ->
-        EntityActionBottomSheet(
-            entity = entity,
-            messageContextText = msgText,
-            onDismiss = { activeEntitySheet = null },
-            onCopyText = { text -> onEvent(MessagePageEvent.CopyTextToClipboard(text)) },
-            onOpenContact = { contactId ->
-                onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(contactId))
-            },
-            onSearchInApp = { query ->
-                onEvent(MessagePageEvent.ToggleChatSearch(true))
-                onEvent(MessagePageEvent.UpdateChatSearchQuery(query))
-                onEvent(MessagePageEvent.SubmitChatSearch)
-            },
-        )
-    }
+    EntityActionBottomSheet(
+        entity = activeEntitySheet?.first,
+        messageContextText = activeEntitySheet?.second.orEmpty(),
+        onDismiss = { activeEntitySheet = null },
+        onCopyText = { text -> onEvent(MessagePageEvent.CopyTextToClipboard(text)) },
+        onOpenContact = { contactId ->
+            onMainSharedEvent(MainSharedEvent.LoadContactDetailDialog(contactId))
+        },
+        onSearchInApp = { query ->
+            onEvent(MessagePageEvent.ToggleChatSearch(true))
+            onEvent(MessagePageEvent.UpdateChatSearchQuery(query))
+            onEvent(MessagePageEvent.SubmitChatSearch)
+        },
+    )
 
     fun jumpToMessageByUid(targetUid: String) {
         coroutineScope.launch {
@@ -1017,10 +1172,15 @@ fun NormalChatPage(
                 ) {
                     val locationMode = editState.mode == EditAreaMode.LOCATION_PICKER
                     val sheetHeight = chatPanelHeight(maxHeight, if (locationMode) 320.dp else 160.dp, compact)
+                    val motionScheme = MaterialTheme.motionScheme
                     DismissibleBottomSheet(
                         modifier = Modifier.fillMaxSize(),
                         expanded = editState.expanded,
                         imeOccupiesBottom = imeOccupiesBottom,
+                        onRequestDismissIme = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        },
                         onExpandedChange = { open ->
                             onEvent(MessagePageEvent.OpenEditArea(open))
                         },
@@ -1050,8 +1210,6 @@ fun NormalChatPage(
                         predictiveBackEnabled = transientBackAction == null && !previewerState.canClose,
                         sheetHeight = sheetHeight,
                     ) {
-                        val showLiveRecordingBubble = editState.mode == EditAreaMode.AUDIO_RECORDER &&
-                            editState.audioRecorderState !is AudioRecorderState.Ready
                         LaunchedEffect(showLiveRecordingBubble) {
                             if (showLiveRecordingBubble) {
                                 lazyListState.animateScrollToItem(0)
@@ -1095,6 +1253,11 @@ fun NormalChatPage(
                                                                     entry.message.messageId.toString() == highlightedMessageUid
                                                             }
                                                             MessageImageStackItem(
+                                                                modifier = Modifier.animateItem(
+                                                                    fadeInSpec = motionScheme.fastEffectsSpec(),
+                                                                    fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                                                    placementSpec = motionScheme.defaultSpatialSpec(),
+                                                                ),
                                                                 state = state.chatDetail,
                                                                 head = stackSlot,
                                                                 previewerState = previewerState,
@@ -1129,6 +1292,11 @@ fun NormalChatPage(
                                                             val before = messageLazyPagingItems.peek(it + 1)
                                                             val after = if (it > 0) messageLazyPagingItems.peek(it - 1) else null
                                                             MessageItem(
+                                                                modifier = Modifier.animateItem(
+                                                                    fadeInSpec = motionScheme.fastEffectsSpec(),
+                                                                    fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                                                    placementSpec = motionScheme.defaultSpatialSpec(),
+                                                                ),
                                                                 state = state.chatDetail,
                                                                 messageWithSender = item,
                                                                 previewerState = previewerState,
@@ -1183,12 +1351,26 @@ fun NormalChatPage(
 
                                                 is ChatPageUiModel.Divider -> {
                                                     TimeDivider(
+                                                        modifier = Modifier.animateItem(
+                                                            fadeInSpec = motionScheme.fastEffectsSpec(),
+                                                            fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                                            placementSpec = motionScheme.defaultSpatialSpec(),
+                                                        ),
                                                         timestamp = item.timestamp,
                                                         hasCustomBackground = hasCustomBackground,
                                                     )
                                                 }
 
-                                                else -> Unit
+                                                null -> {
+                                                    // Non-zero height placeholder prevents LazyColumn from subcomposing
+                                                    // thousands of 0px Paging placeholders in a single measure pass when
+                                                    // scrolling directly into unloaded history.
+                                                    Spacer(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(56.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                         when (state.chatDetail.historySyncState) {
@@ -1200,9 +1382,8 @@ fun NormalChatPage(
                                                             .padding(vertical = 12.dp),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
-                                                        CircularProgressIndicator(
-                                                            modifier = Modifier.size(20.dp),
-                                                            strokeWidth = 2.dp,
+                                                        ContainedLoadingIndicator(
+                                                            modifier = Modifier.size(32.dp),
                                                         )
                                                     }
                                                 }
@@ -1252,11 +1433,21 @@ fun NormalChatPage(
                                         bottom = editAreaHeightDp,
                                     ),
                                 )
+                                val editAreaDragHandle = Modifier.panelDragHandle(
+                                    enabled = editState.mode == EditAreaMode.NORMAL &&
+                                        editState.audioRecorderState !is AudioRecorderState.Recording,
+                                )
                                 androidx.compose.animation.AnimatedVisibility(
                                     modifier = Modifier.align(Alignment.BottomEnd),
                                     visible = fabExtended,
-                                    enter = slideInHorizontally { it * 2 },
-                                    exit = slideOutHorizontally { it * 2 },
+                                    enter = scaleIn(
+                                        initialScale = 0.7f,
+                                        animationSpec = motionScheme.fastSpatialSpec(),
+                                    ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                                    exit = scaleOut(
+                                        targetScale = 0.7f,
+                                        animationSpec = motionScheme.fastSpatialSpec(),
+                                    ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                                 ) {
                                     FloatingActionButton(
                                         modifier = Modifier.padding(
@@ -1276,6 +1467,9 @@ fun NormalChatPage(
                                     containerModifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .onSizeChanged { editAreaHeightPx = it.height },
+                                    dragHandleModifier = editAreaDragHandle,
+                                    panelOpenFraction = openFraction,
+                                    isPanelDragging = isDragging,
                                     useTransparentBlur = true,
                                     useLightContentOnBlur = bottomBarUseLightContent,
                                     hazeState = chatHazeState,
@@ -1301,8 +1495,14 @@ fun NormalChatPage(
                                     androidx.compose.animation.AnimatedVisibility(
                                         modifier = Modifier.align(Alignment.BottomEnd),
                                         visible = fabExtended,
-                                        enter = slideInHorizontally { it * 2 },
-                                        exit = slideOutHorizontally { it * 2 },
+                                        enter = scaleIn(
+                                            initialScale = 0.7f,
+                                            animationSpec = motionScheme.fastSpatialSpec(),
+                                        ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                                        exit = scaleOut(
+                                            targetScale = 0.7f,
+                                            animationSpec = motionScheme.fastSpatialSpec(),
+                                        ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                                     ) {
                                         FloatingActionButton(
                                             modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
@@ -1319,6 +1519,12 @@ fun NormalChatPage(
 
                                 EditArea(
                                     modifier = Modifier.background(composerBackground),
+                                    dragHandleModifier = Modifier.panelDragHandle(
+                                        enabled = editState.mode == EditAreaMode.NORMAL &&
+                                            editState.audioRecorderState !is AudioRecorderState.Recording,
+                                    ),
+                                    panelOpenFraction = openFraction,
+                                    isPanelDragging = isDragging,
                                     compact = compact,
                                     editorRequester = editorRequester,
                                     previewerState = previewerState,
@@ -1523,9 +1729,6 @@ fun ChatImagePreviewerEffectHost(
             when (it) {
                 is MessagePageEffect.ImagePreviewerOpenTransform -> {
                     if (it.index > -1) {
-                        if (!previewerState.canOpen && previewerState.visible && previewerState.visibleTarget == false) {
-                            previewerState.closeTransform()
-                        }
                         if (previewerState.canOpen) {
                             previewerState.openTransform(it.index)
                             if (layoutType == LayoutType.NORMAL) {

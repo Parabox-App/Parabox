@@ -98,6 +98,7 @@
     <string name="display_in_bubble">在对话泡中显示</string>
     <string name="save_to_local_error">保存图片时发生错误</string>
     <string name="select_conversation">选择会话</string>
+    <string name="select_conversation_hint">点击左侧列表查看消息内容并开始对话</string>
     <string name="save_change">保存更改</string>
     <string name="edit_msg">编辑信息</string>
     <string name="hash_tag_error_too_short">标签应至少包含两个字符</string>
@@ -1572,7 +1573,7 @@
     <string name="msg_draft_quote_sender_prefix">[回复 %1$s]</string>
     <!-- Favorites Center -->
     <string name="favorites_title">收藏</string>
-    <string name="favorites_center_title">消息收藏中心</string>
+    <string name="favorites_center_title">收藏</string>
     <string name="favorite_cat_all">全部收藏</string>
     <string name="favorite_cat_text">文字</string>
     <string name="favorite_cat_media">图片与视频</string>
@@ -1610,10 +1611,10 @@
     <string name="favorite_unknown_chat">未知会话</string>
     <string name="favorite_sender_me">我</string>
     <string name="favorite_all_platforms">全部平台</string>
-    <string name="favorite_empty_title">还没有收藏消息</string>
-    <string name="favorite_empty_desc">在会话中长按任意消息并点击“收藏”，即可沉淀到这里并支持标签整理与一键回溯。</string>
-    <string name="favorite_empty_filter_title">没有匹配的收藏</string>
-    <string name="favorite_empty_filter_desc">尝试切换其他分类、标签或搜索关键词。</string>
+    <string name="favorite_empty_title">无收藏消息</string>
+    <string name="favorite_empty_desc">长按聊天消息点击“收藏”即可保存</string>
+    <string name="favorite_empty_filter_title">无匹配收藏</string>
+    <string name="favorite_empty_filter_desc">尝试切换筛选条件或关键词</string>
     <string name="favorite_chat_saved_entry">本会话收藏</string>
     <string name="favorite_chat_saved_count">%1$d 条收藏</string>
     <string name="favorite_items_count">%1$d 条</string>

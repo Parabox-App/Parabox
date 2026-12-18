@@ -11,6 +11,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
@@ -57,6 +59,7 @@ import androidx.compose.material.icons.outlined.Place
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -111,7 +114,7 @@ import com.ojhdtapp.parabox.ui.message.MessagePageState
 
 @OptIn(
     ExperimentalFoundationApi::class, ExperimentalAnimationApi::class, ExperimentalPermissionsApi::class,
-    ExperimentalMaterial3Api::class
+    ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class,
 )
 @Composable
 fun Toolbar(
@@ -121,6 +124,7 @@ fun Toolbar(
     onEvent: (MessagePageEvent) -> Unit,
 ) {
     val context = LocalContext.current
+    val motionScheme = MaterialTheme.motionScheme
     val compactPanel = panelHeight < 112.dp
     val coroutineScope = rememberCoroutineScope()
     val fileUtil = remember {
@@ -224,13 +228,23 @@ fun Toolbar(
         targetState = state.toolbarState,
         transitionSpec = {
             if (targetState == ToolbarState.Emoji) {
-                (slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start)) togetherWith slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Start
-                )
+                (slideIntoContainer(
+                    AnimatedContentTransitionScope.SlideDirection.Start,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec())) togetherWith
+                    (slideOutOfContainer(
+                        AnimatedContentTransitionScope.SlideDirection.Start,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                    ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()))
             } else {
-                (slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End) togetherWith slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.End
-                ))
+                (slideIntoContainer(
+                    AnimatedContentTransitionScope.SlideDirection.End,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec())) togetherWith
+                    (slideOutOfContainer(
+                        AnimatedContentTransitionScope.SlideDirection.End,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                    ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()))
             }
         }, label = "toolbar"
     ) {

@@ -60,11 +60,23 @@ fun SliderPreference(
                     color = subTitleTextColor,
                 )
             }
-            Slider(
-                value = value, onValueChange = onValueChange,
-                valueRange = valueRange,
+            val sliderState = rememberSliderState(
+                value = value,
                 steps = steps,
-                enabled = enabled
+                trackRange = valueRange,
+            )
+            LaunchedEffect(value) {
+                if (sliderState.value != value) {
+                    sliderState.value = value
+                }
+            }
+            Slider(
+                state = sliderState,
+                onValueChange = { newValue ->
+                    sliderState.value = newValue
+                    onValueChange(newValue)
+                },
+                enabled = enabled,
             )
         }
     }

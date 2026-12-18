@@ -7,6 +7,7 @@ internal data class ChatScrollObservation(
     val firstVisibleItemScrollOffset: Int,
     val isUserDragging: Boolean,
     val isAutoScrolling: Boolean,
+    val isRestoringPosition: Boolean = false,
 )
 
 /**
@@ -26,6 +27,7 @@ internal class ChatLatestScrollTracker(
     }
 
     fun onObservation(observation: ChatScrollObservation): Boolean {
+        if (observation.isRestoringPosition) return false
         val latestId = observation.latestItemId ?: return false
         val isCurrentlyAtLatest = observation.firstVisibleItemIndex == 0 &&
             observation.firstVisibleItemScrollOffset <= atLatestOffsetThresholdPx

@@ -231,12 +231,13 @@ fun appTypography(appFont: AppFont = AppFont.GOOGLE_SANS): Typography =
 
 fun appTypography(fontFamily: FontFamily): Typography {
     return Typography(
+        fontFamily = fontFamily,
         displayLarge = TextStyle(
             fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 57.sp,
             lineHeight = 64.sp,
-            letterSpacing = (-0.5).sp,
+            letterSpacing = (-0.25).sp,
         ),
         displayMedium = TextStyle(
             fontFamily = fontFamily,
@@ -285,7 +286,7 @@ fun appTypography(fontFamily: FontFamily): Typography {
             fontWeight = FontWeight.Medium,
             fontSize = 16.sp,
             lineHeight = 24.sp,
-            letterSpacing = 0.1.sp,
+            letterSpacing = 0.15.sp,
         ),
         titleSmall = TextStyle(
             fontFamily = fontFamily,

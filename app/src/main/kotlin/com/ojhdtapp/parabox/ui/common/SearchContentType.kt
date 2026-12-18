@@ -69,8 +69,9 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.TonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.FilledTonalToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.ripple
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -749,7 +750,7 @@ fun DoneSearchContent(
                     tabList.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 }
-                TonalToggleButton(
+                FilledTonalToggleButton(
                     checked = selected,
                     onCheckedChange = {
                         coroutineScope.launch {
@@ -757,7 +758,7 @@ fun DoneSearchContent(
                         }
                     },
                     shapes = shapes,
-                    colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                    colors = FilledTonalToggleButtonDefaults.colors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -1475,15 +1476,15 @@ private fun SearchFilterTogglePill(
     onClick: () -> Unit,
 ) {
     val motionScheme = MaterialTheme.motionScheme
-    TonalToggleButton(
+    FilledTonalToggleButton(
         checked = selected,
         onCheckedChange = { onClick() },
-        shapes = ToggleButtonDefaults.shapes(
+        shapes = ToggleButtonShapes(
             shape = RoundedCornerShape(14.dp),
             pressedShape = RoundedCornerShape(10.dp),
             checkedShape = CircleShape,
         ),
-        colors = ToggleButtonDefaults.tonalToggleButtonColors(
+        colors = FilledTonalToggleButtonDefaults.colors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,

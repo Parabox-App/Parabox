@@ -7,8 +7,10 @@ import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.RippleThemeConfiguration
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.ojhdtapp.parabox.R
@@ -522,13 +525,25 @@ fun AppTheme(
             isHkChineseLocale = isHkChineseLocale,
         )
     }
+    val rippleThemeConfiguration = remember {
+        RippleThemeConfiguration(
+            focus = RippleThemeConfiguration.Focus.InsetRing(
+                outerStrokeInset = 0.dp,
+                outerStrokeWidth = 2.dp,
+                innerStrokeInset = 2.dp,
+                innerStrokeWidth = 1.dp,
+            )
+        )
+    }
     CompositionLocalProvider(
         LocalDarkTheme provides resolvedDarkTheme,
         LocalAvatarShape provides avatarShape,
+        LocalRippleThemeConfiguration provides rippleThemeConfiguration,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),
+            shapes = Shapes,
             typography = typography,
             content = content
         )
@@ -603,10 +618,24 @@ fun ParaboxDarkDynamicTheme(
             isHkChineseLocale = isHkChineseLocale,
         )
     }
-    CompositionLocalProvider(LocalDarkTheme provides true) {
+    val rippleThemeConfiguration = remember {
+        RippleThemeConfiguration(
+            focus = RippleThemeConfiguration.Focus.InsetRing(
+                outerStrokeInset = 0.dp,
+                outerStrokeWidth = 2.dp,
+                innerStrokeInset = 2.dp,
+                innerStrokeWidth = 1.dp,
+            )
+        )
+    }
+    CompositionLocalProvider(
+        LocalDarkTheme provides true,
+        LocalRippleThemeConfiguration provides rippleThemeConfiguration,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colors,
             motionScheme = MotionScheme.expressive(),
+            shapes = Shapes,
             typography = typography,
             content = content,
         )

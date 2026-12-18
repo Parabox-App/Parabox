@@ -98,6 +98,7 @@
     <string name="display_in_bubble">バブルで表示</string>
     <string name="save_to_local_error">画像の保存中にエラーが発生しました</string>
     <string name="select_conversation">チャットを選択</string>
+    <string name="select_conversation_hint">左のリストからチャットを選択してメッセージを表示</string>
     <string name="save_change">変更を保存</string>
     <string name="edit_msg">情報を編集</string>
     <string name="hash_tag_error_too_short">タグは 2 文字以上で入力してください</string>
@@ -1570,7 +1571,7 @@
     <string name="msg_draft_quote_sender_prefix">[%1$s に返信]</string>
     <!-- Favorites Center -->
     <string name="favorites_title">保存済み</string>
-    <string name="favorites_center_title">保存済みメッセージ</string>
+    <string name="favorites_center_title">保存済み</string>
     <string name="favorite_cat_all">すべて</string>
     <string name="favorite_cat_text">テキスト</string>
     <string name="favorite_cat_media">写真と動画</string>
@@ -1608,10 +1609,10 @@
     <string name="favorite_unknown_chat">不明なチャット</string>
     <string name="favorite_sender_me">自分</string>
     <string name="favorite_all_platforms">すべてのプラットフォーム</string>
-    <string name="favorite_empty_title">保存済みメッセージはありません</string>
-    <string name="favorite_empty_desc">チャット内のメッセージを長押しして「保存」をタップすると、タグ整理や元のメッセージへのジャンプができます。</string>
-    <string name="favorite_empty_filter_title">一致する項目がありません</string>
-    <string name="favorite_empty_filter_desc">別のカテゴリ、タグ、または検索キーワードをお試しください。</string>
+    <string name="favorite_empty_title">保存済みなし</string>
+    <string name="favorite_empty_desc">メッセージを長押しして「保存」をタップ</string>
+    <string name="favorite_empty_filter_title">一致する項目なし</string>
+    <string name="favorite_empty_filter_desc">条件やキーワードを変更してください</string>
     <string name="favorite_chat_saved_entry">このチャットの保存済み</string>
     <string name="favorite_chat_saved_count">%1$d 件保存済み</string>
     <string name="favorite_items_count">%1$d 件</string>

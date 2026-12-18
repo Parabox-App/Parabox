@@ -9,7 +9,6 @@ import java.util.jar.JarOutputStream
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.kapt")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.parcelize")
     id("org.jetbrains.kotlin.plugin.serialization")
@@ -27,7 +26,8 @@ val isPlayBundle = providers.gradleProperty("paraboxPlayBundle")
 
 android {
     namespace = "com.ojhdtapp.parabox"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.ojhdtapp.parabox"
@@ -94,6 +94,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     splits {
@@ -108,10 +109,6 @@ android {
     lint {
         abortOnError = true
     }
-}
-
-kapt {
-    correctErrorTypes = true
 }
 
 val relocateOneBotSdk by tasks.registering {
@@ -207,13 +204,12 @@ val relocateOneBotSdk by tasks.registering {
 
 dependencies {
     implementation(files(relocateOneBotSdk))
-    implementation(files("libs/imageViewer.aar"))
 
     // android core
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.core:core-google-shortcuts:1.1.0")
-    implementation("androidx.activity:activity-compose:1.12.2")
+    implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.appcompat:appcompat-resources:1.7.0")
@@ -224,7 +220,7 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 
     // ViewModel
-    val lifecycleVersion = "2.8.7"
+    val lifecycleVersion = "2.10.0"
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:$lifecycleVersion")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:$lifecycleVersion")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:$lifecycleVersion")
@@ -244,7 +240,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     // compose bom
-    implementation(platform("androidx.compose:compose-bom:2025.12.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -252,9 +248,9 @@ dependencies {
     implementation("androidx.compose.animation:animation-graphics")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.material3:material3:1.5.0-alpha15")
-    implementation("androidx.compose.material3:material3-adaptive-navigation-suite")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2025.12.00"))
+    implementation("androidx.compose.material3:material3:1.6.0-alpha03")
+    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:1.6.0-alpha03")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
@@ -268,7 +264,7 @@ dependencies {
     implementation("com.google.accompanist:accompanist-placeholder-material3:$accVersion")
 
     // Adaptive + Navigation 3
-    val adaptiveVersion = "1.3.0-alpha09"
+    val adaptiveVersion = "1.3.0"
     implementation("androidx.compose.material3.adaptive:adaptive:$adaptiveVersion")
     implementation("androidx.compose.material3.adaptive:adaptive-layout:$adaptiveVersion")
     implementation("androidx.compose.material3.adaptive:adaptive-navigation3:$adaptiveVersion")
@@ -276,7 +272,7 @@ dependencies {
     val nav3Version = "1.0.0"
     implementation("androidx.navigation3:navigation3-runtime:$nav3Version")
     implementation("androidx.navigation3:navigation3-ui:$nav3Version")
-    implementation("androidx.navigationevent:navigationevent-compose:1.0.0")
+    implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
 
     // Lottie
     val lottieVersion = "6.6.2"
@@ -290,7 +286,7 @@ dependencies {
 
     // DropdownMenu
     implementation("me.saket.cascade:cascade-compose:2.3.0")
-    implementation("me.saket.telephoto:zoomable-image-coil:0.6.2")
+    implementation("me.saket.telephoto:zoomable-image-coil:0.19.0")
 
     // Coil
     val coilVersion = "2.6.0"
@@ -333,9 +329,9 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:1.7.2")
 
     // hilt
-    val hiltVersion = "2.56.2"
+    val hiltVersion = "2.61"
     implementation("com.google.dagger:hilt-android:$hiltVersion")
-    kapt("com.google.dagger:hilt-android-compiler:$hiltVersion")
+    ksp("com.google.dagger:hilt-android-compiler:$hiltVersion")
     val androidxHiltVersion = "1.2.0"
     implementation("androidx.hilt:hilt-navigation-compose:$androidxHiltVersion")
     implementation("androidx.hilt:hilt-work:$androidxHiltVersion")

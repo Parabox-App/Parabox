@@ -7,12 +7,14 @@ import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.view.Surface
 import android.view.TextureView
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -21,7 +23,9 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -31,7 +35,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,6 +60,8 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +88,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -130,10 +139,9 @@ import com.ojhdtapp.parabox.core.util.toMSString
 import com.ojhdtapp.parabox.core.util.toMediaTimeString
 import com.ojhdtapp.parabox.domain.cloud.LocalCloudService
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.TransformImageView
-import com.origeek.imageViewer.previewer.rememberTransformItemState
-import com.origeek.imageViewer.viewer.ComposeModel
+import com.ojhdtapp.parabox.ui.message.chat.ImagePreviewerState
+import com.ojhdtapp.parabox.ui.message.chat.TransformImageView
+import com.ojhdtapp.parabox.ui.message.chat.rememberTransformItemState
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -151,68 +159,153 @@ fun PlainTextLayout(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ImageLayout(
     modifier: Modifier = Modifier,
     model: Any?,
+    widthPx: Int = 0,
+    heightPx: Int = 0,
     elementId: Long,
     previewerState: ImagePreviewerState,
     onClick: (elementId: Long) -> Unit,
     onLongClick: () -> Unit = {},
 ) {
-    var boxWidth by remember {
-        mutableStateOf(128.dp)
-    }
-    var boxHeight by remember {
-        mutableStateOf(128.dp)
-    }
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val motionScheme = MaterialTheme.motionScheme
+    val initialSize = remember(widthPx, heightPx, density) {
+        if (widthPx > 0 && heightPx > 0) {
+            val origW = with(density) { widthPx.toDp() }
+            val origH = with(density) { heightPx.toDp() }
+            val targetW = origW.coerceIn(128.dp, 300.dp)
+            val targetH = (targetW / origW * origH).coerceIn(64.dp, 320.dp)
+            targetW to targetH
+        } else {
+            160.dp to 160.dp
+        }
+    }
+    var targetWidth by remember(model, initialSize) { mutableStateOf(initialSize.first) }
+    var targetHeight by remember(model, initialSize) { mutableStateOf(initialSize.second) }
+
+    val rawAnimatedWidth by animateDpAsState(
+        targetValue = targetWidth,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "image_bubble_width",
+    )
+    val rawAnimatedHeight by animateDpAsState(
+        targetValue = targetHeight,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "image_bubble_height",
+    )
+    val boxWidth = rawAnimatedWidth.coerceAtLeast(32.dp)
+    val boxHeight = rawAnimatedHeight.coerceAtLeast(32.dp)
+
     val errorPainter = rememberExpressiveImageErrorPainter()
     val painter = rememberAsyncImagePainter(
         model = ImageRequest.Builder(context)
             .data(model)
             .size(coil.size.Size.ORIGINAL)
-            .crossfade(true)
+            .crossfade(false)
             .memoryCacheKey("$elementId")
             .build(),
         error = errorPainter,
         fallback = errorPainter,
         contentScale = ContentScale.Crop,
-        onSuccess = {
-            coroutineScope.launch {
-                val bitmap = it.result.drawable.toBitmap()
-                val originalWidthDp = with(density) {
-                    bitmap.width.toDp()
-                }
-                val originalHeightDp = with(density) {
-                    bitmap.height.toDp()
-                }
-                if (originalWidthDp != 0.dp) {
-                    boxWidth = originalWidthDp.coerceIn(128.dp, 320.dp)
-                    boxHeight = (boxWidth / originalWidthDp * originalHeightDp).coerceIn(32.dp, 320.dp)
+        onSuccess = { success ->
+            val drawable = success.result.drawable
+            val iw = drawable.intrinsicWidth
+            val ih = drawable.intrinsicHeight
+            if (iw > 0 && ih > 0) {
+                val origW = with(density) { iw.toDp() }
+                val origH = with(density) { ih.toDp() }
+                if (origW > 0.dp) {
+                    targetWidth = origW.coerceIn(128.dp, 300.dp)
+                    targetHeight = (targetWidth / origW * origH).coerceIn(48.dp, 320.dp)
                 }
             }
         },
         onError = {
-            boxWidth = 168.dp
-            boxHeight = 126.dp
-        }
+            targetWidth = 168.dp
+            targetHeight = 126.dp
+        },
     )
-    TransformImageView(
+
+    val painterState = painter.state
+    val isLoading = painterState is coil.compose.AsyncImagePainter.State.Loading ||
+        painterState is coil.compose.AsyncImagePainter.State.Empty
+    val isReady = painterState is coil.compose.AsyncImagePainter.State.Success ||
+        painterState is coil.compose.AsyncImagePainter.State.Error
+
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (isReady) 1f else 0f,
+        animationSpec = motionScheme.defaultEffectsSpec(),
+        label = "image_reveal_alpha",
+    )
+    val contentScale by animateFloatAsState(
+        targetValue = if (isReady) 1f else 0.95f,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "image_reveal_scale",
+    )
+
+    Box(
         modifier = modifier
             .size(boxWidth, boxHeight)
-            .pointerInput(elementId, onClick, onLongClick) {
-                detectTapGestures(
-                    onTap = { onClick(elementId) },
-                    onLongPress = { onLongClick() },
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        TransformImageView(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = contentAlpha
+                    scaleX = contentScale
+                    scaleY = contentScale
+                }
+                .pointerInput(elementId, onClick, onLongClick) {
+                    detectTapGestures(
+                        onTap = { onClick(elementId) },
+                        onLongPress = { onLongClick() },
+                    )
+                },
+            key = elementId,
+            painter = painter,
+            previewerState = previewerState,
+        )
+
+        AnimatedVisibility(
+            visible = isLoading,
+            enter = fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+            exit = fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
+                scaleOut(
+                    targetScale = 0.78f,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                ),
+        ) {
+            val pulseTransition = rememberInfiniteTransition(label = "image_loading_pulse")
+            val pulseAlpha by pulseTransition.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 0.75f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 850),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "image_loading_pulse_alpha",
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = pulseAlpha)),
+                contentAlignment = Alignment.Center,
+            ) {
+                ContainedLoadingIndicator(
+                    modifier = Modifier.size(28.dp),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
-            },
-        key = elementId,
-        painter = painter,
-        previewerState = previewerState,
-    )
+            }
+        }
+    }
 }
 
 private fun computeAnimatedMediaBoxSize(
@@ -229,6 +322,7 @@ private fun computeAnimatedMediaBoxSize(
     return w to h
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TgsStickerLayout(
     modifier: Modifier = Modifier,
@@ -270,31 +364,48 @@ fun TgsStickerLayout(
         cacheKey = if (lottieJson != null) model?.toString() else null,
     )
 
+    val motionScheme = MaterialTheme.motionScheme
     val content: @Composable () -> Unit = {
-        Box(
+        AnimatedContent(
+            targetState = when {
+                lottieJson != null -> 1
+                loadFailed -> 2
+                else -> 0
+            },
+            transitionSpec = {
+                (fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) +
+                    scaleIn(initialScale = 0.92f, animationSpec = motionScheme.fastSpatialSpec())) togetherWith
+                    fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+            },
+            label = "tgs_sticker_state",
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                lottieJson != null -> {
-                    LottieAnimation(
-                        composition = composition,
-                        iterations = LottieConstants.IterateForever,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                loadFailed -> {
-                    ExpressiveImageErrorPlaceholder(
-                        modifier = Modifier.fillMaxSize(),
-                        compact = true,
-                    )
-                }
-                else -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp,
-                    )
+        ) { target ->
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                when (target) {
+                    1 -> {
+                        LottieAnimation(
+                            composition = composition,
+                            iterations = LottieConstants.IterateForever,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    2 -> {
+                        ExpressiveImageErrorPlaceholder(
+                            modifier = Modifier.fillMaxSize(),
+                            compact = true,
+                        )
+                    }
+                    else -> {
+                        ContainedLoadingIndicator(
+                            modifier = Modifier.size(28.dp),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 }
             }
         }
@@ -583,7 +694,7 @@ fun LoopingVideoLayout(
 }
 
 @Composable
-fun ComposeModel.PreviewerLoopingVideoContent(
+fun PreviewerLoopingVideoContent(
     model: Any?,
     widthPx: Int,
     heightPx: Int,
@@ -592,10 +703,6 @@ fun ComposeModel.PreviewerLoopingVideoContent(
     val context = LocalContext.current
     var resolvedWidthPx by remember(model, widthPx) { mutableStateOf(widthPx.takeIf { it > 0 } ?: 512) }
     var resolvedHeightPx by remember(model, heightPx) { mutableStateOf(heightPx.takeIf { it > 0 } ?: 512) }
-
-    LaunchedEffect(resolvedWidthPx, resolvedHeightPx) {
-        updateIntrinsicSize(IntSize(resolvedWidthPx, resolvedHeightPx))
-    }
 
     var cachedHandle by remember(model) { mutableStateOf<CachedMediaHandle?>(null) }
     var loadFailed by remember(model) { mutableStateOf(false) }
@@ -625,29 +732,50 @@ fun ComposeModel.PreviewerLoopingVideoContent(
         contentScale = ContentScale.Fit,
     )
 
-    Box(
+    val aspectRatio = remember(resolvedWidthPx, resolvedHeightPx) {
+        if (resolvedWidthPx > 0 && resolvedHeightPx > 0) {
+            (resolvedWidthPx.toFloat() / resolvedHeightPx.toFloat()).coerceIn(0.2f, 5f)
+        } else {
+            1f
+        }
+    }
+
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
+        val fitWidth = if (maxHeight > 0.dp && (maxWidth / maxHeight) > aspectRatio) {
+            maxHeight * aspectRatio
+        } else {
+            maxWidth
+        }
+        val fitHeight = (fitWidth / aspectRatio).coerceAtMost(maxHeight)
         val file = cachedHandle?.file
         when {
             file != null -> {
-                Image(
-                    painter = posterPainter,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (active) {
-                    LoopingVideoTextureView(
-                        file = file,
-                        active = true,
-                        onVideoSizeChanged = { vw, vh ->
-                            resolvedWidthPx = vw
-                            resolvedHeightPx = vh
-                        },
-                        onError = { loadFailed = true },
+                Box(
+                    modifier = Modifier.size(width = fitWidth, height = fitHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = posterPainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
                     )
+                    if (active) {
+                        LoopingVideoTextureView(
+                            file = file,
+                            active = true,
+                            onVideoSizeChanged = { vw, vh ->
+                                if (vw > 0 && vh > 0) {
+                                    resolvedWidthPx = vw
+                                    resolvedHeightPx = vh
+                                }
+                            },
+                            onError = { loadFailed = true },
+                        )
+                    }
                 }
             }
             loadFailed -> {
@@ -667,7 +795,7 @@ fun ComposeModel.PreviewerLoopingVideoContent(
 }
 
 @Composable
-fun ComposeModel.PreviewerTgsStickerContent(
+fun PreviewerTgsStickerContent(
     model: Any?,
     widthPx: Int,
     heightPx: Int,
@@ -693,16 +821,27 @@ fun ComposeModel.PreviewerTgsStickerContent(
         cacheKey = if (lottieJson != null) model?.toString() else null,
     )
 
-    val resolvedW = composition?.bounds?.width()?.takeIf { it > 0 } ?: widthPx.takeIf { it > 0 } ?: 512
-    val resolvedH = composition?.bounds?.height()?.takeIf { it > 0 } ?: heightPx.takeIf { it > 0 } ?: 512
-    LaunchedEffect(resolvedW, resolvedH) {
-        updateIntrinsicSize(IntSize(resolvedW, resolvedH))
+    val compBounds = composition?.bounds
+    val aspectRatio = remember(compBounds, widthPx, heightPx) {
+        when {
+            compBounds != null && compBounds.width() > 0 && compBounds.height() > 0 ->
+                compBounds.width().toFloat() / compBounds.height().toFloat()
+            widthPx > 0 && heightPx > 0 ->
+                widthPx.toFloat() / heightPx.toFloat()
+            else -> 1f
+        }.coerceIn(0.2f, 5f)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
+        val fitWidth = if (maxHeight > 0.dp && (maxWidth / maxHeight) > aspectRatio) {
+            maxHeight * aspectRatio
+        } else {
+            maxWidth
+        }
+        val fitHeight = (fitWidth / aspectRatio).coerceAtMost(maxHeight)
         when {
             lottieJson != null -> {
                 LottieAnimation(
@@ -710,7 +849,7 @@ fun ComposeModel.PreviewerTgsStickerContent(
                     isPlaying = active,
                     iterations = LottieConstants.IterateForever,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.size(width = fitWidth, height = fitHeight),
                 )
             }
             loadFailed -> {

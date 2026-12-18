@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
@@ -700,7 +702,8 @@ private fun ChatSenderPickerDialog(
     onSelect: (MessageFilter.SenderFilter) -> Unit,
 ) {
     val contacts = contactPagingDataFlow.collectAsLazyPagingItems()
-    var filterQuery by rememberSaveable { mutableStateOf("") }
+    val filterQueryState = rememberTextFieldState()
+    val filterQuery = filterQueryState.text.toString()
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -721,10 +724,9 @@ private fun ChatSenderPickerDialog(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = filterQuery,
-                    onValueChange = { filterQuery = it },
+                    state = filterQueryState,
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     placeholder = { Text(stringResource(R.string.msg_filter_chat_members_hint)) },
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.Search, contentDescription = null)

@@ -44,7 +44,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -52,7 +51,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,12 +81,9 @@ fun NewChatBottomSheet(
     onEvent: (MainSharedEvent) -> Unit,
     onChatReady: (Chat) -> Unit,
 ) {
-    if (!state.visible) return
-
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val editingChat = state.editingChat
-    var selectedTab by remember(editingChat?.chatId) {
+    var selectedTab by remember(state.visible, editingChat?.chatId) {
         mutableStateOf(
             if (editingChat != null) MainSharedState.NewChatSheetTab.COMPILE_CHAT
             else state.initialTab
@@ -96,21 +91,21 @@ fun NewChatBottomSheet(
     }
 
     // Start Chat state
-    var contactQuery by remember(editingChat?.chatId) { mutableStateOf("") }
-    val selectedContacts = remember(editingChat?.chatId) { mutableStateListOf<Contact>() }
-    var groupName by remember(editingChat?.chatId) { mutableStateOf("") }
+    var contactQuery by remember(state.visible, editingChat?.chatId) { mutableStateOf("") }
+    val selectedContacts = remember(state.visible, editingChat?.chatId) { mutableStateListOf<Contact>() }
+    var groupName by remember(state.visible, editingChat?.chatId) { mutableStateOf("") }
 
     // Compile Chat state
-    var chatQuery by remember(editingChat?.chatId) { mutableStateOf("") }
-    var compiledName by remember(editingChat?.chatId) { mutableStateOf(editingChat?.name.orEmpty()) }
-    var compiledAvatarUri by remember(editingChat?.chatId) {
+    var chatQuery by remember(state.visible, editingChat?.chatId) { mutableStateOf("") }
+    var compiledName by remember(state.visible, editingChat?.chatId) { mutableStateOf(editingChat?.name.orEmpty()) }
+    var compiledAvatarUri by remember(state.visible, editingChat?.chatId) {
         mutableStateOf<Uri?>(
             (editingChat?.avatar?.getModel() as? Uri)
                 ?: (editingChat?.avatar?.getModel() as? String)?.takeIf { it.isNotBlank() }?.let(Uri::parse)
         )
     }
-    var hasPickedCustomAvatar by remember(editingChat?.chatId) { mutableStateOf(false) }
-    val selectedChats = remember(editingChat?.chatId, state.chats) {
+    var hasPickedCustomAvatar by remember(state.visible, editingChat?.chatId) { mutableStateOf(false) }
+    val selectedChats = remember(state.visible, editingChat?.chatId, state.chats) {
         mutableStateListOf<Chat>().apply {
             if (editingChat != null) {
                 val subIds = editingChat.subChatIds.toSet()
@@ -119,7 +114,7 @@ fun NewChatBottomSheet(
         }
     }
 
-    var localError by remember(state.errorMessage, selectedTab) {
+    var localError by remember(state.visible, state.errorMessage, selectedTab) {
         mutableStateOf(state.errorMessage)
     }
     LaunchedEffect(state.errorMessage) {
@@ -135,18 +130,17 @@ fun NewChatBottomSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { onEvent(MainSharedEvent.DismissNewChatSheet) },
-        sheetState = sheetState,
+    ExpressiveAdaptiveBottomSheet(
+        visible = state.visible,
+        onDismiss = { onEvent(MainSharedEvent.DismissNewChatSheet) },
+        style = ExpressiveSheetStyle.Expandable,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
+    ) { isLargeOrLandscape ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp),
+                .padding(top = if (isLargeOrLandscape) 20.dp else 4.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Segmented Button: 发起会话 / 编集会话

@@ -85,7 +85,9 @@ import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -123,6 +125,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -131,6 +134,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -188,8 +192,6 @@ import com.ojhdtapp.parabox.ui.setting.SettingItem
 import com.ojhdtapp.parabox.ui.setting.settingCardShape
 import com.ojhdtapp.parabox.ui.setting.settingGroupPosition
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.TransformImageView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -1481,8 +1483,11 @@ fun InfoFileArea(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isActive || isPaused) {
+                            val ringStroke = with(LocalDensity.current) {
+                                Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                            }
                             if (rawProgress != null) {
-                                CircularProgressIndicator(
+                                CircularWavyProgressIndicator(
                                     progress = { animatedProgress },
                                     modifier = Modifier.fillMaxSize(),
                                     color = if (isPaused) {
@@ -1491,16 +1496,19 @@ fun InfoFileArea(
                                         MaterialTheme.colorScheme.primary
                                     },
                                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    strokeWidth = 3.dp,
-                                    strokeCap = StrokeCap.Round,
+                                    stroke = ringStroke,
+                                    trackStroke = ringStroke,
+                                    amplitude = { value ->
+                                        if (isActive) WavyProgressIndicatorDefaults.indicatorAmplitude(value) else 0f
+                                    },
                                 )
                             } else if (isActive) {
-                                CircularProgressIndicator(
+                                CircularWavyProgressIndicator(
                                     modifier = Modifier.fillMaxSize(),
                                     color = MaterialTheme.colorScheme.primary,
                                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    strokeWidth = 3.dp,
-                                    strokeCap = StrokeCap.Round,
+                                    stroke = ringStroke,
+                                    trackStroke = ringStroke,
                                 )
                             }
                             Surface(

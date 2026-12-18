@@ -53,6 +53,7 @@ import com.ojhdtapp.parabox.ui.MainSharedEvent
 import com.ojhdtapp.parabox.ui.MainSharedState
 import com.ojhdtapp.parabox.ui.message.chat.image_editor.EditorTool
 import com.ojhdtapp.parabox.ui.message.chat.image_editor.ImageEditorOverlay
+import com.ojhdtapp.parabox.ui.navigation.AppNavTransitions
 import com.ojhdtapp.parabox.ui.setting.SettingPageEvent
 import com.ojhdtapp.parabox.ui.setting.SettingPageState
 import com.ojhdtapp.parabox.ui.setting.detail.*
@@ -65,10 +66,6 @@ internal fun guidePosition(page: Int, offset: Float) =
     (page + offset).coerceIn(0f, guideSteps.lastIndex.toFloat())
 
 private val PagerState.position get() = guidePosition(currentPage, currentPageOffsetFraction)
-
-private fun pageTransition(direction: Int) =
-    (slideInHorizontally(spring(.82f, 420f)) { direction * it / 4 } + fadeIn()) togetherWith
-        (slideOutHorizontally(spring(.95f, 520f)) { -direction * it / 5 } + fadeOut())
 
 internal val GuideHeaderHeight = 60.dp
 
@@ -181,9 +178,9 @@ fun GuideHost(
                     modifier = Modifier.fillMaxSize(),
                     backStack = if (login) listOf(GuideRoute.Welcome, GuideRoute.Login) else listOf(GuideRoute.Welcome),
                     onBack = { exitLogin(false) },
-                    transitionSpec = { pageTransition(1) },
-                    popTransitionSpec = { pageTransition(-1) },
-                    predictivePopTransitionSpec = { pageTransition(-1) },
+                    transitionSpec = { AppNavTransitions.forwardTransition() },
+                    popTransitionSpec = { AppNavTransitions.popTransition() },
+                    predictivePopTransitionSpec = { swipeEdge -> AppNavTransitions.predictivePopTransition(swipeEdge) },
                     entryProvider = entryProvider {
                         entry<GuideRoute> { route ->
                             if (route == GuideRoute.Login) {

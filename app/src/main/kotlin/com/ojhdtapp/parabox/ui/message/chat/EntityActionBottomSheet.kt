@@ -32,11 +32,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.ojhdtapp.parabox.ui.common.ExpressiveAdaptiveBottomSheet
+import com.ojhdtapp.parabox.ui.common.ExpressiveSheetStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,10 +55,9 @@ import com.ojhdtapp.parabox.domain.service.entity_extraction.EntityType
 import com.ojhdtapp.parabox.domain.service.entity_extraction.ExtractedEntity
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EntityActionBottomSheet(
-    entity: ExtractedEntity,
+    entity: ExtractedEntity?,
     messageContextText: String,
     onDismiss: () -> Unit,
     onCopyText: (String) -> Unit,
@@ -63,26 +67,40 @@ fun EntityActionBottomSheet(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    val (headerIcon, typeLabel, subtitle) = when (val meta = entity.metadata) {
-        is EntityMetadata.Url -> Triple(Icons.Outlined.Link, stringResource(R.string.msg_entity_url), meta.normalizedUrl)
-        is EntityMetadata.Phone -> Triple(Icons.Outlined.Call, stringResource(R.string.msg_entity_phone), meta.displayFormatted)
-        is EntityMetadata.Email -> Triple(Icons.Outlined.Email, stringResource(R.string.msg_entity_email), meta.address)
-        is EntityMetadata.DateTime -> Triple(Icons.Outlined.Event, stringResource(R.string.msg_entity_datetime), meta.formattedSummary)
-        is EntityMetadata.Person -> Triple(
-            Icons.Outlined.Person,
-            stringResource(if (meta.matchedContactId != null) R.string.msg_entity_local_contact else R.string.msg_entity_person),
-            meta.name,
-        )
+    var activeEntity by remember { mutableStateOf(entity) }
+    var activeMessageText by remember { mutableStateOf(messageContextText) }
+    if (entity != null) {
+        activeEntity = entity
+        activeMessageText = messageContextText
     }
+    val isVisible = entity != null && activeEntity != null
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-    ) {
+    ExpressiveAdaptiveBottomSheet(
+        visible = isVisible,
+        onDismiss = onDismiss,
+        style = ExpressiveSheetStyle.WrapContent,
+        maxDialogWidth = 440.dp,
+    ) { isLargeOrLandscape ->
+        val currentEntity = activeEntity ?: return@ExpressiveAdaptiveBottomSheet
+        val entity = currentEntity
+        val messageContextText = activeMessageText
+
+        val (headerIcon, typeLabel, subtitle) = when (val meta = entity.metadata) {
+            is EntityMetadata.Url -> Triple(Icons.Outlined.Link, stringResource(R.string.msg_entity_url), meta.normalizedUrl)
+            is EntityMetadata.Phone -> Triple(Icons.Outlined.Call, stringResource(R.string.msg_entity_phone), meta.displayFormatted)
+            is EntityMetadata.Email -> Triple(Icons.Outlined.Email, stringResource(R.string.msg_entity_email), meta.address)
+            is EntityMetadata.DateTime -> Triple(Icons.Outlined.Event, stringResource(R.string.msg_entity_datetime), meta.formattedSummary)
+            is EntityMetadata.Person -> Triple(
+                Icons.Outlined.Person,
+                stringResource(if (meta.matchedContactId != null) R.string.msg_entity_local_contact else R.string.msg_entity_person),
+                meta.name,
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
+                .padding(top = if (isLargeOrLandscape) 16.dp else 0.dp, bottom = 16.dp),
         ) {
             Row(
                 modifier = Modifier

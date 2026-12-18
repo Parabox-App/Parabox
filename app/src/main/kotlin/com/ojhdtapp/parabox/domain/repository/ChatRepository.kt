@@ -6,6 +6,7 @@ import com.ojhdtapp.parabox.data.local.entity.ChatEntity
 import com.ojhdtapp.parabox.data.local.entity.ChatWithLatestMessageEntity
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.ChatDraft
+import com.ojhdtapp.parabox.domain.model.ChatReadPosition
 import com.ojhdtapp.parabox.domain.model.Contact
 import com.ojhdtapp.parabox.domain.model.DraftAtMention
 import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
@@ -47,6 +48,9 @@ interface ChatRepository {
     suspend fun getDraft(chatId: Long): ChatDraft?
     suspend fun saveDraft(draft: ChatDraft)
     suspend fun clearDraft(chatId: Long)
+    suspend fun getReadPosition(chatId: Long): ChatReadPosition?
+    suspend fun saveReadPosition(position: ChatReadPosition)
+    suspend fun clearReadPosition(chatId: Long)
     suspend fun resolveQuoteReply(messageId: Long): ChatPageUiModel.MessageWithSender?
     suspend fun resolveAtMentions(text: String, mentions: List<DraftAtMention>): List<Contact>
 }

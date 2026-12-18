@@ -98,6 +98,7 @@
     <string name="display_in_bubble">Open in bubble</string>
     <string name="save_to_local_error">An error occurred while saving the image</string>
     <string name="select_conversation">Select chat</string>
+    <string name="select_conversation_hint">Tap a chat on the left to view messages and reply</string>
     <string name="save_change">Save changes</string>
     <string name="edit_msg">Edit info</string>
     <string name="hash_tag_error_too_short">Tag must be at least 2 characters</string>
@@ -1570,7 +1571,7 @@
     <string name="msg_draft_quote_sender_prefix">[Reply %1$s]</string>
     <!-- Favorites Center -->
     <string name="favorites_title">Favorites</string>
-    <string name="favorites_center_title">Saved Messages</string>
+    <string name="favorites_center_title">Favorites</string>
     <string name="favorite_cat_all">All</string>
     <string name="favorite_cat_text">Text</string>
     <string name="favorite_cat_media">Photos &amp; Videos</string>
@@ -1608,10 +1609,10 @@
     <string name="favorite_unknown_chat">Unknown chat</string>
     <string name="favorite_sender_me">Me</string>
     <string name="favorite_all_platforms">All platforms</string>
-    <string name="favorite_empty_title">No saved messages yet</string>
-    <string name="favorite_empty_desc">Long-press any message in a chat and tap Save to keep it here with tags and quick jump-back.</string>
-    <string name="favorite_empty_filter_title">No matching items</string>
-    <string name="favorite_empty_filter_desc">Try another category, tag, or search keyword.</string>
+    <string name="favorite_empty_title">No favorites</string>
+    <string name="favorite_empty_desc">Long-press a message and tap Save.</string>
+    <string name="favorite_empty_filter_title">No matching favorites</string>
+    <string name="favorite_empty_filter_desc">Try another filter or keyword.</string>
     <string name="favorite_chat_saved_entry">Saved in this chat</string>
     <string name="favorite_chat_saved_count">%1$d saved</string>
     <string name="favorite_items_count">%1$d items</string>

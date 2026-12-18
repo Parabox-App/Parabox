@@ -26,6 +26,7 @@ import com.ojhdtapp.parabox.core.util.buildFileName
 import com.ojhdtapp.parabox.domain.model.Chat
 import com.ojhdtapp.parabox.domain.model.ChatDraft
 import com.ojhdtapp.parabox.domain.model.ChatDraftHelper
+import com.ojhdtapp.parabox.domain.model.ChatReadPosition
 import com.ojhdtapp.parabox.domain.model.ChatWithLatestMessage
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.model.Contact
@@ -171,6 +172,99 @@ class MessagePageViewModel @Inject constructor(
     private var draftLoadJob: Job? = null
     @Volatile
     private var hydratedDraftChatId: Long? = null
+
+    data class RestorableReadPosition(
+        val position: ChatReadPosition,
+        val estimatedIndex: Int,
+    )
+
+    private val readPositionCache = ConcurrentHashMap<Long, ChatReadPosition>()
+    private var readPositionSaveJob: Job? = null
+    @Volatile
+    private var pendingExplicitScrollChatId: Long? = null
+
+    fun consumeExplicitScrollPending(chatId: Long): Boolean {
+        return if (pendingExplicitScrollChatId == chatId) {
+            pendingExplicitScrollChatId = null
+            true
+        } else {
+            false
+        }
+    }
+
+    fun onReadPositionObserved(position: ChatReadPosition) {
+        val prev = readPositionCache[position.chatId]
+        if (prev != null &&
+            prev.anchorMessageId == position.anchorMessageId &&
+            prev.anchorScrollOffsetPx == position.anchorScrollOffsetPx &&
+            prev.atLatest == position.atLatest
+        ) {
+            return
+        }
+        val stamped = if (position.updatedAt <= 0L) {
+            position.copy(updatedAt = System.currentTimeMillis())
+        } else {
+            position
+        }
+        readPositionCache[stamped.chatId] = stamped
+        readPositionSaveJob?.cancel()
+        readPositionSaveJob = viewModelScope.launch {
+            delay(READ_POSITION_SAVE_DEBOUNCE_MS)
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    getChat.repository.saveReadPosition(stamped)
+                }.onFailure { err ->
+                    Log.w("parabox", "Failed to save read position for chat=${stamped.chatId}", err)
+                }
+            }
+        }
+    }
+
+    fun flushReadPosition(chatId: Long? = uiState.value.chatDetail.chat?.chatId) {
+        val targetChatId = chatId ?: return
+        val position = readPositionCache[targetChatId] ?: return
+        readPositionSaveJob?.cancel()
+        readPositionSaveJob = null
+        draftPersistScope.launch {
+            runCatching {
+                getChat.repository.saveReadPosition(position)
+            }.onFailure { err ->
+                Log.w("parabox", "Failed to flush read position for chat=$targetChatId", err)
+            }
+        }
+    }
+
+    suspend fun loadReadPositionForRestore(chat: Chat): RestorableReadPosition? =
+        withContext(Dispatchers.IO) {
+            val saved = readPositionCache[chat.chatId]
+                ?: runCatching { getChat.repository.getReadPosition(chat.chatId) }
+                    .getOrNull()
+                    ?.also { readPositionCache[chat.chatId] = it }
+                ?: return@withContext null
+
+            val msgRes = getMessage.byId(saved.anchorMessageId)
+                .firstOrNull { it is Resource.Success || it is Resource.Error }
+            val anchorMsg = (msgRes as? Resource.Success)?.data
+            if (anchorMsg == null) {
+                readPositionCache.remove(chat.chatId)
+                runCatching { getChat.repository.clearReadPosition(chat.chatId) }
+                return@withContext null
+            }
+
+            val chatIds = buildList {
+                add(chat.chatId)
+                addAll(chat.subChatIds)
+            }.distinct()
+            val estimatedIndex = getMessage.countNewerThan(
+                chatIdList = chatIds,
+                timestamp = anchorMsg.timestamp,
+                messageId = anchorMsg.messageId,
+            )
+            RestorableReadPosition(
+                position = saved.copy(anchorMessageTimestamp = anchorMsg.timestamp),
+                estimatedIndex = estimatedIndex,
+            )
+        }
 
     fun onDraftInputChanged(chatId: Long) {
         val detail = uiState.value.chatDetail
@@ -340,6 +434,7 @@ class MessagePageViewModel @Inject constructor(
 
     fun onChatFocusExit(chat: Chat) {
         flushCurrentDraft()
+        flushReadPosition(chat.chatId)
         if (activeFocusedChat?.chatId != chat.chatId) return
         activeFocusedChat = null
         chatSyncJob?.cancel()
@@ -527,8 +622,10 @@ class MessagePageViewModel @Inject constructor(
 
     override fun onCleared() {
         flushCurrentDraft()
+        flushReadPosition()
         draftSaveJob?.cancel()
         draftLoadJob?.cancel()
+        readPositionSaveJob?.cancel()
         activeFocusedChat?.let { focused ->
             findConnectionSuccess(focused.extensionId)?.notifyChatFocus(focused.uid, opened = false)
         }
@@ -547,6 +644,7 @@ class MessagePageViewModel @Inject constructor(
         private const val MAX_GAP_HEAL_CHAIN_ROUNDS = 3
         private const val GAP_HEAL_CHAIN_MIN_BATCH = 15
         private const val DRAFT_SAVE_DEBOUNCE_MS = 350L
+        private const val READ_POSITION_SAVE_DEBOUNCE_MS = 500L
     }
 
     private val chatUpdates = ChatUpdateHandler(context, updateChat, viewModelScope, ::sendEffect)
@@ -686,6 +784,14 @@ class MessagePageViewModel @Inject constructor(
 
             is MessagePageEvent.LoadMessage -> {
                 val prevChatId = state.chatDetail.chat?.chatId
+                if (prevChatId != null && prevChatId != event.chat.chatId) {
+                    flushReadPosition(prevChatId)
+                }
+                if (event.scrollToMessageId != null) {
+                    pendingExplicitScrollChatId = event.chat.chatId
+                } else if (pendingExplicitScrollChatId == event.chat.chatId) {
+                    pendingExplicitScrollChatId = null
+                }
                 if (prevChatId != null && hydratedDraftChatId == prevChatId) {
                     val prevEdit = state.chatDetail.editAreaState
                     persistDraftSnapshot(

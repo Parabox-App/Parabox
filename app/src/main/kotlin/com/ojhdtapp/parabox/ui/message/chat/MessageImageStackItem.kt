@@ -57,7 +57,6 @@ import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.MessagePageState
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.ImageStackLayout
-import com.origeek.imageViewer.previewer.ImagePreviewerState
 import me.saket.cascade.CascadeDropdownMenu
 
 /**

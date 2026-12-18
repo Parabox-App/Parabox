@@ -13,10 +13,13 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
@@ -32,10 +35,12 @@ import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,11 +62,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.NavigateNext
 import androidx.compose.material.icons.automirrored.outlined.Send
@@ -81,11 +87,14 @@ import com.ojhdtapp.parabox.ui.common.CommonAvatarModel
 import com.ojhdtapp.parabox.ui.theme.LocalAvatarShape
 import com.ojhdtapp.parabox.ui.common.ParaboxAlertDialog
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -99,6 +108,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -109,6 +120,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
@@ -122,9 +134,6 @@ import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
@@ -143,9 +152,6 @@ import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.rememberPreviewerState
-import com.origeek.imageViewer.viewer.detectTransformGestures
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
@@ -169,12 +175,15 @@ private val inlineChatInput = PlatformTextInputInterceptor { request, nextHandle
 
 @OptIn(
     ExperimentalPermissionsApi::class, ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class,
-    ExperimentalMaterial3Api::class, ExperimentalHazeApi::class
+    ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalHazeApi::class
 )
 @Composable
 fun EditArea(
     modifier: Modifier = Modifier,
     containerModifier: Modifier = Modifier,
+    dragHandleModifier: Modifier = Modifier,
+    panelOpenFraction: Float = 0f,
+    isPanelDragging: Boolean = false,
     useTransparentBlur: Boolean = false,
     useLightContentOnBlur: Boolean? = null,
     hazeState: HazeState? = null,
@@ -188,12 +197,13 @@ fun EditArea(
     onEvent: (e: MessagePageEvent) -> Unit
 ) {
     val context = LocalContext.current
+    val motionScheme = MaterialTheme.motionScheme
     val coroutineScope = rememberCoroutineScope()
     val hapticFeedback = LocalHapticFeedback.current
     val audioRecorder = LocalAudioRecorder.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val verticalPadding = if (compact) 4.dp else 16.dp
+    val bottomRowPadding = if (compact) 4.dp else 14.dp
     val controlPadding = if (compact) 0.dp else 8.dp
     val audioPermissionState =
         rememberPermissionState(permission = Manifest.permission.RECORD_AUDIO)
@@ -361,21 +371,108 @@ fun EditArea(
     } else {
         containerModifier
     }
+    val isRecording by remember(state) {
+        derivedStateOf {
+            state.mode == EditAreaMode.AUDIO_RECORDER &&
+                (state.audioRecorderState is AudioRecorderState.Recording || state.audioRecorderState is AudioRecorderState.Confirmed)
+        }
+    }
+    val isPanelHighlighted = isPanelDragging || panelOpenFraction > 0.08f
+    val rawHandleWidth by animateDpAsState(
+        targetValue = if (isPanelHighlighted) 44.dp else 32.dp,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "edit_area_drag_handle_width",
+    )
+    val handleColor by animateColorAsState(
+        targetValue = if (isPanelHighlighted) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+        } else {
+            adaptiveSecondaryContentColor.copy(alpha = 0.28f)
+        },
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "edit_area_drag_handle_color",
+    )
     Surface(
-        modifier = surfaceModifier,
+        modifier = surfaceModifier.then(dragHandleModifier),
         shape = editAreaShape,
         color = if (applyBlur) Color.Transparent else MaterialTheme.colorScheme.surface,
         contentColor = adaptiveContentColor,
         tonalElevation = if (applyBlur) 0.dp else 3.dp,
     ) {
-        Row(
-            modifier = (if (applyBlur) Modifier else modifier)
-                .fillMaxWidth()
-                .padding(vertical = verticalPadding), verticalAlignment = Alignment.Bottom
+        Column(
+            modifier = (if (applyBlur) Modifier else modifier).fillMaxWidth(),
         ) {
-            val isRecording by remember(state) {
-                derivedStateOf { state.mode == EditAreaMode.AUDIO_RECORDER && (state.audioRecorderState is AudioRecorderState.Recording || state.audioRecorderState is AudioRecorderState.Confirmed) }
+            if (state.mode != EditAreaMode.LOCATION_PICKER) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = if (compact) 4.dp else 8.dp,
+                            bottom = if (compact) 2.dp else 4.dp,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = rawHandleWidth.coerceAtLeast(24.dp), height = 3.5.dp)
+                            .clip(CircleShape)
+                            .background(handleColor),
+                    )
+                }
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = if (state.mode == EditAreaMode.LOCATION_PICKER) bottomRowPadding else 2.dp,
+                        bottom = bottomRowPadding,
+                    ),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+            val isToolsOpen = state.expanded && state.toolbarState == ToolbarState.Tools
+            val isEmojiOpen = state.expanded && state.toolbarState == ToolbarState.Emoji
+            val toolsIconRotation by animateFloatAsState(
+                targetValue = if (isToolsOpen) 45f else 0f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                label = "tools_icon_rotation",
+            )
+            val activeButtonContainerColor = MaterialTheme.colorScheme.secondaryContainer
+            val toolsContainerColor by animateColorAsState(
+                targetValue = if (isToolsOpen) {
+                    activeButtonContainerColor
+                } else {
+                    activeButtonContainerColor.copy(alpha = 0f)
+                },
+                animationSpec = motionScheme.fastEffectsSpec(),
+                label = "tools_btn_container",
+            )
+            val toolsContentColor by animateColorAsState(
+                targetValue = if (isToolsOpen) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    adaptiveContentColor
+                },
+                animationSpec = motionScheme.fastEffectsSpec(),
+                label = "tools_btn_content",
+            )
+            val emojiContainerColor by animateColorAsState(
+                targetValue = if (isEmojiOpen) {
+                    activeButtonContainerColor
+                } else {
+                    activeButtonContainerColor.copy(alpha = 0f)
+                },
+                animationSpec = motionScheme.fastEffectsSpec(),
+                label = "emoji_btn_container",
+            )
+            val emojiContentColor by animateColorAsState(
+                targetValue = if (isEmojiOpen) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    adaptiveContentColor
+                },
+                animationSpec = motionScheme.fastEffectsSpec(),
+                label = "emoji_btn_content",
+            )
             Crossfade(
                 targetState = state.mode,
                 label = "mode",
@@ -401,6 +498,10 @@ fun EditArea(
                         } else {
                             IconButton(
                                 enabled = !isRecording,
+                                colors = IconButtonDefaults.iconButtonColors(
+                                    containerColor = toolsContainerColor,
+                                    contentColor = toolsContentColor,
+                                ),
                                 onClick = {
                                     focusManager.clearFocus()
                                     keyboardController?.hide()
@@ -408,7 +509,10 @@ fun EditArea(
                                 }) {
                                 Icon(
                                     imageVector = Icons.Outlined.AddCircleOutline,
-                                    contentDescription = "more"
+                                    contentDescription = "more",
+                                    modifier = Modifier.graphicsLayer {
+                                        rotationZ = toolsIconRotation
+                                    },
                                 )
                             }
                         }
@@ -419,8 +523,10 @@ fun EditArea(
             AnimatedVisibility(
                 modifier = Modifier.padding(vertical = controlPadding),
                 visible = !state.iconShrink,
-                enter = expandHorizontally(),
-                exit = shrinkHorizontally(),
+                enter = expandHorizontally(animationSpec = motionScheme.fastSpatialSpec()) +
+                    fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                exit = shrinkHorizontally(animationSpec = motionScheme.fastSpatialSpec()) +
+                    fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
             ) {
                 Crossfade(
                     targetState = state.mode == EditAreaMode.LOCATION_PICKER
@@ -437,6 +543,10 @@ fun EditArea(
                     } else {
                         IconButton(
                             enabled = !isRecording,
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = emojiContainerColor,
+                                contentColor = emojiContentColor,
+                            ),
                             onClick = {
                                 focusManager.clearFocus()
                                 keyboardController?.hide()
@@ -501,26 +611,51 @@ fun EditArea(
                     AnimatedContent(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateContentSize(),
+                            .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec()),
                         targetState = state.mode, label = "audio/text",
                         transitionSpec = {
                             when {
                                 initialState == EditAreaMode.NORMAL && targetState == EditAreaMode.AUDIO_RECORDER -> {
-                                    (slideInHorizontally { it }).togetherWith(slideOutHorizontally { -it })
+                                    (slideInHorizontally(animationSpec = motionScheme.fastSpatialSpec()) { it } +
+                                        fadeIn(animationSpec = motionScheme.fastEffectsSpec()))
+                                        .togetherWith(
+                                            slideOutHorizontally(animationSpec = motionScheme.fastSpatialSpec()) { -it } +
+                                                fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+                                        )
                                 }
 
                                 initialState == EditAreaMode.AUDIO_RECORDER && targetState == EditAreaMode.NORMAL -> {
-                                    (slideInHorizontally { -it }).togetherWith(slideOutHorizontally { it })
+                                    (slideInHorizontally(animationSpec = motionScheme.fastSpatialSpec()) { -it } +
+                                        fadeIn(animationSpec = motionScheme.fastEffectsSpec()))
+                                        .togetherWith(
+                                            slideOutHorizontally(animationSpec = motionScheme.fastSpatialSpec()) { it } +
+                                                fadeOut(animationSpec = motionScheme.fastEffectsSpec())
+                                        )
                                 }
 
                                 else -> {
-                                    fadeIn().togetherWith(fadeOut())
+                                    fadeIn(animationSpec = motionScheme.fastEffectsSpec())
+                                        .togetherWith(fadeOut(animationSpec = motionScheme.fastEffectsSpec()))
                                 }
                             }
                         }) {
                         when (it) {
                             EditAreaMode.LOCATION_PICKER -> {
                                 val pickerState = state.locationPickerState
+                                val locationQueryState = rememberTextFieldState(initialText = pickerState.searchQuery)
+                                val latestQuery by rememberUpdatedState(pickerState.searchQuery)
+                                LaunchedEffect(pickerState.searchQuery) {
+                                    if (locationQueryState.text.toString() != pickerState.searchQuery) {
+                                        locationQueryState.setTextAndPlaceCursorAtEnd(pickerState.searchQuery)
+                                    }
+                                }
+                                LaunchedEffect(locationQueryState) {
+                                    snapshotFlow { locationQueryState.text.toString() }.collect { text ->
+                                        if (text != latestQuery) {
+                                            onEvent(MessagePageEvent.UpdateLocationSearchQuery(text))
+                                        }
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -539,7 +674,7 @@ fun EditArea(
                                         modifier = Modifier.weight(1f),
                                         contentAlignment = Alignment.CenterStart,
                                     ) {
-                                        if (pickerState.searchQuery.isEmpty()) {
+                                        if (locationQueryState.text.isEmpty()) {
                                             Text(
                                                 text = stringResource(R.string.msg_search_location_or_poi),
                                                 style = MaterialTheme.typography.bodyLarge,
@@ -548,32 +683,29 @@ fun EditArea(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        androidx.compose.foundation.text.BasicTextField(
-                                            value = pickerState.searchQuery,
-                                            onValueChange = {
-                                                onEvent(MessagePageEvent.UpdateLocationSearchQuery(it))
-                                            },
+                                        BasicTextField(
+                                            state = locationQueryState,
                                             modifier = Modifier.fillMaxWidth(),
-                                            singleLine = true,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
                                             textStyle = MaterialTheme.typography.bodyLarge.merge(
                                                 TextStyle(color = adaptiveContentColor)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                            keyboardActions = KeyboardActions(
-                                                onSearch = {
-                                                    if (pickerState.searchQuery.isNotBlank()) {
-                                                        onEvent(MessagePageEvent.UpdateLocationSearchQuery(pickerState.searchQuery))
-                                                    }
+                                            onKeyboardAction = KeyboardActionHandler {
+                                                val query = locationQueryState.text.toString()
+                                                if (query.isNotBlank()) {
+                                                    onEvent(MessagePageEvent.UpdateLocationSearchQuery(query))
                                                 }
-                                            ),
+                                            },
                                         )
                                     }
                                     when {
                                         pickerState.isSearching -> {
-                                            androidx.compose.material3.CircularProgressIndicator(
-                                                modifier = Modifier.size(18.dp),
-                                                strokeWidth = 2.dp,
+                                            ContainedLoadingIndicator(
+                                                modifier = Modifier.size(22.dp),
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                             )
                                         }
                                         pickerState.searchQuery.isNotEmpty() -> {
@@ -608,14 +740,12 @@ fun EditArea(
                                             .weight(1f)
                                             .height(TextFieldDefaults.MinHeight)
                                             .pointerInput(Unit) {
-                                                var targetFile: File? = null
-                                                val press =
-                                                    PressInteraction.Press(Offset.Zero)
-                                                var startTimestamp: Long = 0L
-                                                var currentState: AudioRecorderState = AudioRecorderState.Recording
-                                                detectTransformGestures(gestureStart = {
-                                                    startTimestamp = System.currentTimeMillis()
-                                                    targetFile = FileUtil.createTempFile(
+                                                awaitEachGesture {
+                                                    awaitFirstDown(requireUnconsumed = false)
+                                                    val press = PressInteraction.Press(Offset.Zero)
+                                                    val startTimestamp = System.currentTimeMillis()
+                                                    var currentState: AudioRecorderState = AudioRecorderState.Recording
+                                                    val targetFile = FileUtil.createTempFile(
                                                         context,
                                                         FileUtil.DEFAULT_AUDIO_NAME,
                                                         FileUtil.DEFAULT_AUDIO_EXTENSION
@@ -627,18 +757,40 @@ fun EditArea(
                                                     )
                                                     interactionSource.tryEmit(press)
                                                     // record start
-                                                    audioRecorder.start(context, targetFile!!)
-                                                },
-                                                    gestureEnd = {
+                                                    audioRecorder.start(context, targetFile)
+
+                                                    try {
+                                                        while (true) {
+                                                            val event = awaitPointerEvent()
+                                                            val activeChange = event.changes.firstOrNull { it.pressed }
+                                                            if (activeChange == null) {
+                                                                break
+                                                            }
+                                                            activeChange.consume()
+                                                            if (activeChange.position.y < -150f) {
+                                                                if (currentState !is AudioRecorderState.Confirmed) {
+                                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    currentState = AudioRecorderState.Confirmed
+                                                                    onEvent(
+                                                                        MessagePageEvent.UpdateAudioRecorderState(currentState)
+                                                                    )
+                                                                }
+                                                            } else {
+                                                                if (currentState !is AudioRecorderState.Recording) {
+                                                                    currentState = AudioRecorderState.Recording
+                                                                    onEvent(
+                                                                        MessagePageEvent.UpdateAudioRecorderState(currentState)
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    } finally {
                                                         val stoppedOk = audioRecorder.stop()
                                                         val durationMs = System.currentTimeMillis() - startTimestamp
                                                         interactionSource.tryEmit(
-                                                            PressInteraction.Release(
-                                                                press
-                                                            )
+                                                            PressInteraction.Release(press)
                                                         )
-                                                        val recorded = targetFile
-                                                        if (!stoppedOk || recorded == null || !recorded.exists() || recorded.length() <= 0L) {
+                                                        if (!stoppedOk || !targetFile.exists() || targetFile.length() <= 0L) {
                                                             onEvent(MessagePageEvent.ShowSendErrorNotice(context.getString(R.string.msg_record_audio_failed)))
                                                             onEvent(MessagePageEvent.UpdateRecordedAudio(null, 0L))
                                                             onEvent(
@@ -647,7 +799,7 @@ fun EditArea(
                                                                 )
                                                             )
                                                         } else if (durationMs <= 1000L) {
-                                                            recorded.delete()
+                                                            targetFile.delete()
                                                             onEvent(MessagePageEvent.ShowSendErrorNotice(context.getString(R.string.msg_record_audio_too_short)))
                                                             onEvent(MessagePageEvent.UpdateRecordedAudio(null, 0L))
                                                             onEvent(
@@ -658,7 +810,7 @@ fun EditArea(
                                                         } else if (currentState is AudioRecorderState.Confirmed) {
                                                             onEvent(
                                                                 MessagePageEvent.SendAudioMessage(
-                                                                    audioFile = recorded,
+                                                                    audioFile = targetFile,
                                                                     durationMs = durationMs,
                                                                 )
                                                             )
@@ -668,31 +820,14 @@ fun EditArea(
                                                                 )
                                                             )
                                                         } else {
-                                                            onEvent(MessagePageEvent.UpdateRecordedAudio(recorded, durationMs))
+                                                            onEvent(MessagePageEvent.UpdateRecordedAudio(targetFile, durationMs))
                                                             onEvent(
                                                                 MessagePageEvent.UpdateAudioRecorderState(
                                                                     AudioRecorderState.Done
                                                                 )
                                                             )
                                                         }
-                                                    }) { centroid, pan, zoom, rotation, event ->
-                                                    if (centroid.y < -150) {
-                                                        if (currentState !is AudioRecorderState.Confirmed) {
-                                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            currentState = AudioRecorderState.Confirmed
-                                                            onEvent(
-                                                                MessagePageEvent.UpdateAudioRecorderState(currentState)
-                                                            )
-                                                        }
-                                                    } else {
-                                                        if (currentState !is AudioRecorderState.Recording) {
-                                                            currentState = AudioRecorderState.Recording
-                                                            onEvent(
-                                                                MessagePageEvent.UpdateAudioRecorderState(currentState)
-                                                            )
-                                                        }
                                                     }
-                                                    true
                                                 }
                                             },
                                         contentAlignment = Alignment.Center
@@ -717,9 +852,12 @@ fun EditArea(
                                         } else Modifier,
                                     ) {
                                         // quote reply
-                                        AnimatedVisibility(visible = state.chosenQuoteReply != null,
-                                            enter = expandVertically(),
-                                            exit = shrinkVertically()
+                                        AnimatedVisibility(
+                                            visible = state.chosenQuoteReply != null,
+                                            enter = expandVertically(animationSpec = motionScheme.defaultSpatialSpec()) +
+                                                fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                                            exit = shrinkVertically(animationSpec = motionScheme.defaultSpatialSpec()) +
+                                                fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                                         ) {
                                             QuoteReplySendingLayout(
                                                 model = state.chosenQuoteReply,
@@ -734,9 +872,12 @@ fun EditArea(
                                             )
                                         }
                                         // image
-                                        AnimatedVisibility(visible = state.chosenImageList.isNotEmpty(),
-                                            enter = expandVertically(),
-                                            exit = shrinkVertically()
+                                        AnimatedVisibility(
+                                            visible = state.chosenImageList.isNotEmpty(),
+                                            enter = expandVertically(animationSpec = motionScheme.defaultSpatialSpec()) +
+                                                fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                                            exit = shrinkVertically(animationSpec = motionScheme.defaultSpatialSpec()) +
+                                                fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                                         ) {
                                             LazyRow(
                                                 modifier = Modifier
@@ -853,50 +994,35 @@ fun EditArea(
                                                 TextStyle(color = adaptiveContentColor)
                                             ),
                                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                            decorator = object : TextFieldDecorator {
-                                                @Composable
-                                                override fun Decoration(innerTextField: @Composable () -> Unit) {
-                                                    TextFieldDefaults.DecorationBox(
-                                                        value = state.input.text.toString(),
-                                                        innerTextField = innerTextField,
-                                                        enabled = true,
-                                                        interactionSource = interactionSource,
-                                                        singleLine = false,
-                                                        contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(
-                                                            top = if (compact) 8.dp else 16.dp,
-                                                            bottom = if (compact) 8.dp else 16.dp,
-                                                        ),
-                                                        visualTransformation = object : VisualTransformation {
-                                                            override fun filter(text: AnnotatedString): TransformedText {
-                                                                return TransformedText(text, object : OffsetMapping {
-                                                                    override fun originalToTransformed(offset: Int): Int =
-                                                                        offset.coerceAtMost(text.length - 1)
-
-                                                                    override fun transformedToOriginal(offset: Int): Int =
-                                                                        offset.coerceAtMost(text.length - 1)
-                                                                })
-                                                            }
-                                                        },
-                                                        placeholder = {
-                                                            Text(
-                                                                text = stringResource(R.string.input_placeholder),
-                                                                color = adaptiveSecondaryContentColor,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Clip,
-                                                            )
-                                                        },
-                                                        colors = TextFieldDefaults.colors(
-                                                            cursorColor = MaterialTheme.colorScheme.primary,
-                                                            focusedContainerColor = Color.Transparent,
-                                                            unfocusedContainerColor = Color.Transparent,
-                                                            disabledContainerColor = Color.Transparent,
-                                                            focusedIndicatorColor = Color.Transparent,
-                                                            unfocusedIndicatorColor = Color.Transparent,
-                                                            disabledIndicatorColor = Color.Transparent
-                                                        )
+                                            decorator = TextFieldDefaults.decorator(
+                                                state = state.input,
+                                                enabled = true,
+                                                lineLimits = if (compact) TextFieldLineLimits.MultiLine(maxHeightInLines = 2)
+                                                    else TextFieldLineLimits.Default,
+                                                outputTransformation = null,
+                                                interactionSource = interactionSource,
+                                                placeholder = {
+                                                    Text(
+                                                        text = stringResource(R.string.input_placeholder),
+                                                        color = adaptiveSecondaryContentColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Clip,
                                                     )
-                                                }
-                                            }
+                                                },
+                                                contentPadding = TextFieldDefaults.contentPaddingWithoutLabel(
+                                                    top = if (compact) 8.dp else 16.dp,
+                                                    bottom = if (compact) 8.dp else 16.dp,
+                                                ),
+                                                colors = TextFieldDefaults.colors(
+                                                    cursorColor = MaterialTheme.colorScheme.primary,
+                                                    focusedContainerColor = Color.Transparent,
+                                                    unfocusedContainerColor = Color.Transparent,
+                                                    disabledContainerColor = Color.Transparent,
+                                                    focusedIndicatorColor = Color.Transparent,
+                                                    unfocusedIndicatorColor = Color.Transparent,
+                                                    disabledIndicatorColor = Color.Transparent,
+                                                ),
+                                            ),
                                         )
                                     }
                                 }
@@ -966,31 +1092,52 @@ fun EditArea(
                     }
                 }
             }
-            AnimatedVisibility(((state.input.text.isNotEmpty() || state.chosenImageList.isNotEmpty()) && state.mode == EditAreaMode.NORMAL) || (state.audioRecorderState is AudioRecorderState.Done && state.mode == EditAreaMode.AUDIO_RECORDER) || state.mode == EditAreaMode.LOCATION_PICKER,
+            AnimatedVisibility(
+                visible = ((state.input.text.isNotEmpty() || state.chosenImageList.isNotEmpty()) && state.mode == EditAreaMode.NORMAL) ||
+                    (state.audioRecorderState is AudioRecorderState.Done && state.mode == EditAreaMode.AUDIO_RECORDER) ||
+                    state.mode == EditAreaMode.LOCATION_PICKER,
                 enter = expandHorizontally(
-                    expandFrom = Alignment.Start
-                ) { width -> 0 },
+                    expandFrom = Alignment.Start,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                ) + scaleIn(
+                    initialScale = 0.65f,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
                 exit = shrinkHorizontally(
-                    shrinkTowards = Alignment.Start
-                ) { width -> 0 }
+                    shrinkTowards = Alignment.Start,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                ) + scaleOut(
+                    targetScale = 0.65f,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
             ) {
+                val sendInteractionSource = remember { MutableInteractionSource() }
+                val isSendPressed by sendInteractionSource.collectIsPressedAsState()
+                val rawSendCorner by animateDpAsState(
+                    targetValue = if (isSendPressed) 14.dp else 28.dp,
+                    animationSpec = motionScheme.fastSpatialSpec(),
+                    label = "send_fab_corner",
+                )
                 FloatingActionButton(
                     onClick = {
                         onEvent(MessagePageEvent.SendMessage)
                     },
+                    interactionSource = sendInteractionSource,
                     modifier = Modifier.padding(end = 16.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     elevation = FloatingActionButtonDefaults.elevation(
                         defaultElevation = 0.dp,
-                        pressedElevation = 0.dp
+                        pressedElevation = 0.dp,
                     ),
-                    shape = CircleShape
+                    shape = RoundedCornerShape(rawSendCorner.coerceAtLeast(0.dp)),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.Send,
                         contentDescription = "send",
-                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
+            }
             }
         }
     }

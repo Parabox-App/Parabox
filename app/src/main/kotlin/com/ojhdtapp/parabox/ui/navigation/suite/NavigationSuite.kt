@@ -107,8 +107,11 @@ fun NavigationSuite(
     val messageBadgeNum by mainSharedViewModel.messageBadgeNum.collectAsStateWithLifecycle()
     val favoriteCount by mainSharedViewModel.favoriteCount.collectAsStateWithLifecycle()
 
-    val isDrawerDisabled = navigationType == MenuNavigationType.BOTTOM_NAVIGATION &&
-        mainSharedState.datastore.disableCompactDrawer
+    // Disable drawer in NavigationRail (medium screen) mode where the rail is already visible,
+    // and in compact BottomNavigation mode when disabled in settings.
+    // Keep drawer enabled in PermanentDrawer (large screen) mode so DismissibleNavigationDrawer can be toggled.
+    val isDrawerDisabled = navigationType == MenuNavigationType.NAVIGATION_RAIL ||
+        (navigationType == MenuNavigationType.BOTTOM_NAVIGATION && mainSharedState.datastore.disableCompactDrawer)
     val drawerEnabled = !isDrawerDisabled
 
     val showBottomBar = navigationType == MenuNavigationType.BOTTOM_NAVIGATION &&
@@ -247,6 +250,7 @@ fun NavigationSuite(
                         mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
                     },
                     onOpenFavorites = onOpenFavorites,
+                    onOpenSettings = onOpenSettings,
                     onOpenExtensions = {
                         coroutineScope.launch {
                             mainSharedViewModel.sendEvent(MainSharedEvent.RootNavigate(RootNavigateTarget.Setting))
@@ -311,6 +315,7 @@ fun NavigationSuite(
                         mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
                     },
                     onOpenFavorites = onOpenFavorites,
+                    onOpenSettings = onOpenSettings,
                     onOpenExtensions = {
                         coroutineScope.launch {
                             mainSharedViewModel.sendEvent(MainSharedEvent.RootNavigate(RootNavigateTarget.Setting))
@@ -342,6 +347,7 @@ fun MenuAppContent(
     onSelectTab: (MenuTab) -> Unit,
     onOpenSearch: () -> Unit = {},
     onOpenFavorites: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     onOpenExtensions: () -> Unit = {},
     onEvent: (event: MenuPageEvent) -> Unit,
     content: @Composable () -> Unit,
@@ -360,6 +366,7 @@ fun MenuAppContent(
                 favoriteCount = favoriteCount,
                 onSelectTab = onSelectTab,
                 onOpenFavorites = onOpenFavorites,
+                onOpenSettings = onOpenSettings,
                 onEvent = onEvent,
             )
         }
