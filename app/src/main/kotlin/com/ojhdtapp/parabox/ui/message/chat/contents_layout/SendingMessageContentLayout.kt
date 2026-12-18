@@ -57,8 +57,8 @@ import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.ui.common.rememberExpressiveImageErrorPainter
 import com.ojhdtapp.parabox.ui.message.MessagePageEvent
 import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiModel
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.TransformImageView
+import com.ojhdtapp.parabox.ui.message.chat.ImagePreviewerState
+import com.ojhdtapp.parabox.ui.message.chat.TransformImageView
 import kotlinx.coroutines.launch
 
 @Composable

@@ -84,6 +84,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -129,9 +130,6 @@ import com.ojhdtapp.parabox.ui.message.chat.top_bar.NormalChatTopBar
 import com.ojhdtapp.parabox.ui.theme.LocalDarkTheme
 import com.ojhdtapp.parabox.ui.theme.MonetThemeGenerator
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.VerticalDragType
-import com.origeek.imageViewer.previewer.rememberPreviewerState
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeStyle
@@ -150,21 +148,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun rememberChatImagePreviewerState(
     state: MessagePageState,
 ): ImagePreviewerState {
-    return rememberPreviewerState(
-        verticalDragType = VerticalDragType.UpAndDown,
-        pageCount = {
-            state.chatDetail.imagePreviewerState.imageSnapshotList.size
-        },
-        getKey = {
-            val imageItem = state.chatDetail.imagePreviewerState.imageSnapshotList.getOrNull(it)
-            val elementId = imageItem?.elementId ?: 0L
-            if (state.chatDetail.infoAreaState.expanded) {
-                "info_area_$elementId"
-            } else {
-                elementId
-            }
-        },
-    )
+    val latestState = rememberUpdatedState(state)
+    return remember {
+        ImagePreviewerState(
+            pageCount = {
+                latestState.value.chatDetail.imagePreviewerState.imageSnapshotList.size
+            },
+            getKey = { index ->
+                val current = latestState.value.chatDetail
+                val imageItem = current.imagePreviewerState.imageSnapshotList.getOrNull(index)
+                val elementId = imageItem?.elementId ?: 0L
+                if (current.infoAreaState.expanded) {
+                    "info_area_$elementId"
+                } else {
+                    elementId
+                }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1575,9 +1576,6 @@ fun ChatImagePreviewerEffectHost(
             when (it) {
                 is MessagePageEffect.ImagePreviewerOpenTransform -> {
                     if (it.index > -1) {
-                        if (!previewerState.canOpen && previewerState.visible && previewerState.visibleTarget == false) {
-                            previewerState.closeTransform()
-                        }
                         if (previewerState.canOpen) {
                             previewerState.openTransform(it.index)
                             if (layoutType == LayoutType.NORMAL) {

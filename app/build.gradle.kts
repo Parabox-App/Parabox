@@ -204,7 +204,6 @@ val relocateOneBotSdk by tasks.registering {
 
 dependencies {
     implementation(files(relocateOneBotSdk))
-    implementation(files("libs/imageViewer.aar"))
 
     // android core
     implementation("androidx.core:core-ktx:1.15.0")
@@ -287,7 +286,7 @@ dependencies {
 
     // DropdownMenu
     implementation("me.saket.cascade:cascade-compose:2.3.0")
-    implementation("me.saket.telephoto:zoomable-image-coil:0.6.2")
+    implementation("me.saket.telephoto:zoomable-image-coil:0.19.0")
 
     // Coil
     val coilVersion = "2.6.0"

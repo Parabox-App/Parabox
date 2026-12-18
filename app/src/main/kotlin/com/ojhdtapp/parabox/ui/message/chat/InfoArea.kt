@@ -192,8 +192,6 @@ import com.ojhdtapp.parabox.ui.setting.SettingItem
 import com.ojhdtapp.parabox.ui.setting.settingCardShape
 import com.ojhdtapp.parabox.ui.setting.settingGroupPosition
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.TransformImageView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 

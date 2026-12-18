@@ -75,8 +75,8 @@ import coil.size.Size
 import com.ojhdtapp.parabox.R
 import com.ojhdtapp.parabox.ui.common.rememberExpressiveImageErrorPainter
 import com.ojhdtapp.parabox.ui.message.chat.StackedImageEntry
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.TransformImageView
+import com.ojhdtapp.parabox.ui.message.chat.ImagePreviewerState
+import com.ojhdtapp.parabox.ui.message.chat.TransformImageView
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 

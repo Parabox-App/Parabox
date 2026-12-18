@@ -73,7 +73,6 @@ import com.ojhdtapp.parabox.ui.message.chat.contents_layout.model.ChatPageUiMode
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxForward
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
-import com.origeek.imageViewer.previewer.ImagePreviewerState
 import kotlinx.coroutines.CancellationException
 
 /**

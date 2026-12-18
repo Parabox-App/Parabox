@@ -137,10 +137,9 @@ import com.ojhdtapp.parabox.core.util.toMSString
 import com.ojhdtapp.parabox.core.util.toMediaTimeString
 import com.ojhdtapp.parabox.domain.cloud.LocalCloudService
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.TransformImageView
-import com.origeek.imageViewer.previewer.rememberTransformItemState
-import com.origeek.imageViewer.viewer.ComposeModel
+import com.ojhdtapp.parabox.ui.message.chat.ImagePreviewerState
+import com.ojhdtapp.parabox.ui.message.chat.TransformImageView
+import com.ojhdtapp.parabox.ui.message.chat.rememberTransformItemState
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -693,7 +692,7 @@ fun LoopingVideoLayout(
 }
 
 @Composable
-fun ComposeModel.PreviewerLoopingVideoContent(
+fun PreviewerLoopingVideoContent(
     model: Any?,
     widthPx: Int,
     heightPx: Int,
@@ -702,10 +701,6 @@ fun ComposeModel.PreviewerLoopingVideoContent(
     val context = LocalContext.current
     var resolvedWidthPx by remember(model, widthPx) { mutableStateOf(widthPx.takeIf { it > 0 } ?: 512) }
     var resolvedHeightPx by remember(model, heightPx) { mutableStateOf(heightPx.takeIf { it > 0 } ?: 512) }
-
-    LaunchedEffect(resolvedWidthPx, resolvedHeightPx) {
-        updateIntrinsicSize(IntSize(resolvedWidthPx, resolvedHeightPx))
-    }
 
     var cachedHandle by remember(model) { mutableStateOf<CachedMediaHandle?>(null) }
     var loadFailed by remember(model) { mutableStateOf(false) }
@@ -777,7 +772,7 @@ fun ComposeModel.PreviewerLoopingVideoContent(
 }
 
 @Composable
-fun ComposeModel.PreviewerTgsStickerContent(
+fun PreviewerTgsStickerContent(
     model: Any?,
     widthPx: Int,
     heightPx: Int,
@@ -802,12 +797,6 @@ fun ComposeModel.PreviewerTgsStickerContent(
         spec = LottieCompositionSpec.JsonString(lottieJson ?: ""),
         cacheKey = if (lottieJson != null) model?.toString() else null,
     )
-
-    val resolvedW = composition?.bounds?.width()?.takeIf { it > 0 } ?: widthPx.takeIf { it > 0 } ?: 512
-    val resolvedH = composition?.bounds?.height()?.takeIf { it > 0 } ?: heightPx.takeIf { it > 0 } ?: 512
-    LaunchedEffect(resolvedW, resolvedH) {
-        updateIntrinsicSize(IntSize(resolvedW, resolvedH))
-    }
 
     Box(
         modifier = Modifier.fillMaxSize(),

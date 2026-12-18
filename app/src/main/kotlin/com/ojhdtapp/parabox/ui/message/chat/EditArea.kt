@@ -35,7 +35,8 @@ import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -151,9 +152,6 @@ import com.ojhdtapp.parabox.ui.message.chat.video.VideoPlayerActivity
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxImage
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxVideo
 import com.ojhdtapp.paraboxdevelopmentkit.model.res_info.ParaboxResourceInfo
-import com.origeek.imageViewer.previewer.ImagePreviewerState
-import com.origeek.imageViewer.previewer.rememberPreviewerState
-import com.origeek.imageViewer.viewer.detectTransformGestures
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
@@ -742,14 +740,12 @@ fun EditArea(
                                             .weight(1f)
                                             .height(TextFieldDefaults.MinHeight)
                                             .pointerInput(Unit) {
-                                                var targetFile: File? = null
-                                                val press =
-                                                    PressInteraction.Press(Offset.Zero)
-                                                var startTimestamp: Long = 0L
-                                                var currentState: AudioRecorderState = AudioRecorderState.Recording
-                                                detectTransformGestures(gestureStart = {
-                                                    startTimestamp = System.currentTimeMillis()
-                                                    targetFile = FileUtil.createTempFile(
+                                                awaitEachGesture {
+                                                    awaitFirstDown(requireUnconsumed = false)
+                                                    val press = PressInteraction.Press(Offset.Zero)
+                                                    val startTimestamp = System.currentTimeMillis()
+                                                    var currentState: AudioRecorderState = AudioRecorderState.Recording
+                                                    val targetFile = FileUtil.createTempFile(
                                                         context,
                                                         FileUtil.DEFAULT_AUDIO_NAME,
                                                         FileUtil.DEFAULT_AUDIO_EXTENSION
@@ -761,18 +757,40 @@ fun EditArea(
                                                     )
                                                     interactionSource.tryEmit(press)
                                                     // record start
-                                                    audioRecorder.start(context, targetFile!!)
-                                                },
-                                                    gestureEnd = {
+                                                    audioRecorder.start(context, targetFile)
+
+                                                    try {
+                                                        while (true) {
+                                                            val event = awaitPointerEvent()
+                                                            val activeChange = event.changes.firstOrNull { it.pressed }
+                                                            if (activeChange == null) {
+                                                                break
+                                                            }
+                                                            activeChange.consume()
+                                                            if (activeChange.position.y < -150f) {
+                                                                if (currentState !is AudioRecorderState.Confirmed) {
+                                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    currentState = AudioRecorderState.Confirmed
+                                                                    onEvent(
+                                                                        MessagePageEvent.UpdateAudioRecorderState(currentState)
+                                                                    )
+                                                                }
+                                                            } else {
+                                                                if (currentState !is AudioRecorderState.Recording) {
+                                                                    currentState = AudioRecorderState.Recording
+                                                                    onEvent(
+                                                                        MessagePageEvent.UpdateAudioRecorderState(currentState)
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    } finally {
                                                         val stoppedOk = audioRecorder.stop()
                                                         val durationMs = System.currentTimeMillis() - startTimestamp
                                                         interactionSource.tryEmit(
-                                                            PressInteraction.Release(
-                                                                press
-                                                            )
+                                                            PressInteraction.Release(press)
                                                         )
-                                                        val recorded = targetFile
-                                                        if (!stoppedOk || recorded == null || !recorded.exists() || recorded.length() <= 0L) {
+                                                        if (!stoppedOk || !targetFile.exists() || targetFile.length() <= 0L) {
                                                             onEvent(MessagePageEvent.ShowSendErrorNotice(context.getString(R.string.msg_record_audio_failed)))
                                                             onEvent(MessagePageEvent.UpdateRecordedAudio(null, 0L))
                                                             onEvent(
@@ -781,7 +799,7 @@ fun EditArea(
                                                                 )
                                                             )
                                                         } else if (durationMs <= 1000L) {
-                                                            recorded.delete()
+                                                            targetFile.delete()
                                                             onEvent(MessagePageEvent.ShowSendErrorNotice(context.getString(R.string.msg_record_audio_too_short)))
                                                             onEvent(MessagePageEvent.UpdateRecordedAudio(null, 0L))
                                                             onEvent(
@@ -792,7 +810,7 @@ fun EditArea(
                                                         } else if (currentState is AudioRecorderState.Confirmed) {
                                                             onEvent(
                                                                 MessagePageEvent.SendAudioMessage(
-                                                                    audioFile = recorded,
+                                                                    audioFile = targetFile,
                                                                     durationMs = durationMs,
                                                                 )
                                                             )
@@ -802,31 +820,14 @@ fun EditArea(
                                                                 )
                                                             )
                                                         } else {
-                                                            onEvent(MessagePageEvent.UpdateRecordedAudio(recorded, durationMs))
+                                                            onEvent(MessagePageEvent.UpdateRecordedAudio(targetFile, durationMs))
                                                             onEvent(
                                                                 MessagePageEvent.UpdateAudioRecorderState(
                                                                     AudioRecorderState.Done
                                                                 )
                                                             )
                                                         }
-                                                    }) { centroid, pan, zoom, rotation, event ->
-                                                    if (centroid.y < -150) {
-                                                        if (currentState !is AudioRecorderState.Confirmed) {
-                                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            currentState = AudioRecorderState.Confirmed
-                                                            onEvent(
-                                                                MessagePageEvent.UpdateAudioRecorderState(currentState)
-                                                            )
-                                                        }
-                                                    } else {
-                                                        if (currentState !is AudioRecorderState.Recording) {
-                                                            currentState = AudioRecorderState.Recording
-                                                            onEvent(
-                                                                MessagePageEvent.UpdateAudioRecorderState(currentState)
-                                                            )
-                                                        }
                                                     }
-                                                    true
                                                 }
                                             },
                                         contentAlignment = Alignment.Center
