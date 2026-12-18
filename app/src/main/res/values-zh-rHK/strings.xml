@@ -1573,7 +1573,7 @@
     <string name="msg_draft_quote_sender_prefix">[回覆 %1$s]</string>
     <!-- Favorites Center -->
     <string name="favorites_title">收藏</string>
-    <string name="favorites_center_title">訊息收藏中心</string>
+    <string name="favorites_center_title">收藏</string>
     <string name="favorite_cat_all">全部收藏</string>
     <string name="favorite_cat_text">文字</string>
     <string name="favorite_cat_media">圖片與影片</string>
@@ -1611,10 +1611,10 @@
     <string name="favorite_unknown_chat">未知對話</string>
     <string name="favorite_sender_me">我</string>
     <string name="favorite_all_platforms">全部平台</string>
-    <string name="favorite_empty_title">還沒有收藏訊息</string>
-    <string name="favorite_empty_desc">在對話中長按任意訊息並點選「收藏」，即可儲存到此處並支援標籤整理與一鍵回溯。</string>
-    <string name="favorite_empty_filter_title">沒有符合條件的收藏</string>
-    <string name="favorite_empty_filter_desc">請嘗試切換其他分類、標籤或搜尋關鍵字。</string>
+    <string name="favorite_empty_title">無收藏訊息</string>
+    <string name="favorite_empty_desc">長按對話訊息點選「收藏」即可儲存</string>
+    <string name="favorite_empty_filter_title">無符合收藏</string>
+    <string name="favorite_empty_filter_desc">嘗試切換篩選條件或關鍵字</string>
     <string name="favorite_chat_saved_entry">本對話收藏</string>
     <string name="favorite_chat_saved_count">%1$d 則收藏</string>
     <string name="favorite_items_count">%1$d 則</string>
