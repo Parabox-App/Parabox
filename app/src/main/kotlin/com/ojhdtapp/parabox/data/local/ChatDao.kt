@@ -133,4 +133,7 @@ interface ChatDao {
 
     @Query("DELETE FROM chat_entity WHERE chatId = :chatId")
     suspend fun deleteChatById(chatId: Long): Int
+
+    @Query("DELETE FROM chat_entity WHERE chatId IN (:chatIds)")
+    suspend fun deleteChatsByIds(chatIds: List<Long>): Int
 }

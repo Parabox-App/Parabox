@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,7 @@ fun StorageSettingPage(
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
     onNavigateBack: () -> Unit,
+    onOpenChatHistoryManagement: () -> Unit,
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
@@ -69,6 +72,7 @@ fun StorageSettingPage(
             state = state,
             mainSharedState = mainSharedState,
             layoutType = layoutType,
+            onOpenChatHistoryManagement = onOpenChatHistoryManagement,
             onEvent = onEvent,
             onMainSharedEvent = onMainSharedEvent,
         )
@@ -82,6 +86,7 @@ private fun Content(
     state: SettingPageState,
     mainSharedState: MainSharedState,
     layoutType: LayoutType,
+    onOpenChatHistoryManagement: () -> Unit,
     onEvent: (SettingPageEvent) -> Unit,
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
@@ -132,8 +137,23 @@ private fun Content(
     var cleaningCache by remember {
         mutableStateOf(false)
     }
+    var dbSizeBytes by remember { mutableStateOf<Long?>(null) }
+    var totalMessageCount by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
         cacheUtil.getCacheSize()
+        if (appDatabase != null) {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val mainFile = context.getDatabasePath(DatabaseBackup.DATABASE_NAME)
+                val walFile = java.io.File("${mainFile.path}-wal")
+                val shmFile = java.io.File("${mainFile.path}-shm")
+                val size = (if (mainFile.exists()) mainFile.length() else 0L) +
+                    (if (walFile.exists()) walFile.length() else 0L) +
+                    (if (shmFile.exists()) shmFile.length() else 0L)
+                val count = runCatching { appDatabase.messageDao.getTotalMessageCount() }.getOrNull()
+                dbSizeBytes = size
+                totalMessageCount = count
+            }
+        }
     }
     LazyColumn(
         modifier = modifier,
@@ -189,6 +209,40 @@ private fun Content(
             )
         }
         item {
+            val historySubtitle = if (dbSizeBytes != null && totalMessageCount != null) {
+                stringResource(
+                    R.string.chat_history_management_entry_subtitle_stats,
+                    dbSizeBytes!!.toSizeString(),
+                    totalMessageCount!!,
+                )
+            } else {
+                stringResource(R.string.chat_history_management_entry_subtitle)
+            }
+            SettingItem(
+                title = stringResource(R.string.chat_history_management_title),
+                subTitle = historySubtitle,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Forum,
+                        contentDescription = "chat history management",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                selected = false,
+                layoutType = layoutType,
+                position = SettingGroupPosition.TOP,
+            ) {
+                onOpenChatHistoryManagement()
+            }
+        }
+        item {
             SettingItem(
                 title = stringResource(R.string.clean_cache_title),
                 subTitle = stringResource(id = R.string.clean_cache_subtitle, cacheSize.toSizeString()),
@@ -202,7 +256,7 @@ private fun Content(
                 },
                 selected = false,
                 layoutType = layoutType,
-                position = SettingGroupPosition.SINGLE,
+                position = SettingGroupPosition.BOTTOM,
             ) {
                 if (!cleaningCache) {
                     coroutineScope.launch(Dispatchers.IO) {

@@ -80,6 +80,24 @@ interface MessageDao {
     @Query("DELETE FROM message_entity WHERE messageId IN (:messageIdList)")
     fun deleteMessageById(messageIdList: List<Long>): Int
 
+    @Query("SELECT COUNT(*) FROM message_entity")
+    suspend fun getTotalMessageCount(): Int
+
+    @Query(
+        "SELECT chatId AS chatId, COUNT(*) AS messageCount, COALESCE(MAX(timestamp), 0) AS latestTimestamp " +
+            "FROM message_entity GROUP BY chatId"
+    )
+    suspend fun getMessageStatsByChat(): List<ChatMessageStatsTuple>
+
+    @Query("SELECT * FROM message_entity WHERE chatId IN (:chatIds)")
+    suspend fun getMessagesByChatIds(chatIds: List<Long>): List<MessageEntity>
+
+    @Query("DELETE FROM message_entity WHERE chatId IN (:chatIds)")
+    suspend fun deleteMessagesByChatIds(chatIds: List<Long>): Int
+
+    @Query("DELETE FROM message_entity WHERE chatId NOT IN (SELECT chatId FROM chat_entity)")
+    suspend fun deleteOrphanMessages(): Int
+
     @Update(entity = MessageEntity::class)
     fun updateVerifiedState(obj: MessageVerifyStateUpdate): Int
 
@@ -160,3 +178,9 @@ interface MessageDao {
         messageId: Long,
     ): Int
 }
+
+data class ChatMessageStatsTuple(
+    val chatId: Long,
+    val messageCount: Int,
+    val latestTimestamp: Long,
+)

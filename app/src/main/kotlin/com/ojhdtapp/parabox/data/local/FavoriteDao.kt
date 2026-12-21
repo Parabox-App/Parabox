@@ -26,6 +26,9 @@ interface FavoriteDao {
     @Query("SELECT * FROM favorite_message_entity WHERE messageId = :messageId LIMIT 1")
     suspend fun getFavoriteByMessageId(messageId: Long): FavoriteMessageEntity?
 
+    @Query("SELECT * FROM favorite_message_entity")
+    suspend fun getAllFavoritesSnapshot(): List<FavoriteMessageEntity>
+
     @Query("DELETE FROM favorite_message_entity WHERE favoriteId = :favoriteId")
     suspend fun deleteFavoriteById(favoriteId: Long): Int
 

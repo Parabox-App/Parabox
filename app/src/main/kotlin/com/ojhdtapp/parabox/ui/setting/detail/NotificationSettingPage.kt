@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,7 +31,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,7 +100,7 @@ fun NotificationSettingPage(
     }
 }
 
-@OptIn(ExperimentalPermissionsApi::class)
+@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Content(
     modifier: Modifier = Modifier,
@@ -107,15 +112,60 @@ private fun Content(
     onMainSharedEvent: (MainSharedEvent) -> Unit,
 ) {
     val context = LocalContext.current
+    val motionScheme = MaterialTheme.motionScheme
     val notificationPermissionState = rememberPermissionState(permission = Manifest.permission.POST_NOTIFICATIONS)
     val requestNotificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {}
     val disabledChats = state.notificationState.chatList
     val deleteLabel = stringResource(R.string.setting_delete)
+    val removedConnectionLabel = stringResource(R.string.chat_history_removed_connection)
+    val unnamedChatLabel = stringResource(R.string.chat_history_unnamed_chat)
     val destructiveColors = SwipeToDismissDefaults.destructiveActionColors()
-    val fadeSpec = remember { spring<Float>(stiffness = Spring.StiffnessMediumLow) }
-    val placementSpec = remember { spring<IntOffset>(dampingRatio = 0.8f, stiffness = 380f) }
+    val fadeSpec = motionScheme.fastEffectsSpec<Float>()
+    val placementSpec = motionScheme.defaultSpatialSpec<IntOffset>()
+
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedConnectionKey by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val connById = remember(mainSharedState.accountPanel.connections) {
+        mainSharedState.accountPanel.connections.associateBy { it.connectionId }
+    }
+    val connectionOptions = remember(disabledChats, connById, removedConnectionLabel) {
+        val seen = LinkedHashMap<String, SettingChatConnectionOption>()
+        disabledChats.forEach { chat ->
+            val conn = chat.extensionId?.let { connById[it] }
+            val key = if (conn != null) "conn_${conn.connectionId}" else "removed"
+            if (key !in seen) {
+                seen[key] = SettingChatConnectionOption(
+                    key = key,
+                    label = conn?.let { it.alias.ifBlank { it.extensionName } }
+                        ?.takeIf { it.isNotBlank() }
+                        ?: removedConnectionLabel,
+                    isRemoved = conn == null,
+                )
+            }
+        }
+        seen.values.sortedWith(compareBy<SettingChatConnectionOption> { it.isRemoved }.thenBy { it.label.lowercase() })
+    }
+    val effectiveConnectionKey = selectedConnectionKey?.takeIf { key ->
+        connectionOptions.any { it.key == key }
+    }
+    val filteredDisabledChats = remember(disabledChats, connById, searchQuery, effectiveConnectionKey, removedConnectionLabel) {
+        val query = searchQuery.trim()
+        disabledChats.filter { chat ->
+            val conn = chat.extensionId?.let { connById[it] }
+            val key = if (conn != null) "conn_${conn.connectionId}" else "removed"
+            val connLabel = conn?.let { it.alias.ifBlank { it.extensionName } }
+                ?.takeIf { it.isNotBlank() }
+                ?: removedConnectionLabel
+            val matchesConn = effectiveConnectionKey == null || key == effectiveConnectionKey
+            val matchesQuery = query.isEmpty() ||
+                (chat.name?.contains(query, ignoreCase = true) == true) ||
+                connLabel.contains(query, ignoreCase = true)
+            matchesConn && matchesQuery
+        }
+    }
 
     LazyColumn(
         modifier = modifier,
@@ -220,11 +270,16 @@ private fun Content(
             )
         }
         item(key = "action_add_disabled_chat") {
+            val addItemPosition = if (state.notificationState.loadState == LoadState.SUCCESS && disabledChats.isNotEmpty()) {
+                SettingGroupPosition.SINGLE
+            } else {
+                SettingGroupPosition.TOP
+            }
             SettingItem(
                 title = stringResource(R.string.setting_add_chat),
                 selected = false,
                 layoutType = layoutType,
-                position = SettingGroupPosition.TOP,
+                position = addItemPosition,
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.AddComment,
@@ -298,52 +353,82 @@ private fun Content(
                         }
                     }
                 } else {
-                    itemsIndexed(
-                        items = disabledChats,
-                        key = { _, chat -> "disabled_chat_${chat.chatId}" },
-                    ) { index, chat ->
-                        val position = settingGroupPosition(index + 1, disabledChats.size + 1)
-                        val restingTopRadius = if (position == SettingGroupPosition.TOP || position == SettingGroupPosition.SINGLE) 24.dp else 4.dp
-                        val restingBottomRadius = if (position == SettingGroupPosition.BOTTOM || position == SettingGroupPosition.SINGLE) 24.dp else 4.dp
-                        val bottomGap = if (position == SettingGroupPosition.TOP || position == SettingGroupPosition.MIDDLE) SettingGroupItemGap else 0.dp
-                        val deleteAction = SwipeDismissAction(
-                            icon = Icons.Outlined.Delete,
-                            contentDescription = deleteLabel,
-                            colors = destructiveColors,
-                            onDismiss = {
-                                onEvent(SettingPageEvent.UpdateChatNotificationEnabled(chat.chatId, true))
-                            },
-                        )
-                        SwipeToDismissBox(
+                    item(key = "disabled_chats_filter") {
+                        SettingChatSearchFilterBar(
                             modifier = Modifier
                                 .animateItem(
                                     fadeInSpec = fadeSpec,
                                     placementSpec = placementSpec,
                                     fadeOutSpec = fadeSpec,
                                 )
-                                .padding(horizontal = 16.dp)
-                                .padding(bottom = bottomGap),
-                            startToEndAction = deleteAction,
-                            endToStartAction = deleteAction,
-                            restingTopCornerRadius = restingTopRadius,
-                            restingBottomCornerRadius = restingBottomRadius,
-                        ) {
-                            SettingItem(
-                                title = chat.name,
-                                selected = false,
-                                layoutType = layoutType,
-                                position = position,
-                                applyHorizontalPadding = false,
-                                applyBottomGap = false,
-                                leadingIcon = {
-                                    CommonAvatar(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape),
-                                        model = CommonAvatarModel(chat.avatar.getModel(), chat.name),
-                                    )
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            connectionOptions = connectionOptions,
+                            selectedConnectionKey = effectiveConnectionKey,
+                            onSelectConnectionKey = { selectedConnectionKey = it },
+                        )
+                    }
+                    if (filteredDisabledChats.isEmpty()) {
+                        item(key = "status_empty_filtered") {
+                            NotificationStatusCard(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = fadeSpec,
+                                    placementSpec = placementSpec,
+                                    fadeOutSpec = fadeSpec,
+                                ),
+                                position = SettingGroupPosition.SINGLE,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.chat_history_empty_filtered),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = filteredDisabledChats,
+                            key = { _, chat -> "disabled_chat_${chat.chatId}" },
+                        ) { index, chat ->
+                            val position = settingGroupPosition(index, filteredDisabledChats.size)
+                            val restingTopRadius = if (position == SettingGroupPosition.TOP || position == SettingGroupPosition.SINGLE) 24.dp else 4.dp
+                            val restingBottomRadius = if (position == SettingGroupPosition.BOTTOM || position == SettingGroupPosition.SINGLE) 24.dp else 4.dp
+                            val bottomGap = if (position == SettingGroupPosition.TOP || position == SettingGroupPosition.MIDDLE) SettingGroupItemGap else 0.dp
+                            val conn = chat.extensionId?.let { connById[it] }
+                            val connLabel = conn?.let { it.alias.ifBlank { it.extensionName } }
+                                ?.takeIf { it.isNotBlank() }
+                                ?: removedConnectionLabel
+                            val deleteAction = SwipeDismissAction(
+                                icon = Icons.Outlined.Delete,
+                                contentDescription = deleteLabel,
+                                colors = destructiveColors,
+                                onDismiss = {
+                                    onEvent(SettingPageEvent.UpdateChatNotificationEnabled(chat.chatId, true))
                                 },
-                            ) {}
+                            )
+                            SwipeToDismissBox(
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = fadeSpec,
+                                        placementSpec = placementSpec,
+                                        fadeOutSpec = fadeSpec,
+                                    )
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = bottomGap),
+                                startToEndAction = deleteAction,
+                                endToStartAction = deleteAction,
+                                restingTopCornerRadius = restingTopRadius,
+                                restingBottomCornerRadius = restingBottomRadius,
+                            ) {
+                                SettingChatGroupRow(
+                                    name = chat.name?.takeIf { it.isNotBlank() } ?: unnamedChatLabel,
+                                    avatarModel = chat.avatar.getModel(),
+                                    connectionLabel = connLabel,
+                                    isRemovedConnection = conn == null,
+                                    position = position,
+                                )
+                            }
                         }
                     }
                 }

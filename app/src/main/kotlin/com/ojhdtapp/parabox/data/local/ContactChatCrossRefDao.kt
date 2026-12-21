@@ -19,4 +19,7 @@ interface ContactChatCrossRefDao {
 
     @Query("SELECT contactId FROM contact_chat_cross_ref WHERE chatId = :chatId")
     fun getContactsByRootChatId(chatId: Long): List<Long>
+
+    @Query("DELETE FROM contact_chat_cross_ref WHERE chatId IN (:chatIds)")
+    suspend fun deleteByChatIds(chatIds: List<Long>): Int
 }
