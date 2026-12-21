@@ -19,7 +19,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -27,6 +31,7 @@ import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -72,17 +77,22 @@ fun DismissibleBottomSheet(
     val showPanel = expanded && !imeOccupiesBottom
     val latestShowPanel = rememberUpdatedState(showPanel)
     val latestImeOccupiesBottom = rememberUpdatedState(imeOccupiesBottom)
+    val latestGesturesEnabled = rememberUpdatedState(gesturesEnabled)
+    val latestHeightPx = rememberUpdatedState(heightPx)
     val latestOnExpandedChange = rememberUpdatedState(onExpandedChange)
     val latestOnRequestDismissIme = rememberUpdatedState(onRequestDismissIme)
     val latestMotionScheme = rememberUpdatedState(motionScheme)
     val scope = rememberCoroutineScope()
 
     var isDragging by remember { mutableStateOf(false) }
+    var isNestedDragging by remember { mutableStateOf(false) }
     var imeDismissRequestedInDrag by remember { mutableStateOf(false) }
     var crossedThreshold by remember { mutableStateOf(false) }
 
     LaunchedEffect(showPanel, imeOccupiesBottom) {
         if (imeOccupiesBottom) {
+            isNestedDragging = false
+            isDragging = false
             openFraction.snapTo(0f)
         } else if (!isDragging) {
             openFraction.animateTo(
@@ -109,19 +119,11 @@ fun DismissibleBottomSheet(
         }
     }
 
-    val dragState = rememberDraggableState { delta ->
-        if (latestImeOccupiesBottom.value) {
-            if (delta < -4f && !imeDismissRequestedInDrag) {
-                imeDismissRequestedInDrag = true
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                latestOnRequestDismissIme.value()
-                latestOnExpandedChange.value(true)
-            }
-            return@rememberDraggableState
-        }
-        if (heightPx > 0f) {
+    fun applyPanelDragDelta(delta: Float) {
+        val currentHeightPx = latestHeightPx.value
+        if (currentHeightPx > 0f) {
             val prev = openFraction.value
-            val next = (prev - delta / heightPx).coerceIn(0f, 1f)
+            val next = (prev - delta / currentHeightPx).coerceIn(0f, 1f)
             val threshold = if (latestShowPanel.value) 0.65f else 0.35f
             val crossed = if (latestShowPanel.value) {
                 prev >= threshold && next < threshold
@@ -138,8 +140,22 @@ fun DismissibleBottomSheet(
         }
     }
 
+    val dragState = rememberDraggableState { delta ->
+        if (latestImeOccupiesBottom.value) {
+            if (delta < -4f && !imeDismissRequestedInDrag) {
+                imeDismissRequestedInDrag = true
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                latestOnRequestDismissIme.value()
+                latestOnExpandedChange.value(true)
+            }
+            return@rememberDraggableState
+        }
+        applyPanelDragDelta(delta)
+    }
+
     val handleDragStopped: suspend (Float) -> Unit = { velocity ->
         isDragging = false
+        isNestedDragging = false
         if (!imeDismissRequestedInDrag) {
             val wasOpen = latestShowPanel.value
             val shouldOpen = when {
@@ -160,7 +176,70 @@ fun DismissibleBottomSheet(
         crossedThreshold = false
     }
 
-    val sheetScope = remember(dragState, gesturesEnabled, sheetHeight) {
+    val panelNestedScrollConnection = remember(scope) {
+        object : NestedScrollConnection {
+            private fun canNestedDrag(): Boolean =
+                latestGesturesEnabled.value &&
+                    latestHeightPx.value > 0f &&
+                    !latestImeOccupiesBottom.value
+
+            private fun consumePanelDelta(deltaY: Float): Offset {
+                if (!canNestedDrag()) {
+                    if (isNestedDragging) {
+                        isNestedDragging = false
+                        isDragging = false
+                    }
+                    return Offset.Zero
+                }
+                if (deltaY == 0f) return Offset.Zero
+                if (!isNestedDragging) {
+                    val canMove = (deltaY < 0f && openFraction.value < 1f) ||
+                        (deltaY > 0f && openFraction.value > 0f)
+                    if (!canMove) return Offset.Zero
+                    isNestedDragging = true
+                    isDragging = true
+                    imeDismissRequestedInDrag = false
+                    crossedThreshold = false
+                }
+                applyPanelDragDelta(deltaY)
+                return Offset(0f, deltaY)
+            }
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || !isNestedDragging) {
+                    return Offset.Zero
+                }
+                return consumePanelDelta(available.y)
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source != NestedScrollSource.UserInput || available.y == 0f) {
+                    return Offset.Zero
+                }
+                return consumePanelDelta(available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!isNestedDragging) return Velocity.Zero
+                isNestedDragging = false
+                scope.launch { handleDragStopped(available.y) }
+                return Velocity(0f, available.y)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (!isNestedDragging) return Velocity.Zero
+                isNestedDragging = false
+                scope.launch { handleDragStopped(available.y) }
+                return Velocity(0f, available.y)
+            }
+        }
+    }
+
+    val sheetScope = remember(dragState, gesturesEnabled, sheetHeight, panelNestedScrollConnection) {
         object : DismissibleBottomSheetScope {
             override val openFraction: Float
                 get() = openFraction.value.coerceIn(0f, 1f)
@@ -168,19 +247,30 @@ fun DismissibleBottomSheet(
             override val isDragging: Boolean
                 get() = isDragging
 
-            override fun Modifier.panelDragHandle(enabled: Boolean): Modifier = this.draggable(
-                state = dragState,
-                orientation = Orientation.Vertical,
-                enabled = enabled && gesturesEnabled && sheetHeight > 0.dp,
-                onDragStarted = {
-                    isDragging = true
-                    imeDismissRequestedInDrag = false
-                    crossedThreshold = false
-                },
-                onDragStopped = { velocity ->
-                    scope.launch { handleDragStopped(velocity) }
-                },
-            )
+            override fun Modifier.panelDragHandle(enabled: Boolean): Modifier {
+                val dragEnabled = enabled && gesturesEnabled && sheetHeight > 0.dp
+                return this
+                    .draggable(
+                        state = dragState,
+                        orientation = Orientation.Vertical,
+                        enabled = dragEnabled,
+                        onDragStarted = {
+                            isDragging = true
+                            imeDismissRequestedInDrag = false
+                            crossedThreshold = false
+                        },
+                        onDragStopped = { velocity ->
+                            scope.launch { handleDragStopped(velocity) }
+                        },
+                    )
+                    .then(
+                        if (dragEnabled) {
+                            Modifier.nestedScroll(panelNestedScrollConnection)
+                        } else {
+                            Modifier
+                        },
+                    )
+            }
         }
     }
 
