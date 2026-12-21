@@ -134,6 +134,7 @@ internal fun rememberChatImeScrollModifier(
             private var settleJob: Job? = null
             private var imeVisibleBeforeScroll = false
             private var imeVisibleBeforeFling = false
+            private var nativeSettledShown: Boolean? = null
 
             fun position() = ImePosition(imeVisible.value, ime.getBottom(density), target.getBottom(density))
 
@@ -141,10 +142,32 @@ internal fun rememberChatImeScrollModifier(
 
             fun recordFocus(editorHasFocus: Boolean) = gesture.observeEditorFocus(editorHasFocus)
 
+            fun recordNativeSettle(shown: Boolean) {
+                nativeSettledShown = shown
+                if (gesture.isOpening) {
+                    gesture.observeOpeningInsets(true)
+                }
+            }
+
             fun cancel() {
                 settleJob?.cancel()
                 settleJob = null
+                nativeSettledShown = null
                 gesture.cancel()
+            }
+
+            private fun applyFocusAction(action: ChatImeFocusAction?) {
+                when (action) {
+                    ChatImeFocusAction.Focus -> if (!focused.value) {
+                        runCatching { editorRequester.requestFocus() }
+                    }
+                    ChatImeFocusAction.OpenFallback -> {
+                        if (focused.value) keyboard?.show()
+                        else runCatching { editorRequester.requestFocus() }
+                    }
+                    ChatImeFocusAction.Clear -> if (focused.value) focusManager.clearFocus()
+                    null -> Unit
+                }
             }
 
             private suspend fun awaitImeSettle(opening: Boolean): ChatImeSettleState {
@@ -238,38 +261,38 @@ internal fun rememberChatImeScrollModifier(
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 imeVisibleBeforeFling = position().occupiesBottom
+                nativeSettledShown = null
                 return Velocity.Zero
             }
 
             // As the outer connection, this runs after imeNestedScroll settles its fling.
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 val afterFling = position()
+                val settledFromNative = nativeSettledShown
+                nativeSettledShown = null
+                val nativeOpened = settledFromNative ?: afterFling.occupiesBottom
                 if (!gesture.isActive && !imeVisibleBeforeFling &&
-                    (consumed.y < 0f || available.y < 0f) && afterFling.occupiesBottom
+                    (consumed.y < 0f || available.y < 0f) && nativeOpened
                 ) {
                     gesture.observeNativeOpen()
                 }
                 if (gesture.isActive && settleJob == null) {
-                    settleJob = scope.launch {
-                        val opening = gesture.isOpening
-                        val settled = awaitImeSettle(opening)
-                        val action = when (settled) {
-                            ChatImeSettleState.Shown -> gesture.finish(imeVisible = true)
-                            ChatImeSettleState.Hidden -> gesture.finish(imeVisible = false)
-                            ChatImeSettleState.Unsettled -> null
-                        }
+                    if (settledFromNative != null) {
+                        val action = gesture.finish(imeVisible = settledFromNative)
                         gesture.cancel()
-                        settleJob = null
-                        when (action) {
-                            ChatImeFocusAction.Focus -> if (!focused.value) {
-                                runCatching { editorRequester.requestFocus() }
+                        applyFocusAction(action)
+                    } else {
+                        settleJob = scope.launch {
+                            val opening = gesture.isOpening
+                            val settled = awaitImeSettle(opening)
+                            val action = when (settled) {
+                                ChatImeSettleState.Shown -> gesture.finish(imeVisible = true)
+                                ChatImeSettleState.Hidden -> gesture.finish(imeVisible = false)
+                                ChatImeSettleState.Unsettled -> null
                             }
-                            ChatImeFocusAction.OpenFallback -> {
-                                if (focused.value) keyboard?.show()
-                                else runCatching { editorRequester.requestFocus() }
-                            }
-                            ChatImeFocusAction.Clear -> if (focused.value) focusManager.clearFocus()
-                            null -> Unit
+                            gesture.cancel()
+                            settleJob = null
+                            applyFocusAction(action)
                         }
                     }
                 }
@@ -291,5 +314,7 @@ internal fun rememberChatImeScrollModifier(
     DisposableEffect(observer) {
         onDispose { observer.cancel() }
     }
-    return Modifier.nestedScroll(observer).safeImeNestedScroll()
+    return Modifier
+        .nestedScroll(observer)
+        .safeImeNestedScroll(onImeAnimationSettled = observer::recordNativeSettle)
 }
