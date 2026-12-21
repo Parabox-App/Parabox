@@ -16,6 +16,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.config_item.ParaboxConfigItem
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitAction
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitActionResult
+import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxSavedAccount
 import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxExtensionDescriptor
 import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxExtensionProvider
 import com.ojhdtapp.paraboxdevelopmentkit.v2.ParaboxInitStepResult
@@ -56,6 +57,39 @@ class TdExtensionProvider(
                 ExtensionCapability.CAPABILITY_SEARCH_MESSAGES,
             ),
         )
+
+    override suspend fun listSavedAccounts(): List<ParaboxSavedAccount> {
+        return coordinator.storage.listAccounts()
+            .filter { meta -> meta.accountId.isNotBlank() && meta.userId != 0L }
+            .map { meta ->
+                val name = meta.displayName.ifBlank { meta.phoneNumber.ifBlank { meta.accountId } }
+                val subtitle = buildString {
+                    if (meta.phoneNumber.isNotBlank()) append(meta.phoneNumber)
+                    if (meta.username.isNotBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append("@${meta.username}")
+                    }
+                    if (isEmpty()) append(meta.accountId)
+                }
+                val extra = JSONObject().apply {
+                    put(KEY_ACCOUNT_ID, meta.accountId)
+                    put(KEY_ACCOUNT_USER_ID, meta.userId)
+                    put(KEY_ACCOUNT_DISPLAY_NAME, name)
+                    if (meta.phoneNumber.isNotBlank()) put(KEY_PHONE_NUMBER, meta.phoneNumber)
+                    put(KEY_AUTO_DOWNLOAD_MEDIA, true)
+                    put(KEY_MAX_DOWNLOAD_MB, DEFAULT_MAX_DOWNLOAD_MB.toString())
+                    put(KEY_SUPERGROUP_PERIODIC_SYNC, true)
+                    put(KEY_FCM_PUSH_ENABLED, true)
+                }
+                ParaboxSavedAccount(
+                    accountId = meta.accountId,
+                    displayName = name,
+                    subtitle = subtitle,
+                    extra = extra,
+                    suggestedAlias = name,
+                )
+            }
+    }
 
     override suspend fun onInitStep(
         wizardSessionId: String,

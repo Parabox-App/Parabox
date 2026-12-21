@@ -95,6 +95,25 @@ class SettingPageViewModel @Inject constructor(
                 state
             }
 
+            is SettingPageEvent.AddSavedExtensionAccounts -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    extensionManager.addSavedExtensionAccounts(event.selections)
+                }
+                state
+            }
+
+            is SettingPageEvent.SwitchToNewAccountWizard -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    extensionManager.switchToNewAccountWizard()
+                }
+                state
+            }
+
+            is SettingPageEvent.SwitchToSavedAccountsPicker -> {
+                extensionManager.switchToSavedAccountsPicker()
+                state
+            }
+
             is SettingPageEvent.RestartExtensionConnection -> {
                 extensionManager.restartConnection(event.extensionId, event.needReloadExtra)
                 state

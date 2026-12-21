@@ -157,6 +157,11 @@ sealed interface SettingRoute : NavKey {
     }
 
     @Serializable
+    data object ChatHistoryManagement : SettingRoute {
+        override val category: Setting = Setting.STORAGE
+    }
+
+    @Serializable
     data object Cloud : SettingRoute {
         override val category: Setting = Setting.CLOUD
     }

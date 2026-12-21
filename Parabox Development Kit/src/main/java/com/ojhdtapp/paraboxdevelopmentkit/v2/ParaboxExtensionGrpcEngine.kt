@@ -20,6 +20,7 @@ import com.ojhdtapp.parabox.protocol.v2.HeartbeatFrame
 import com.ojhdtapp.parabox.protocol.v2.HostSessionFrame
 import com.ojhdtapp.parabox.protocol.v2.InitStepRequest
 import com.ojhdtapp.parabox.protocol.v2.InitStepResponse
+import com.ojhdtapp.parabox.protocol.v2.ListSavedAccountsRequest
 import com.ojhdtapp.parabox.protocol.v2.MessageListResponse
 import com.ojhdtapp.parabox.protocol.v2.ParaboxExtensionServiceGrpcKt
 import com.ojhdtapp.parabox.protocol.v2.QueryHistoryRequest
@@ -28,6 +29,7 @@ import com.ojhdtapp.parabox.protocol.v2.RecallMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.ReceiveMessageEventFrame
 import com.ojhdtapp.parabox.protocol.v2.ResourceChunk
 import com.ojhdtapp.parabox.protocol.v2.ResourceStreamRequest
+import com.ojhdtapp.parabox.protocol.v2.SavedAccountListResponse
 import com.ojhdtapp.parabox.protocol.v2.SearchMessagesRequest
 import com.ojhdtapp.parabox.protocol.v2.SendMessageRequest
 import com.ojhdtapp.parabox.protocol.v2.SessionScopedRequest
@@ -98,6 +100,15 @@ class ParaboxExtensionGrpcEngine(
             .setVersionName(versionName)
             .setVersionCode(versionCode)
             .addAllExtensions(descriptors)
+            .build()
+    }
+
+    override suspend fun listSavedAccounts(request: ListSavedAccountsRequest): SavedAccountListResponse {
+        val provider = providerMap[request.extensionKey]
+            ?: throw StatusException(Status.NOT_FOUND.withDescription("Unknown extension: ${request.extensionKey}"))
+        val accounts = runCatching { provider.listSavedAccounts() }.getOrDefault(emptyList())
+        return SavedAccountListResponse.newBuilder()
+            .addAllAccounts(accounts.map { it.toProto() })
             .build()
     }
 

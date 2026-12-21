@@ -38,6 +38,9 @@ object ParaboxExtensionServiceGrpc {
     val getManifestMethod: MethodDescriptor<GetManifestRequest, ExtensionManifest> =
         unaryMethod("GetManifest", GetManifestRequest.getDefaultInstance(), ExtensionManifest.getDefaultInstance())
 
+    val listSavedAccountsMethod: MethodDescriptor<ListSavedAccountsRequest, SavedAccountListResponse> =
+        unaryMethod("ListSavedAccounts", ListSavedAccountsRequest.getDefaultInstance(), SavedAccountListResponse.getDefaultInstance())
+
     val nextInitStepMethod: MethodDescriptor<InitStepRequest, InitStepResponse> =
         unaryMethod("NextInitStep", InitStepRequest.getDefaultInstance(), InitStepResponse.getDefaultInstance())
 
@@ -112,6 +115,7 @@ object ParaboxExtensionServiceGrpc {
 
     val serviceDescriptor: ServiceDescriptor = ServiceDescriptor.newBuilder(SERVICE_NAME)
         .addMethod(getManifestMethod)
+        .addMethod(listSavedAccountsMethod)
         .addMethod(nextInitStepMethod)
         .addMethod(getConfigSchemaMethod)
         .addMethod(validateConfigMethod)
@@ -181,6 +185,13 @@ object ParaboxExtensionServiceGrpcKt {
             headers: Metadata = Metadata(),
         ): ActionResult = ClientCalls.unaryRpc(
             channel, ParaboxExtensionServiceGrpc.executeConfigActionMethod, request, callOptions, headers
+        )
+
+        suspend fun listSavedAccounts(
+            request: ListSavedAccountsRequest,
+            headers: Metadata = Metadata(),
+        ): SavedAccountListResponse = ClientCalls.unaryRpc(
+            channel, ParaboxExtensionServiceGrpc.listSavedAccountsMethod, request, callOptions, headers
         )
 
         fun openSession(
@@ -315,6 +326,9 @@ object ParaboxExtensionServiceGrpcKt {
         open suspend fun executeConfigAction(request: ExecuteConfigActionRequest): ActionResult =
             throw UnsupportedOperationException("Method ExecuteConfigAction is unimplemented")
 
+        open suspend fun listSavedAccounts(request: ListSavedAccountsRequest): SavedAccountListResponse =
+            throw UnsupportedOperationException("Method ListSavedAccounts is unimplemented")
+
         open fun openSession(requests: Flow<HostSessionFrame>): Flow<ExtensionSessionFrame> =
             throw UnsupportedOperationException("Method OpenSession is unimplemented")
 
@@ -370,6 +384,13 @@ object ParaboxExtensionServiceGrpcKt {
                         context = this.context,
                         descriptor = ParaboxExtensionServiceGrpc.getManifestMethod,
                         implementation = ::getManifest,
+                    )
+                )
+                .addMethod(
+                    ServerCalls.unaryServerMethodDefinition(
+                        context = this.context,
+                        descriptor = ParaboxExtensionServiceGrpc.listSavedAccountsMethod,
+                        implementation = ::listSavedAccounts,
                     )
                 )
                 .addMethod(

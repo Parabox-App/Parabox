@@ -42,24 +42,29 @@ import kotlin.math.roundToInt
  * `onReady()` on the next `onPreDraw`, Compose attempts to resume the same continuation a
  * second time, crashing with `IllegalStateException: Already resumed`.
  */
-internal fun Modifier.safeImeNestedScroll(): Modifier {
+internal fun Modifier.safeImeNestedScroll(
+    onImeAnimationSettled: ((shown: Boolean) -> Unit)? = null,
+): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         return this
     }
     return composed {
-        val connection = rememberSafeImeNestedScrollConnection()
+        val connection = rememberSafeImeNestedScrollConnection(onImeAnimationSettled)
         nestedScroll(connection)
     }
 }
 
 @RequiresApi(Build.VERSION_CODES.R)
 @Composable
-private fun rememberSafeImeNestedScrollConnection(): NestedScrollConnection {
+private fun rememberSafeImeNestedScrollConnection(
+    onImeAnimationSettled: ((shown: Boolean) -> Unit)?,
+): NestedScrollConnection {
     val view = LocalView.current
     val density = LocalDensity.current
     val connection = remember(view, density) {
         SafeImeNestedScrollConnection(view = view, density = density)
     }
+    connection.onImeAnimationSettled = onImeAnimationSettled
     DisposableEffect(connection) {
         onDispose { connection.dispose() }
     }
@@ -79,6 +84,8 @@ private class SafeImeNestedScrollConnection(
     private val view: View,
     private val density: Density,
 ) : NestedScrollConnection, WindowInsetsAnimationControlListener {
+
+    var onImeAnimationSettled: ((Boolean) -> Unit)? = null
 
     private var animationController: WindowInsetsAnimationController? = null
     private var isControllerRequested = false
@@ -210,8 +217,9 @@ private class SafeImeNestedScrollConnection(
 
         if (isDisposed) return Velocity.Zero
         if (
+            (flingAmount == 0f && animationController == null && !isControllerRequested) ||
             (flingAmount == 0f && !towardShown) ||
-            (animationController == null && isImeVisible() == towardShown)
+            (animationController == null && !isControllerRequested && isImeVisible() == towardShown)
         ) {
             return Velocity.Zero
         }
@@ -228,8 +236,10 @@ private class SafeImeNestedScrollConnection(
         val current = controller.currentInsets.bottom
 
         if (shown <= hidden || (flingAmount <= 0f && current == hidden) || (flingAmount >= 0f && current == shown)) {
-            if (controller.isReady) controller.finish(current == shown)
+            val settledShown = current == shown
+            if (controller.isReady) controller.finish(settledShown)
             animationController = null
+            onImeAnimationSettled?.invoke(settledShown)
             return Velocity.Zero
         }
 
@@ -241,6 +251,7 @@ private class SafeImeNestedScrollConnection(
 
         if (distance > shown || distance < hidden) {
             var endVelocity = 0f
+            var finished = false
             coroutineScope {
                 animationJob = launch {
                     animateDecay(
@@ -254,6 +265,7 @@ private class SafeImeNestedScrollConnection(
                             endVelocity = velocity
                             if (controller.isReady) controller.finish(targetShown)
                             animationController = null
+                            finished = true
                             animationJob?.cancel(ImeAnimationCancelledException())
                         }
                     }
@@ -261,8 +273,12 @@ private class SafeImeNestedScrollConnection(
                 animationJob?.join()
                 animationJob = null
             }
+            if (finished) {
+                onImeAnimationSettled?.invoke(targetShown)
+            }
             return Velocity(0f, available.y + endVelocity)
         } else {
+            var finished = false
             coroutineScope {
                 animationJob = launch {
                     val animatedValue = Animatable(current.toFloat())
@@ -271,7 +287,11 @@ private class SafeImeNestedScrollConnection(
                     }
                     if (controller.isReady) controller.finish(targetShown)
                     animationController = null
+                    finished = true
                 }
+            }
+            if (finished) {
+                onImeAnimationSettled?.invoke(targetShown)
             }
             return Velocity(0f, available.y)
         }

@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 object DatabaseBackup {
-    private const val DATABASE_NAME = "main_db"
+    internal const val DATABASE_NAME = "main_db"
     private const val PENDING_RESTORE = "main_db.pending-restore"
     private val operations = Mutex()
 

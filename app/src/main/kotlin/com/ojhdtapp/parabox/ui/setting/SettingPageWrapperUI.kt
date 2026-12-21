@@ -46,6 +46,7 @@ import com.ojhdtapp.parabox.ui.navigation.toLayoutType
 import com.ojhdtapp.parabox.ui.navigation.toSetting
 import com.ojhdtapp.parabox.ui.navigation.toSettingRoute
 import com.ojhdtapp.parabox.ui.setting.detail.AppearanceSettingPage
+import com.ojhdtapp.parabox.ui.setting.detail.ChatHistoryManagementPage
 import com.ojhdtapp.parabox.ui.setting.detail.CloudSettingPage
 import com.ojhdtapp.parabox.ui.setting.detail.ExperimentalSettingPage
 import com.ojhdtapp.parabox.ui.setting.detail.ExtensionAddSettingPage
@@ -283,8 +284,18 @@ fun SettingPageWrapperUi(
                     mainSharedState = mainSharedState,
                     layoutType = layoutType,
                     onNavigateBack = ::popSetting,
+                    onOpenChatHistoryManagement = { pushSubSetting(SettingRoute.ChatHistoryManagement) },
                     onEvent = viewModel::sendEvent,
                     onMainSharedEvent = mainSharedViewModel::sendEvent,
+                )
+            }
+
+            entry<SettingRoute.ChatHistoryManagement>(
+                metadata = ListDetailSceneStrategy.detailPane(sceneKey = SceneKeys.SETTING),
+            ) {
+                ChatHistoryManagementPage(
+                    layoutType = layoutType,
+                    onNavigateBack = ::popSetting,
                 )
             }
 

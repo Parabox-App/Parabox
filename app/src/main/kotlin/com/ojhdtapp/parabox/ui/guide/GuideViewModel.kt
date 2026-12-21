@@ -34,8 +34,8 @@ data class GuideUiState(
     val writeFailed: Boolean = false,
 )
 
-internal fun needsGuide(first: Boolean?, progress: String?, upgraded: Boolean, used: Boolean): Boolean =
-    first != false && (progress != null || (!upgraded && !used))
+internal fun needsGuide(first: Boolean?, progress: String?, used: Boolean): Boolean =
+    first != false && (progress != null || !used)
 
 internal val guideSteps = GuideRoute.entries.filterNot { it == GuideRoute.Login }
 
@@ -72,13 +72,11 @@ class GuideViewModel @Inject constructor(
                     val first = prefs[DataStoreKeys.IS_FIRST_LAUNCH]
                     if (first == false) return@withContext emptyList()
                     val progress = prefs[DataStoreKeys.GUIDE_STEP]
-                    val info = app.packageManager.getPackageInfo(app.packageName, 0)
-                    val upgraded = info.lastUpdateTime > info.firstInstallTime
-                    val used = progress == null && !upgraded && (
+                    val used = progress == null && (
                         prefs.asMap().keys.any { it != DataStoreKeys.IS_FIRST_LAUNCH } ||
                             database.connectionInfoDao.hasUserData()
                         )
-                    if (needsGuide(first, progress, upgraded, used)) restoreSteps(progress)
+                    if (needsGuide(first, progress, used)) restoreSteps(progress)
                     else emptyList()
                 }
             } catch (_: IOException) {

@@ -1,5 +1,6 @@
 package com.ojhdt.parabox.extension.whatsapp
 
+import com.ojhdt.parabox.extension.whatsapp.core.WaAccountMeta
 import com.ojhdtapp.parabox.protocol.v2.ExtensionCapability
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitAction
@@ -81,5 +82,28 @@ class WaExtensionProviderTest {
         val logoutRes = provider.onConfigAction(WaExtensionProvider.ACTION_LOGOUT, "s1", extra)
         assertEquals(ParaboxResult.SUCCESS, logoutRes.code)
         assertTrue(api.loggedOutAccounts.contains(accountId))
+    }
+
+    @Test
+    fun listSavedAccountsReturnsOnlyPersistedSessions() = runTest {
+        val (coordinator, _, mediaBridge) = createTestHarness()
+        val provider = WaExtensionProvider(coordinator, mediaBridge)
+
+        // Account without whatsapp.db -> should be excluded
+        coordinator.storage.saveMeta(
+            WaAccountMeta(accountId = "wa_stale", jid = "111@s.whatsapp.net", phone = "111", pushName = "Stale")
+        )
+        // Account with persisted whatsapp.db -> should be returned
+        coordinator.storage.saveMeta(
+            WaAccountMeta(accountId = "wa_ready", jid = "8613800138000@s.whatsapp.net", phone = "8613800138000", pushName = "Alice")
+        )
+        coordinator.storage.getSessionDbFile("wa_ready").writeBytes(byteArrayOf(1, 2, 3))
+
+        val saved = provider.listSavedAccounts()
+        assertEquals(1, saved.size)
+        assertEquals("wa_ready", saved[0].accountId)
+        assertEquals("Alice", saved[0].displayName)
+        assertEquals("+8613800138000", saved[0].subtitle)
+        assertEquals("wa_ready", saved[0].extra.optString(WaExtensionProvider.KEY_ACCOUNT_ID))
     }
 }
