@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Parabox WhatsApp 拡張機能</string>
+    <string name="wa_extension_name">WhatsApp (ネイティブ)</string>
+    <string name="wa_extension_description">Rust ネイティブプロトコルによるスタンドアロン WhatsApp マルチデバイス拡張機能（QR・電話番号ペアリング対応）</string>
+    <string name="auth_activity_title">WhatsApp デバイスをリンク</string>
+
+    <string name="provider_init_auth_title">WhatsApp をリンク</string>
+    <string name="provider_init_auth_desc">下のボタンをタップして、QR コードまたは 8 桁の電話番号ペアリングコードで WhatsApp とリンクします。外部サーバーは不要です。</string>
+    <string name="provider_init_auth_button">WhatsApp アカウントをリンク</string>
+    <string name="provider_error_invalid_credentials">有効な WhatsApp 認証情報を取得できませんでした。もう一度リンクしてください。</string>
+    <string name="provider_error_session_not_persisted">WhatsApp セッションデータベースが正しく保存されませんでした。もう一度リンクしてください。</string>
+    <string name="provider_default_account_label">WhatsApp アカウント</string>
+
+    <string name="provider_config_cat_account_media">アカウントとメディア</string>
+    <string name="provider_config_auto_download_title">メディアを自動ダウンロード</string>
+    <string name="provider_config_auto_download_desc">受信した画像・音声・動画・ファイルを自動で復号ダウンロードし、FileProvider 経由でホストと共有します</string>
+    <string name="provider_config_max_download_title">自動ダウンロード上限 (MB)</string>
+    <string name="provider_config_max_download_desc">上限を超えるメディアはオンデマンドでストリーミング読み込みされます（1–500）</string>
+    <string name="provider_config_max_download_label">上限 (MB)</string>
+    <string name="provider_config_mark_read_title">チャットを開いたときに既読にする</string>
+    <string name="provider_config_mark_read_desc">Parabox でチャットを開いた際に WhatsApp へ既読通知を送信します</string>
+    <string name="provider_config_cat_actions">アカウント操作</string>
+    <string name="provider_config_clear_cache_title">メディアキャッシュを削除</string>
+    <string name="provider_config_clear_cache_desc">サインアウトせずに、このアカウントのローカルメディアキャッシュを解放します</string>
+    <string name="provider_config_clear_cache_confirm_title">メディアキャッシュを削除</string>
+    <string name="provider_config_clear_cache_confirm_desc">%1$s のローカルメディアキャッシュを削除しますか？</string>
+    <string name="provider_config_logout_title">リンク解除してサインアウト</string>
+    <string name="provider_config_logout_desc">このコンパニオンデバイスを WhatsApp からログアウトし、ローカルセッションを削除します</string>
+    <string name="provider_config_logout_confirm_title">WhatsApp からサインアウト</string>
+    <string name="provider_config_logout_confirm_desc">%1$s のリンクを解除してもよろしいですか？再度ペアリングが必要になります。</string>
+    <string name="provider_config_logout_confirm_button">サインアウト</string>
+    <string name="provider_error_max_download_range">1 から 500 の数値を入力してください</string>
+    <string name="provider_error_missing_account_id">アカウント識別子 (account_id) が見つかりません</string>
+    <string name="provider_result_cache_cleared">%1$s MB のメディアキャッシュを削除しました</string>
+    <string name="provider_result_logged_out">WhatsApp アカウントからサインアウトしました</string>
+    <string name="provider_error_unsupported_action">未対応の操作：%1$s</string>
+
+    <string name="action_clear">削除</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_copy">コードをコピー</string>
+    <string name="action_retry">再試行</string>
+
+    <string name="session_error_missing_account_id">WhatsApp アカウント識別子 (account_id) が不足しています。削除して再リンクしてください。</string>
+    <string name="session_error_invalid_session">WhatsApp セッションデータベースが見つかりません。もう一度リンクしてください。</string>
+    <string name="session_error_start_failed">ネイティブ WhatsApp クライアントを起動できませんでした</string>
+    <string name="session_error_logged_out">WhatsApp デバイスのリンクが解除されました。この接続を削除して再リンクしてください。</string>
+    <string name="session_error_banned">WhatsApp から制限またはバージョン期限切れエラーが返されました：%1$s</string>
+    <string name="session_status_reconnecting">WhatsApp に再接続中…</string>
+    <string name="session_status_timeout_retrying">WhatsApp 接続がタイムアウトしました。再試行中…</string>
+
+    <string name="auth_tab_qr">QR コード</string>
+    <string name="auth_tab_pair_code">電話番号</string>
+    <string name="auth_qr_hint">スマートフォンの WhatsApp → リンク済みデバイス → デバイスをリンク からこの QR コードをスキャンしてください。</string>
+    <string name="auth_qr_loading">QR コードを生成中…</string>
+    <string name="auth_phone_label">電話番号（国番号を含む数字のみ）</string>
+    <string name="auth_phone_placeholder">例：819012345678</string>
+    <string name="auth_phone_submit">8 桁のペアリングコードを取得</string>
+    <string name="auth_pair_code_hint">スマートフォンの WhatsApp → リンク済みデバイス → デバイスをリンク → 電話番号でリンク を開き、次のコードを入力してください：</string>
+    <string name="auth_pair_code_copied">ペアリングコードをコピーしました</string>
+    <string name="auth_status_connecting">WhatsApp に接続中…</string>
+    <string name="auth_status_paired">ペアリング完了！接続を仕上げています…</string>
+    <string name="auth_error_invalid_phone">国番号を含む数字のみの電話番号を入力してください（例：819012345678）</string>
+
+    <string name="main_title">Parabox WhatsApp</string>
+    <string name="main_setup_guide">独立した Parabox 拡張機能です。Parabox 本体の「接続 → 接続を追加 → WhatsApp (ネイティブ)」からアカウントをリンクしてください。</string>
+    <string name="main_no_saved_accounts">リンク済みの WhatsApp アカウントはまだありません。</string>
+    <string name="main_account_subtitle">%1$s · %2$s</string>
+    <string name="main_clear_cache">キャッシュを削除</string>
+    <string name="main_logout">サインアウト</string>
+    <string name="main_cache_cleared">%1$s のキャッシュを %2$s MB 削除しました</string>
+    <string name="main_logged_out">%1$s からサインアウトしました</string>
+</resources>

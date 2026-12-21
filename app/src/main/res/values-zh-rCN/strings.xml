@@ -1626,4 +1626,10 @@
     <string name="favorite_action_delete">删除</string>
     <string name="favorite_tags_filter">标签</string>
     <string name="favorite_platform_filter">来源平台</string>
+    <string name="extension_saved_accounts_title">检测到 %1$d 个已登录账号</string>
+    <string name="extension_saved_accounts_desc">无需重新验证，勾选即可直接添加为 Parabox 连接。</string>
+    <string name="extension_saved_accounts_alias_label">连接别名</string>
+    <string name="extension_saved_accounts_add_selected">添加所选连接 (%1$d)</string>
+    <string name="extension_saved_accounts_add_new">登录并添加新账号</string>
+    <string name="extension_saved_accounts_back_to_picker">返回选择已登录账号 (%1$d)</string>
 </resources>

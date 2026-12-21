@@ -9,6 +9,7 @@ import com.ojhdtapp.parabox.ui.base.UiEvent
 import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.config_item.ParaboxConfigItem
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitActionResult
+import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxSavedAccount
 
 sealed interface SettingPageEvent : UiEvent{
     @Deprecated("using decompose")
@@ -25,6 +26,11 @@ sealed interface SettingPageEvent : UiEvent{
     data class SubmitExtensionInitActionResult(val result: Any): SettingPageEvent
     object RevertExtensionInitAction: SettingPageEvent
     data class InitNewExtensionConnectionDone(val isDone: Boolean) : SettingPageEvent
+    data class AddSavedExtensionAccounts(
+        val selections: List<Pair<ParaboxSavedAccount, String>>,
+    ) : SettingPageEvent
+    data object SwitchToNewAccountWizard : SettingPageEvent
+    data object SwitchToSavedAccountsPicker : SettingPageEvent
     data class RestartExtensionConnection(val extensionId: Long, val needReloadExtra: Boolean): SettingPageEvent
     data class UpdateSelectedTagLabel(val tagLabel: ChatFilter.Tag): SettingPageEvent
     data class TagLabelChatsLoadDone(val chats: List<Chat>, val loadState: LoadState) : SettingPageEvent

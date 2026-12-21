@@ -30,6 +30,7 @@ import com.ojhdtapp.parabox.protocol.v2.PlainTextElementProto
 import com.ojhdtapp.parabox.protocol.v2.QuoteReplyElementProto
 import com.ojhdtapp.parabox.protocol.v2.ReceiveMessageProto
 import com.ojhdtapp.parabox.protocol.v2.ResourceInfoProto
+import com.ojhdtapp.parabox.protocol.v2.SavedAccountProto
 import com.ojhdtapp.parabox.protocol.v2.SelectConfigProto
 import com.ojhdtapp.parabox.protocol.v2.SelectStepProto
 import com.ojhdtapp.parabox.protocol.v2.SendMessageProto
@@ -52,6 +53,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.chat.ParaboxChat
 import com.ojhdtapp.paraboxdevelopmentkit.model.config_item.ParaboxConfigItem
 import com.ojhdtapp.paraboxdevelopmentkit.model.contact.ParaboxContact
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitAction
+import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxSavedAccount
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAnnotatedText
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAt
 import com.ojhdtapp.paraboxdevelopmentkit.model.message.ParaboxAtAll
@@ -91,6 +93,31 @@ object ParaboxProtoMapper {
         message = message,
         messageUuid = messageUuid.ifBlank { null },
     )
+
+    // ---- SavedAccount ----
+
+    fun ParaboxSavedAccount.toProto(): SavedAccountProto = SavedAccountProto.newBuilder()
+        .setAccountId(accountId)
+        .setDisplayName(displayName)
+        .setSubtitle(subtitle)
+        .setAvatar(avatar.toProto())
+        .setExtraJson(extra.toString())
+        .setSuggestedAlias(suggestedAlias)
+        .build()
+
+    fun SavedAccountProto.toDomain(): ParaboxSavedAccount {
+        val parsedExtra = runCatching {
+            if (extraJson.isBlank()) org.json.JSONObject() else org.json.JSONObject(extraJson)
+        }.getOrDefault(org.json.JSONObject())
+        return ParaboxSavedAccount(
+            accountId = accountId,
+            displayName = displayName,
+            subtitle = subtitle,
+            avatar = if (hasAvatar()) avatar.toDomain() else ParaboxResourceInfo.ParaboxEmptyInfo,
+            extra = parsedExtra,
+            suggestedAlias = suggestedAlias.ifBlank { displayName },
+        )
+    }
 
     // ---- ConnectionStatus ----
 

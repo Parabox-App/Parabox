@@ -1624,4 +1624,10 @@
     <string name="favorite_action_delete">削除</string>
     <string name="favorite_tags_filter">タグ</string>
     <string name="favorite_platform_filter">プラットフォーム</string>
+    <string name="extension_saved_accounts_title">ログイン済みのアカウントが %1$d 件見つかりました</string>
+    <string name="extension_saved_accounts_desc">再ログインせずに、選択してそのまま Parabox 接続として追加できます。</string>
+    <string name="extension_saved_accounts_alias_label">接続の別名</string>
+    <string name="extension_saved_accounts_add_selected">選択した接続を追加 (%1$d)</string>
+    <string name="extension_saved_accounts_add_new">新しいアカウントでログイン</string>
+    <string name="extension_saved_accounts_back_to_picker">ログイン済みアカウントから選択 (%1$d)</string>
 </resources>

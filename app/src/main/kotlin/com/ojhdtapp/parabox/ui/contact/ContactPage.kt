@@ -664,7 +664,7 @@ private fun ContactFilterBar(
         contentPadding = PaddingValues(
             start = horizontalPadding,
             end = horizontalPadding,
-            bottom = 10.dp,
+            bottom = 14.dp,
         ),
     ) {
         if (connections.isNotEmpty()) {

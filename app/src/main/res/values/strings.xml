@@ -1624,4 +1624,10 @@
     <string name="favorite_action_delete">Delete</string>
     <string name="favorite_tags_filter">Tags</string>
     <string name="favorite_platform_filter">Platform</string>
+    <string name="extension_saved_accounts_title">%1$d signed-in account(s) detected</string>
+    <string name="extension_saved_accounts_desc">Select accounts to add directly without repeating sign-in.</string>
+    <string name="extension_saved_accounts_alias_label">Connection alias</string>
+    <string name="extension_saved_accounts_add_selected">Add selected (%1$d)</string>
+    <string name="extension_saved_accounts_add_new">Sign in with a new account</string>
+    <string name="extension_saved_accounts_back_to_picker">Choose from %1$d signed-in account(s)</string>
 </resources>

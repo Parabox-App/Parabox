@@ -18,6 +18,7 @@ service ParaboxExtensionService {
   rpc GetManifest(GetManifestRequest) returns (ExtensionManifest);
 
   // 2. Declarative onboarding wizard & connection configuration
+  rpc ListSavedAccounts(ListSavedAccountsRequest) returns (SavedAccountListResponse);
   rpc NextInitStep(InitStepRequest) returns (InitStepResponse);
   rpc GetConfigSchema(GetConfigSchemaRequest) returns (ConfigSchemaResponse);
   rpc ValidateConfig(ValidateConfigRequest) returns (ValidationResult);
@@ -231,6 +232,23 @@ message ExecuteConfigActionRequest {
   string session_id = 2;
   string action_key = 3;
   string current_extra_json = 4;
+}
+
+message ListSavedAccountsRequest {
+  string extension_key = 1;
+}
+
+message SavedAccountProto {
+  string account_id = 1;
+  string display_name = 2;
+  string subtitle = 3;
+  ResourceInfoProto avatar = 4;
+  string extra_json = 5;
+  string suggested_alias = 6;
+}
+
+message SavedAccountListResponse {
+  repeated SavedAccountProto accounts = 1;
 }
 
 message ValidationResult {

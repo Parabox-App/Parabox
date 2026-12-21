@@ -30,6 +30,7 @@ import com.ojhdtapp.parabox.domain.service.extension.transport.ExtensionTranspor
 import com.ojhdtapp.parabox.protocol.v2.ExecuteConfigActionRequest
 import com.ojhdtapp.parabox.protocol.v2.GetConfigSchemaRequest
 import com.ojhdtapp.parabox.protocol.v2.InitStepRequest
+import com.ojhdtapp.parabox.protocol.v2.ListSavedAccountsRequest
 import com.ojhdtapp.parabox.protocol.v2.LifecycleEventProto
 import com.ojhdtapp.parabox.protocol.v2.ParaboxExtensionServiceGrpcKt
 import com.ojhdtapp.parabox.protocol.v2.ValidateConfigRequest
@@ -39,6 +40,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
 import com.ojhdtapp.paraboxdevelopmentkit.model.config_item.ParaboxConfigItem
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitAction
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitActionResult
+import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxSavedAccount
 import com.ojhdtapp.paraboxdevelopmentkit.protocol.ParaboxProtoMapper
 import com.ojhdtapp.paraboxdevelopmentkit.protocol.ParaboxProtoMapper.toDomain
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -53,6 +55,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.launchIn
@@ -251,7 +254,135 @@ class ExtensionManager @Inject constructor(
         initializingExtension = extension
         wizardSessionId = UUID.randomUUID().toString()
         wizardExtra = JSONObject()
+        _initActionStateFlow.value = SettingPageState.InitActionState(
+            name = extension.name,
+            isLoading = true,
+        )
 
+        val unaddedSavedAccounts = fetchUnaddedSavedAccounts(extension)
+        if (unaddedSavedAccounts.isNotEmpty()) {
+            _initActionStateFlow.value = SettingPageState.InitActionState(
+                name = extension.name,
+                isLoading = false,
+                savedAccounts = unaddedSavedAccounts,
+                showSavedAccountsPicker = true,
+            )
+            return
+        }
+
+        loadWizardStepsForInitializingExtension(savedAccounts = emptyList())
+    }
+
+    suspend fun switchToNewAccountWizard() {
+        val current = _initActionStateFlow.value ?: return
+        if (current.actionList.isNotEmpty()) {
+            _initActionStateFlow.value = current.copy(
+                showSavedAccountsPicker = false,
+                isLoading = false,
+            )
+            return
+        }
+        _initActionStateFlow.value = current.copy(
+            showSavedAccountsPicker = false,
+            isLoading = true,
+        )
+        loadWizardStepsForInitializingExtension(savedAccounts = current.savedAccounts)
+    }
+
+    fun switchToSavedAccountsPicker() {
+        val current = _initActionStateFlow.value ?: return
+        if (current.savedAccounts.isNotEmpty()) {
+            awaitInitActionResJob?.cancel()
+            _initActionStateFlow.value = current.copy(
+                showSavedAccountsPicker = true,
+                isLoading = false,
+            )
+        }
+    }
+
+    suspend fun addSavedExtensionAccounts(selections: List<Pair<ParaboxSavedAccount, String>>) {
+        val ext = initializingExtension ?: return
+        if (selections.isEmpty()) return
+        _initActionStateFlow.update { it?.copy(isQuickAdding = true) }
+        try {
+            withContext(Dispatchers.IO) {
+                selections.forEach { (account, rawAlias) ->
+                    val alias = rawAlias.trim().ifBlank {
+                        account.suggestedAlias.ifBlank { account.displayName.ifBlank { ext.key } }
+                    }
+                    val extraCopy = JSONObject(account.extra.toString()).apply {
+                        put(ALIAS_KEY, alias)
+                        if (!has(KEY_ACCOUNT_ID) && account.accountId.isNotBlank()) {
+                            put(KEY_ACCOUNT_ID, account.accountId)
+                        }
+                    }
+                    val connectionInfo = buildConnectionInfo(ext, alias, extraCopy)
+                    connectionInfoRepository.insertConnectionInfo(connectionInfo.toConnectionInfoEntity())
+                }
+            }
+            _initActionStateFlow.update {
+                it?.copy(
+                    isQuickAdding = false,
+                    quickAddCompleted = true,
+                )
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.e(TAG, "addSavedExtensionAccounts failed for ${ext.key}", e)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    e.message ?: context.getString(R.string.core_ext_mgr_load_init_steps_failed, ""),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            _initActionStateFlow.update { it?.copy(isQuickAdding = false) }
+        }
+    }
+
+    private suspend fun fetchUnaddedSavedAccounts(extension: Extension.Success): List<ParaboxSavedAccount> {
+        val remoteAccounts = try {
+            val stub = createUnaryStub(extension.endpoint, WIZARD_RPC_TIMEOUT_SECONDS)
+            val resp = stub.listSavedAccounts(
+                ListSavedAccountsRequest.newBuilder()
+                    .setExtensionKey(extension.key)
+                    .build()
+            )
+            resp.accountsList.map { it.toDomain() }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.d(TAG, "listSavedAccounts unavailable for ${extension.key}: ${e.message}")
+            emptyList()
+        }
+        if (remoteAccounts.isEmpty()) return emptyList()
+
+        val existingConnections = kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+            connectionInfoRepository.getConnectionInfoList()
+                .first { it is Resource.Success<*> }
+                .data
+                .orEmpty()
+        }.orEmpty()
+
+        val addedAccountIds = existingConnections
+            .filter { info ->
+                info.key == extension.key && (
+                    extension !is Extension.Success.External || info.pkg == extension.pkg
+                )
+            }
+            .mapNotNull { info ->
+                info.extra.optString(KEY_ACCOUNT_ID).takeIf { it.isNotBlank() }
+            }
+            .toSet()
+
+        return remoteAccounts.filter { acct ->
+            acct.accountId.isNotBlank() && acct.accountId !in addedAccountIds
+        }
+    }
+
+    private suspend fun loadWizardStepsForInitializingExtension(
+        savedAccounts: List<ParaboxSavedAccount>,
+    ) {
+        val extension = initializingExtension ?: return
         val initialSteps = try {
             val stub = createUnaryStub(extension.endpoint, WIZARD_RPC_TIMEOUT_SECONDS)
             val resp = stub.nextInitStep(
@@ -276,7 +407,12 @@ class ExtensionManager @Inject constructor(
                     Toast.LENGTH_SHORT,
                 ).show()
             }
-            _initActionStateFlow.value = SettingPageState.InitActionState(name = extension.name, failed = true)
+            _initActionStateFlow.value = SettingPageState.InitActionState(
+                name = extension.name,
+                failed = true,
+                savedAccounts = savedAccounts,
+                showSavedAccountsPicker = false,
+            )
             return
         }
 
@@ -285,6 +421,38 @@ class ExtensionManager @Inject constructor(
             actionList = listOf(buildAliasAction()) + initialSteps,
             currentIndex = 0,
             isLoading = false,
+            savedAccounts = savedAccounts,
+            showSavedAccountsPicker = false,
+        )
+    }
+
+    private fun buildConnectionInfo(
+        ext: Extension.Success,
+        alias: String,
+        extra: JSONObject,
+    ): ConnectionInfo = when (ext) {
+        is Extension.Success.BuiltIn -> ConnectionInfo(
+            alias = alias,
+            name = ext.name,
+            type = ConnectionInfoType.BuiltIn,
+            extra = extra,
+            pkg = "",
+            connectionClassName = "",
+            version = "",
+            versionCode = 0,
+            key = ext.key,
+        )
+
+        is Extension.Success.External -> ConnectionInfo(
+            alias = alias,
+            name = ext.name,
+            type = ConnectionInfoType.Extend,
+            extra = extra,
+            pkg = ext.pkg,
+            connectionClassName = ext.serviceClassName,
+            version = ext.version,
+            versionCode = ext.versionCode,
+            key = ext.key,
         )
     }
 
@@ -400,33 +568,11 @@ class ExtensionManager @Inject constructor(
 
     suspend fun resetInitAction(isDone: Boolean) {
         val ext = initializingExtension
-        if (isDone && ext != null) {
+        val alreadyQuickAdded = _initActionStateFlow.value?.quickAddCompleted == true
+        if (isDone && ext != null && !alreadyQuickAdded) {
             val extraCopy = JSONObject(wizardExtra.toString())
-            val connectionInfo = when (ext) {
-                is Extension.Success.BuiltIn -> ConnectionInfo(
-                    alias = extraCopy.optString(ALIAS_KEY, ext.key).ifBlank { ext.key },
-                    name = ext.name,
-                    type = ConnectionInfoType.BuiltIn,
-                    extra = extraCopy,
-                    pkg = "",
-                    connectionClassName = "",
-                    version = "",
-                    versionCode = 0,
-                    key = ext.key,
-                )
-
-                is Extension.Success.External -> ConnectionInfo(
-                    alias = extraCopy.optString(ALIAS_KEY, ext.key).ifBlank { ext.key },
-                    name = ext.name,
-                    type = ConnectionInfoType.Extend,
-                    extra = extraCopy,
-                    pkg = ext.pkg,
-                    connectionClassName = ext.serviceClassName,
-                    version = ext.version,
-                    versionCode = ext.versionCode,
-                    key = ext.key,
-                )
-            }
+            val alias = extraCopy.optString(ALIAS_KEY, ext.key).ifBlank { ext.key }
+            val connectionInfo = buildConnectionInfo(ext, alias, extraCopy)
             withContext(Dispatchers.IO) {
                 connectionInfoRepository.insertConnectionInfo(connectionInfo.toConnectionInfoEntity())
             }
@@ -869,6 +1015,7 @@ class ExtensionManager @Inject constructor(
     companion object {
         private const val TAG = "ExtensionManager"
         private const val ALIAS_KEY = "alias"
+        private const val KEY_ACCOUNT_ID = "account_id"
         private const val RPC_TIMEOUT_SECONDS = 12L
         private const val WIZARD_RPC_TIMEOUT_SECONDS = 45L
         private const val PUSH_WAKE_CONNECTION_WAIT_MS = 8_000L

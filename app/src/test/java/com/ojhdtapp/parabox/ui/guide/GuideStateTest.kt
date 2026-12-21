@@ -4,16 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuideStateTest {
-    @Test fun newInstallOnly() {
-        assertTrue(needsGuide(null, null, false, false))
-        assertFalse(needsGuide(false, null, false, false))
-        assertFalse(needsGuide(null, null, true, false))
-        assertFalse(needsGuide(null, null, false, true))
+    @Test fun newInstallOrClearedDataNeedsGuide() {
+        assertTrue(needsGuide(null, null, false))
+        assertFalse(needsGuide(false, null, false))
+        assertFalse(needsGuide(null, null, true))
     }
 
-    @Test fun resumeDespiteNewConnectionsOrUpgrade() {
-        assertTrue(needsGuide(null, "Appearance", true, true))
-        assertFalse(needsGuide(false, "Appearance", false, false))
+    @Test fun resumeDespiteNewConnections() {
+        assertTrue(needsGuide(null, "Appearance", true))
+        assertFalse(needsGuide(false, "Appearance", false))
     }
 
     @Test fun permissionStepsAlwaysStayInOrder() {

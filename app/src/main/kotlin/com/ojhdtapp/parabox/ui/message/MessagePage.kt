@@ -588,14 +588,17 @@ fun MessagePage(
             },
             modifier = Modifier.fillMaxSize(),
         ) {
+            val showEmptyChatState = chatLazyPagingData.itemCount == 0 && !isPagingLoading
             Column(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    contentPadding = scaffoldPadding.withBottomBarClearance(
-                        if (chatLazyPagingData.itemCount > 0) bottomBarClearance else 0.dp,
-                    ),
+                    contentPadding = if (showEmptyChatState) {
+                        PaddingValues(top = scaffoldPadding.calculateTopPadding())
+                    } else {
+                        scaffoldPadding.withBottomBarClearance(bottomBarClearance)
+                    },
                 ) {
                     item(
                         contentType = Unit
@@ -883,12 +886,12 @@ fun MessagePage(
                         }
                     }
                 }
-                if (chatLazyPagingData.itemCount == 0 && !isPagingLoading) {
+                if (showEmptyChatState) {
                     EmptyChatNoticeBlock(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(bottom = bottomBarClearance),
+                            .padding(bottom = bottomBarClearance + scaffoldPadding.calculateBottomPadding()),
                         mainSharedState = mainSharedState,
                     ) {
                         coroutineScope.launch {

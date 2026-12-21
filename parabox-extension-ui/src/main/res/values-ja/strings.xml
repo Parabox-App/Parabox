@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ext_ui_open_parabox">Parabox を開く</string>
+    <string name="ext_ui_parabox_not_installed">Parabox アプリがインストールされていません</string>
+    <string name="ext_ui_accounts_section">リンク済みアカウント</string>
+    <string name="ext_ui_action_refresh">更新</string>
+    <string name="ext_ui_action_close">閉じる</string>
+    <string name="ext_ui_action_cancel">キャンセル</string>
+    <string name="ext_ui_action_clear_cache">キャッシュを削除</string>
+    <string name="ext_ui_action_logout">サインアウト</string>
+    <string name="ext_ui_action_copy">コードをコピー</string>
+    <string name="ext_ui_action_retry">再読み込み</string>
+    <string name="ext_ui_logout_confirm_title">アカウントからサインアウト</string>
+    <string name="ext_ui_logout_confirm_desc">%1$s からサインアウトしますか？ローカルの認証情報とキャッシュは削除されます。</string>
+    <string name="ext_ui_status_active">稼働中</string>
+    <string name="ext_ui_status_saved">保存済み</string>
+</resources>

@@ -9,6 +9,7 @@ import com.ojhdtapp.parabox.data.local.entity.ConnectionInfoEntity
 import com.ojhdtapp.parabox.data.local.entity.ConnectionInfoExtraUpdate
 import com.ojhdtapp.parabox.domain.repository.ConnectionInfoRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -34,14 +35,12 @@ class ConnectionInfoRepositoryImpl @Inject constructor(
     override fun getConnectionInfoList(): Flow<Resource<List<ConnectionInfo>>> {
         return flow {
             emit(Resource.Loading())
-            try {
-                emitAll(db.connectionInfoDao.getConnectionInfoList().map {
-                    Resource.Success(it.map { it.toConnectionInfo() })
-                })
-            } catch (e: Exception) {
-                e.printStackTrace()
-                emit(Resource.Error("unknown error"))
-            }
+            emitAll(db.connectionInfoDao.getConnectionInfoList().map {
+                Resource.Success(it.map { entity -> entity.toConnectionInfo() })
+            })
+        }.catch { e ->
+            e.printStackTrace()
+            emit(Resource.Error("unknown error"))
         }
     }
 

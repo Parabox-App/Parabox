@@ -188,7 +188,7 @@ fun GuideHost(
                                     val init = settings.initActionState
                                     when {
                                         init.failed -> Text(stringResource(R.string.setup_login_error))
-                                        init.actionList.isEmpty() -> CircularProgressIndicator()
+                                        init.actionList.isEmpty() && !init.showSavedAccountsPicker -> CircularProgressIndicator()
                                         else -> ExtensionWizardSteps(
                                             state = settings,
                                             onFinish = { exitLogin(true) },

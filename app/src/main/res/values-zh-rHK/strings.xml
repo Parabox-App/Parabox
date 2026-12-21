@@ -1626,4 +1626,10 @@
     <string name="favorite_action_delete">刪除</string>
     <string name="favorite_tags_filter">標籤</string>
     <string name="favorite_platform_filter">來源平台</string>
+    <string name="extension_saved_accounts_title">偵測到 %1$d 個已登入帳號</string>
+    <string name="extension_saved_accounts_desc">無需重新驗證，勾選即可直接新增為 Parabox 連線。</string>
+    <string name="extension_saved_accounts_alias_label">連線別名</string>
+    <string name="extension_saved_accounts_add_selected">新增所選連線 (%1$d)</string>
+    <string name="extension_saved_accounts_add_new">登入並新增新帳號</string>
+    <string name="extension_saved_accounts_back_to_picker">返回選擇已登入帳號 (%1$d)</string>
 </resources>

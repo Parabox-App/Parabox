@@ -5,6 +5,7 @@ import com.ojhdtapp.paraboxdevelopmentkit.model.ParaboxResult
 import com.ojhdtapp.paraboxdevelopmentkit.model.config_item.ParaboxConfigItem
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitAction
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitActionResult
+import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxSavedAccount
 import org.json.JSONObject
 
 data class ParaboxExtensionDescriptor(
@@ -25,6 +26,12 @@ data class ParaboxInitStepResult(
 
 interface ParaboxExtensionProvider {
     val descriptor: ParaboxExtensionDescriptor
+
+    /**
+     * Return already-logged-in accounts persisted inside this extension that can be added
+     * directly as connections without repeating the onboarding wizard.
+     */
+    suspend fun listSavedAccounts(): List<ParaboxSavedAccount> = emptyList()
 
     /**
      * Handle initial fetch (currentStepIndex < 0) or user submission at [currentStepIndex].

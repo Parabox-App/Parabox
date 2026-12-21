@@ -10,6 +10,7 @@ import com.ojhdtapp.parabox.domain.model.filter.ChatFilter
 import com.ojhdtapp.parabox.ui.base.UiState
 import com.ojhdtapp.paraboxdevelopmentkit.model.config_item.ParaboxConfigItem
 import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxInitAction
+import com.ojhdtapp.paraboxdevelopmentkit.model.init_actions.ParaboxSavedAccount
 import org.json.JSONObject
 
 data class SettingPageState(
@@ -28,6 +29,10 @@ data class SettingPageState(
         val currentIndex: Int = -1,
         val isLoading: Boolean = false,
         val failed: Boolean = false,
+        val savedAccounts: List<ParaboxSavedAccount> = emptyList(),
+        val showSavedAccountsPicker: Boolean = false,
+        val isQuickAdding: Boolean = false,
+        val quickAddCompleted: Boolean = false,
     )
     data class ConfigState(
         val originalConnection: Connection? = null,
