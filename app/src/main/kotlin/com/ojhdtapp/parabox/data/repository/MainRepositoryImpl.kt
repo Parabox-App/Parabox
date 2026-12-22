@@ -29,6 +29,7 @@ import com.ojhdtapp.parabox.data.local.entity.RecentQueryTimestampUpdate
 import com.ojhdtapp.parabox.domain.model.Connection
 import com.ojhdtapp.parabox.domain.model.RecentQuery
 import com.ojhdtapp.parabox.domain.repository.MainRepository
+import com.ojhdtapp.parabox.domain.service.ActiveChatTracker
 import com.ojhdtapp.parabox.domain.service.automation.AutomationEngine
 import com.ojhdtapp.parabox.domain.service.translation.MessageTranslationOrchestrator
 import com.ojhdtapp.paraboxdevelopmentkit.model.ReceiveMessage
@@ -50,6 +51,7 @@ class MainRepositoryImpl @Inject constructor(
     val notificationUtil: NotificationUtil,
     private val automationEngine: AutomationEngine? = null,
     private val translationOrchestrator: MessageTranslationOrchestrator? = null,
+    private val activeChatTracker: ActiveChatTracker = ActiveChatTracker(),
 ) : MainRepository {
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingBadgeDelta = AtomicInteger(0)
@@ -100,6 +102,7 @@ class MainRepositoryImpl @Inject constructor(
                 var originalChatName: String? = null
                 var originalChatAvatar: ParaboxResourceInfo = ParaboxResourceInfo.ParaboxEmptyInfo
                 var originalChatType: Int = msg.chat.type
+                var isChatActive = false
 
                 db.withTransaction {
                     val chatEntity = buildChatEntity(msg.chat, info.pkg, info.connectionId)
@@ -124,6 +127,7 @@ class MainRepositoryImpl @Inject constructor(
                     resolvedMessageId = db.messageDao.insertMessage(messageEntity)
 
                     if (resolvedChatId != -1L) {
+                        isChatActive = activeChatTracker.isChatActive(resolvedChatId)
                         val originalChat = db.chatDao.getChatByIdWithoutObserve(resolvedChatId)
                         val latestMessage = db.messageDao.getLatestMessageByChatId(resolvedChatId)
                         val targetLatestId = latestMessage?.messageId ?: resolvedMessageId
@@ -138,7 +142,7 @@ class MainRepositoryImpl @Inject constructor(
                         updateParentCompiledChats(
                             subChatId = resolvedChatId,
                             latestMessageId = targetLatestId,
-                            incrementUnread = !msg.sentByMe,
+                            incrementUnread = !msg.sentByMe && !isChatActive,
                         )
                         originalChatName = originalChat?.name
                         originalChatAvatar = originalChat?.avatar ?: ParaboxResourceInfo.ParaboxEmptyInfo
@@ -182,7 +186,7 @@ class MainRepositoryImpl @Inject constructor(
                                     )
                                 )
                             }
-                        } else {
+                        } else if (!isChatActive) {
                             db.chatDao.updateUnreadMessageNum(
                                 ChatUnreadMessagesNumUpdate(
                                     chatId = resolvedChatId,
@@ -274,7 +278,9 @@ class MainRepositoryImpl @Inject constructor(
                 }
 
                 if (!msg.sentByMe) {
-                    scheduleBadgeIncrement()
+                    if (!isChatActive) {
+                        scheduleBadgeIncrement()
+                    }
                     if (!isBackfill) {
                         Log.d("parabox", "receiveMessage notify uuid=${msg.uuid} chatId=$resolvedChatId msgId=$resolvedMessageId")
                         notificationUtil.enqueueNewMessageNotification(
@@ -347,6 +353,7 @@ class MainRepositoryImpl @Inject constructor(
             val contactsToRefresh = LinkedHashMap<Long, Triple<String, String?, ParaboxResourceInfo>>()
             val chatsToRefresh = LinkedHashMap<Long, Triple<Pair<Int, String>, String?, ParaboxResourceInfo>>()
             var insertedCount = 0
+            var unreadAddedCount = 0
 
             db.withTransaction {
                 val txExistingUids = HashSet<String>()
@@ -418,7 +425,7 @@ class MainRepositoryImpl @Inject constructor(
 
                     if (resolvedChatId != -1L) {
                         touchedChatIds.add(resolvedChatId)
-                        if (incrementUnread && !msg.sentByMe) {
+                        if (incrementUnread && !msg.sentByMe && !activeChatTracker.isChatActive(resolvedChatId)) {
                             unreadDeltaByChat[resolvedChatId] = (unreadDeltaByChat[resolvedChatId] ?: 0) + 1
                         }
 
@@ -511,6 +518,7 @@ class MainRepositoryImpl @Inject constructor(
                     }
                     val delta = unreadDeltaByChat[chatId] ?: 0
                     if (delta > 0) {
+                        unreadAddedCount += delta
                         db.chatDao.updateUnreadMessageNum(
                             ChatUnreadMessagesNumUpdate(
                                 chatId = chatId,
@@ -574,7 +582,7 @@ class MainRepositoryImpl @Inject constructor(
                 }
             }
 
-            if (incrementUnread && insertedCount > 0) {
+            if (incrementUnread && unreadAddedCount > 0) {
                 scheduleBadgeIncrement()
             }
             if (!suppressNotification) {
@@ -644,7 +652,7 @@ class MainRepositoryImpl @Inject constructor(
                         latestMessageId = latestMessageId,
                     )
                 )
-                if (incrementUnread) {
+                if (incrementUnread && !activeChatTracker.isChatActive(parent.chatId)) {
                     db.chatDao.updateUnreadMessageNum(
                         ChatUnreadMessagesNumUpdate(
                             chatId = parent.chatId,

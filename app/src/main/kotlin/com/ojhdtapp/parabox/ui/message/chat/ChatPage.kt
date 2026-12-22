@@ -66,6 +66,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -387,6 +388,7 @@ fun NormalChatPage(
             lazyListState.firstVisibleItemIndex > 2
         }
     }
+    val entryUnreadCount = state.chatDetail.entryUnreadCount
     val atLatestOffsetThresholdPx = remember(density) { with(density) { 24.dp.roundToPx() } }
     val itemSnapshot = messageLazyPagingItems.itemSnapshotList
     val enableImageStack = mainSharedState.datastore.enableImageStack
@@ -403,6 +405,16 @@ fun NormalChatPage(
         editStateForRecording.audioRecorderState !is AudioRecorderState.Ready
     val currentShowLiveRecordingBubble by rememberUpdatedState(showLiveRecordingBubble)
     var isRestoringReadPosition by remember(chatId) { mutableStateOf(chatId != null) }
+
+    LaunchedEffect(chatId, lazyListState, isRestoringReadPosition, entryUnreadCount, atLatestOffsetThresholdPx) {
+        if (chatId == null || isRestoringReadPosition || entryUnreadCount <= 0) return@LaunchedEffect
+        snapshotFlow {
+            lazyListState.firstVisibleItemIndex == 0 &&
+                lazyListState.firstVisibleItemScrollOffset <= atLatestOffsetThresholdPx
+        }.firstOrNull { it }?.let {
+            onEvent(MessagePageEvent.ClearEntryUnreadCount)
+        }
+    }
 
     LaunchedEffect(chatId, lazyListState) {
         val chat = currentChat
@@ -706,12 +718,17 @@ fun NormalChatPage(
         }
         var firstResumeSeen = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event == Lifecycle.Event.ON_START) {
+                if (currentChat != null) {
+                    viewModel.onChatForegroundStart(currentChat)
+                }
+            } else if (event == Lifecycle.Event.ON_RESUME) {
                 if (firstResumeSeen && currentChat != null) {
                     viewModel.onChatFocusEnter(currentChat, forceSync = true)
                 }
                 firstResumeSeen = true
             } else if (event == Lifecycle.Event.ON_STOP) {
+                viewModel.onChatForegroundStop()
                 viewModel.flushCurrentDraft()
                 viewModel.flushReadPosition(chatId)
             }
@@ -719,6 +736,7 @@ fun NormalChatPage(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onChatForegroundStop()
             viewModel.flushCurrentDraft()
             viewModel.flushReadPosition(chatId)
             if (currentChat != null) {
@@ -1465,19 +1483,19 @@ fun NormalChatPage(
                                         animationSpec = motionScheme.fastSpatialSpec(),
                                     ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                                 ) {
-                                    FloatingActionButton(
+                                    ScrollToLatestFab(
                                         modifier = Modifier.padding(
                                             end = 16.dp,
                                             bottom = editAreaHeightDp + 16.dp,
                                         ),
+                                        unreadCount = entryUnreadCount,
                                         onClick = {
+                                            onEvent(MessagePageEvent.ClearEntryUnreadCount)
                                             coroutineScope.launch {
                                                 lazyListState.animateScrollToItem(0)
                                             }
                                         },
-                                    ) {
-                                        Icon(imageVector = Icons.Outlined.ArrowDownward, contentDescription = "to_latest")
-                                    }
+                                    )
                                 }
                                 EditArea(
                                     containerModifier = Modifier
@@ -1490,6 +1508,7 @@ fun NormalChatPage(
                                     useLightContentOnBlur = bottomBarUseLightContent,
                                     hazeState = chatHazeState,
                                     compact = compact,
+                                    sendViaEnter = mainSharedState.datastore.sendViaEnter,
                                     editorRequester = editorRequester,
                                     previewerState = previewerState,
                                     reversePreviewLayout = !state.chatDetail.infoAreaState.expanded,
@@ -1520,16 +1539,16 @@ fun NormalChatPage(
                                             animationSpec = motionScheme.fastSpatialSpec(),
                                         ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
                                     ) {
-                                        FloatingActionButton(
+                                        ScrollToLatestFab(
                                             modifier = Modifier.padding(end = 16.dp, bottom = 16.dp),
+                                            unreadCount = entryUnreadCount,
                                             onClick = {
+                                                onEvent(MessagePageEvent.ClearEntryUnreadCount)
                                                 coroutineScope.launch {
                                                     lazyListState.animateScrollToItem(0)
                                                 }
                                             },
-                                        ) {
-                                            Icon(imageVector = Icons.Outlined.ArrowDownward, contentDescription = "to_latest")
-                                        }
+                                        )
                                     }
                                 }
 
@@ -1543,6 +1562,7 @@ fun NormalChatPage(
                                     panelOpenFraction = openFraction,
                                     isPanelDragging = isDragging,
                                     compact = compact,
+                                    sendViaEnter = mainSharedState.datastore.sendViaEnter,
                                     editorRequester = editorRequester,
                                     previewerState = previewerState,
                                     reversePreviewLayout = !state.chatDetail.infoAreaState.expanded,
@@ -1876,4 +1896,30 @@ fun refreshInfoFileSnapshotList(
         }
     }.sortedBy { it.indexInPaging }
     onEvent(MessagePageEvent.UpdateInfoFileSnapshotList(newList))
+}
+
+@Composable
+private fun ScrollToLatestFab(
+    modifier: Modifier = Modifier,
+    unreadCount: Int,
+    onClick: () -> Unit,
+) {
+    val badgeText = if (unreadCount > 99) "99+" else unreadCount.toString()
+    ExtendedFloatingActionButton(
+        modifier = modifier,
+        expanded = unreadCount > 0,
+        onClick = onClick,
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.ArrowDownward,
+                contentDescription = "to_latest",
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.chat_unread_count_label, badgeText),
+                maxLines = 1,
+            )
+        },
+    )
 }

@@ -46,6 +46,7 @@ sealed interface MessagePageEvent : UiEvent {
     data class ShowChatDetail(val chatId: Long, val detail: Chat): MessagePageEvent
     data class UpdateEditingChatTags(val obj: ChatTagsUpdate?): MessagePageEvent
     data class LoadMessage(val chat: Chat, val scrollToMessageId: Long? = null): MessagePageEvent
+    data object ClearEntryUnreadCount : MessagePageEvent
     data class ApplyRestoredDraft(
         val chatId: Long,
         val text: String,

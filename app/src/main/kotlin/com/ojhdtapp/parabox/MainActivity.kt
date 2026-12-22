@@ -124,6 +124,7 @@ import com.ojhdtapp.parabox.ui.contact.ContactDetailPlaceholder
 import com.ojhdtapp.parabox.ui.contact.ContactPage
 import com.ojhdtapp.parabox.ui.contact.ContactPageViewModel
 import com.ojhdtapp.parabox.ui.file.FileOverlaysHost
+import com.ojhdtapp.parabox.ui.file.FilePageEvent
 import com.ojhdtapp.parabox.ui.file.FilePageViewModel
 import com.ojhdtapp.parabox.ui.message.ContactDetailDialog
 import com.ojhdtapp.parabox.ui.message.MessageDialogsHost
@@ -543,6 +544,9 @@ class MainActivity : AppCompatActivity() {
                                 if (mainSharedState.search.isActive) {
                                     mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(false))
                                 }
+                                if (filePageViewModel.isSearchActive.value) {
+                                    filePageViewModel.onEvent(FilePageEvent.SetSearchActive(false))
+                                }
                                 while (rootBackStack.size > 1) {
                                     rootBackStack.removeLastOrNull()
                                 }
@@ -670,12 +674,26 @@ class MainActivity : AppCompatActivity() {
                                     CompositionLocalProvider(
                                         LocalAccountPanelSharedTransitionScope provides this
                                     ) {
+                                        val isFileSearchActive by filePageViewModel.isSearchActive.collectAsStateWithLifecycle()
+                                        val isCurrentTabSearchActive = if (currentRoute.tab == MenuTab.File) {
+                                            isFileSearchActive
+                                        } else {
+                                            mainSharedState.search.isActive
+                                        }
                                         Box(modifier = Modifier.fillMaxSize()) {
                                             NavigationSuite(
                                         mainSharedViewModel = mainSharedViewModel,
                                         currentTab = currentRoute.tab,
                                         isAtTopLevel = currentRoute.isTopLevel,
+                                        isSearchActive = isCurrentTabSearchActive,
                                         onSelectTab = ::selectMenuTab,
+                                        onOpenSearch = {
+                                            if (currentRoute.tab == MenuTab.File) {
+                                                filePageViewModel.onEvent(FilePageEvent.SetSearchActive(true))
+                                            } else {
+                                                mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
+                                            }
+                                        },
                                         onOpenFavorites = { openFavorites() },
                                         onOpenSettings = { openSettings() },
                                     ) {

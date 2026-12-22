@@ -117,6 +117,7 @@ class MessagePageViewModel @Inject constructor(
     val entityExtractionEngine: com.ojhdtapp.parabox.domain.service.entity_extraction.EntityExtractionEngine,
     val translationOrchestrator: com.ojhdtapp.parabox.domain.service.translation.MessageTranslationOrchestrator,
     val favoriteRepository: com.ojhdtapp.parabox.domain.repository.FavoriteRepository,
+    val activeChatTracker: com.ojhdtapp.parabox.domain.service.ActiveChatTracker,
 ) : BaseViewModel<MessagePageState, MessagePageEvent, MessagePageEffect>() {
 
     init {
@@ -393,14 +394,30 @@ class MessagePageViewModel @Inject constructor(
         }
     }
 
+    fun onChatForegroundStart(chat: Chat) {
+        val activeIds = buildSet {
+            add(chat.chatId)
+            addAll(chat.subChatIds)
+        }
+        activeChatTracker.setActiveChat(this, activeIds)
+    }
+
+    fun onChatForegroundStop() {
+        activeChatTracker.clearActiveChat(this)
+    }
+
     fun onChatFocusEnter(chat: Chat, forceSync: Boolean = false) {
         val previous = activeFocusedChat
         if (previous != null && previous.chatId != chat.chatId) {
             findConnectionSuccess(previous.extensionId)?.notifyChatFocus(previous.uid, opened = false)
         }
         activeFocusedChat = chat
+        onChatForegroundStart(chat)
         viewModelScope.launch(Dispatchers.IO) {
             updateChat.unreadMessagesNum(chat.chatId, 0)
+            chat.subChatIds.forEach { subId ->
+                updateChat.unreadMessagesNum(subId, 0)
+            }
         }
         val connection = findConnectionSuccess(chat.extensionId) ?: return
         connection.notifyChatFocus(chat.uid, opened = true)
@@ -435,6 +452,7 @@ class MessagePageViewModel @Inject constructor(
     fun onChatFocusExit(chat: Chat) {
         flushCurrentDraft()
         flushReadPosition(chat.chatId)
+        onChatForegroundStop()
         if (activeFocusedChat?.chatId != chat.chatId) return
         activeFocusedChat = null
         chatSyncJob?.cancel()
@@ -630,6 +648,7 @@ class MessagePageViewModel @Inject constructor(
             findConnectionSuccess(focused.extensionId)?.notifyChatFocus(focused.uid, opened = false)
         }
         activeFocusedChat = null
+        onChatForegroundStop()
         chatSyncJob?.cancel()
         chatSearchJob?.cancel()
         subChatsLoadJob?.cancel()
@@ -893,10 +912,18 @@ class MessagePageViewModel @Inject constructor(
                 return state.copy(
                     chatDetail = MessagePageState.ChatDetail(
                         chat = event.chat,
+                        entryUnreadCount = event.chat.unreadMessageNum.coerceAtLeast(0),
                         editAreaState = initialEditAreaState,
                         historySyncState = historySyncController.getStatus(event.chat.chatId),
                         detectedLanguagesByMessageId = translationOrchestrator.detectedLanguages.value,
                     )
+                )
+            }
+
+            is MessagePageEvent.ClearEntryUnreadCount -> {
+                if (state.chatDetail.entryUnreadCount == 0) return state
+                return state.copy(
+                    chatDetail = state.chatDetail.copy(entryUnreadCount = 0)
                 )
             }
 

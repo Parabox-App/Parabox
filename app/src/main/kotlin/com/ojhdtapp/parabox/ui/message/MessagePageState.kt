@@ -43,6 +43,7 @@ data class MessagePageState(
     data class ChatDetail(
         // the chat that is currently being viewed, but will not follow the latest database update
         val chat: Chat? = null,
+        val entryUnreadCount: Int = 0,
         val selectedMessageList: List<Message> = emptyList(),
         val openDeleteMessageConfirmDialog: Boolean = false,
         val imagePreviewerState: ImagePreviewerState = ImagePreviewerState(),

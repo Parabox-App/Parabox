@@ -122,6 +122,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
@@ -189,6 +198,7 @@ fun EditArea(
     hazeState: HazeState? = null,
     state: MessagePageState.EditAreaState,
     compact: Boolean,
+    sendViaEnter: Boolean = false,
     editorRequester: FocusRequester,
     previewerState: ImagePreviewerState? = null,
     reversePreviewLayout: Boolean = true,
@@ -978,6 +988,7 @@ fun EditArea(
                                             }
                                     }
                                     InterceptPlatformTextInput(inlineChatInput) {
+                                        val canSend = state.input.text.isNotBlank() || state.chosenImageList.isNotEmpty()
                                         BasicTextField(
                                             modifier = Modifier
                                                 .defaultMinSize(
@@ -992,6 +1003,27 @@ fun EditArea(
                                                         onEvent(MessagePageEvent.OpenEditArea(false))
                                                     }
                                                 }
+                                                .onPreviewKeyEvent { keyEvent ->
+                                                    if (!sendViaEnter) return@onPreviewKeyEvent false
+                                                    val isEnterKey = keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter
+                                                    val hasModifier = keyEvent.isShiftPressed ||
+                                                        keyEvent.isCtrlPressed ||
+                                                        keyEvent.isAltPressed ||
+                                                        keyEvent.isMetaPressed
+                                                    if (!isEnterKey || hasModifier || state.input.composition != null) {
+                                                        return@onPreviewKeyEvent false
+                                                    }
+                                                    when (keyEvent.type) {
+                                                        KeyEventType.KeyDown -> {
+                                                            if (keyEvent.nativeKeyEvent.repeatCount == 0 && canSend) {
+                                                                onEvent(MessagePageEvent.SendMessage)
+                                                            }
+                                                            true
+                                                        }
+                                                        KeyEventType.KeyUp -> true
+                                                        else -> false
+                                                    }
+                                                }
                                                 .contentReceiver { transferableContent ->
                                                     transferableContent.consume {
                                                         it.uri?.let {
@@ -1003,6 +1035,18 @@ fun EditArea(
                                             state = state.input,
                                             lineLimits = if (compact) TextFieldLineLimits.MultiLine(maxHeightInLines = 2)
                                                 else TextFieldLineLimits.Default,
+                                            keyboardOptions = KeyboardOptions(
+                                                imeAction = if (sendViaEnter) ImeAction.Send else ImeAction.Default,
+                                            ),
+                                            onKeyboardAction = if (sendViaEnter) {
+                                                KeyboardActionHandler {
+                                                    if (canSend) {
+                                                        onEvent(MessagePageEvent.SendMessage)
+                                                    }
+                                                }
+                                            } else {
+                                                null
+                                            },
                                             textStyle = MaterialTheme.typography.bodyLarge.merge(
                                                 TextStyle(color = adaptiveContentColor)
                                             ),

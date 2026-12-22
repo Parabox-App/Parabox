@@ -162,12 +162,14 @@ object AppModule {
         notificationUtil: NotificationUtil,
         automationEngine: AutomationEngine,
         translationOrchestrator: MessageTranslationOrchestrator,
+        activeChatTracker: com.ojhdtapp.parabox.domain.service.ActiveChatTracker,
     ): MainRepository = MainRepositoryImpl(
         context = applicationContext,
         db = database,
         notificationUtil = notificationUtil,
         automationEngine = automationEngine,
         translationOrchestrator = translationOrchestrator,
+        activeChatTracker = activeChatTracker,
     )
 
     @Provides

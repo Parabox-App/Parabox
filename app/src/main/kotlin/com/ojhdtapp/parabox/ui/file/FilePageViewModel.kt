@@ -53,6 +53,14 @@ class FilePageViewModel @Inject constructor(
 
     private val _localState = MutableStateFlow(FilePageState())
 
+    val isSearchActive: StateFlow<Boolean> = _localState
+        .map { it.isSearchActive }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false,
+        )
+
     private val _uiEffect = MutableSharedFlow<FilePageUiEvent>()
     val uiEffect: SharedFlow<FilePageUiEvent> = _uiEffect.asSharedFlow()
 

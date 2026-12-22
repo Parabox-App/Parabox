@@ -80,7 +80,9 @@ fun NavigationSuite(
     mainSharedViewModel: MainSharedViewModel,
     currentTab: MenuTab,
     isAtTopLevel: Boolean,
+    isSearchActive: Boolean? = null,
     onSelectTab: (MenuTab) -> Unit,
+    onOpenSearch: (() -> Unit)? = null,
     onOpenFavorites: () -> Unit = {},
     onOpenSettings: () -> Unit,
     content: @Composable () -> Unit,
@@ -114,9 +116,14 @@ fun NavigationSuite(
         (navigationType == MenuNavigationType.BOTTOM_NAVIGATION && mainSharedState.datastore.disableCompactDrawer)
     val drawerEnabled = !isDrawerDisabled
 
+    val effectiveSearchActive = isSearchActive ?: mainSharedState.search.isActive
+    val handleOpenSearch: () -> Unit = onOpenSearch ?: {
+        mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
+    }
+
     val showBottomBar = navigationType == MenuNavigationType.BOTTOM_NAVIGATION &&
         isAtTopLevel &&
-        !mainSharedState.search.isActive
+        !effectiveSearchActive
 
     var bottomBarCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapseThreshold = with(LocalDensity.current) { 24.dp.toPx() }
@@ -246,9 +253,7 @@ fun NavigationSuite(
                     unreadCount = messageBadgeNum,
                     favoriteCount = favoriteCount,
                     onSelectTab = onSelectTab,
-                    onOpenSearch = {
-                        mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
-                    },
+                    onOpenSearch = handleOpenSearch,
                     onOpenFavorites = onOpenFavorites,
                     onOpenSettings = onOpenSettings,
                     onOpenExtensions = {
@@ -266,7 +271,7 @@ fun NavigationSuite(
             ModalNavigationDrawer(
                 modifier = modifier.background(MaterialTheme.colorScheme.surface),
                 drawerState = drawerState,
-                gesturesEnabled = drawerEnabled && !mainSharedState.search.isActive && isAtTopLevel,
+                gesturesEnabled = drawerEnabled && !effectiveSearchActive && isAtTopLevel,
                 drawerContent = {
                     ModalDrawerSheet(
                         modifier = Modifier
@@ -311,9 +316,7 @@ fun NavigationSuite(
                     unreadCount = messageBadgeNum,
                     favoriteCount = favoriteCount,
                     onSelectTab = onSelectTab,
-                    onOpenSearch = {
-                        mainSharedViewModel.sendEvent(MainSharedEvent.TriggerSearchBar(true))
-                    },
+                    onOpenSearch = handleOpenSearch,
                     onOpenFavorites = onOpenFavorites,
                     onOpenSettings = onOpenSettings,
                     onOpenExtensions = {
